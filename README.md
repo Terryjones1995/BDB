@@ -38,6 +38,9 @@ Each lives in its own folder and saves a top 5 on the device.
 - `fish/` Big Fish BDB: eat smaller fish, grow, avoid sharks
 - `pingpong/` Break Room Ping Pong: table tennis vs BDB, 3 levels
 - `blackjack/` BDB Blackjack: BDB deals, fake chips only
+- `shred/` BDB Shred: Guitar Hero style on the keyboard (A S D F G, tap or hold and strum with Enter). Five original songs written
+  by code from a seed (drums, bass and rhythm guitar synthesized in WebAudio); the lead guitar only sounds when you hit the notes.
+  Four difficulties, long notes, chords on Expert, star power (Space), a crowd meter you can fail on, and a sound delay setting
 - `crossword/` Charleston Crossword: a criss-cross grid built fresh each game from the word banks in `crossword/words.js`
   (Hoops, Casino floor, Break room, BDB-isms, True North, or all mixed), quick (10 words) or full (16), check and reveal,
   best times per set, and the game in progress is saved on the device
