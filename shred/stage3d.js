@@ -223,11 +223,11 @@ export function createStage(canvas, faceImg){
       // neck scroll, frets and inlays
       wood.offset.y = (t * L / look) / (62 / 6);
       if (f.spb){
-        const b0 = Math.ceil((t - look * .25) / f.spb), b1 = Math.floor((t + look * 1.1) / f.spb); let fi = 0, ii = 0;
+        const B0 = f.beat0 || 0, b0 = Math.ceil((t - look * .25 - B0) / f.spb), b1 = Math.floor((t + look * 1.1 - B0) / f.spb); let fi = 0, ii = 0;
         for (let b = b0; b <= b1 && fi < frets.length; b++){
-          const z = zOf(b * f.spb); if (z > 3 || z < -L * 1.08) continue;
+          const z = zOf(B0 + b * f.spb); if (z > 3 || z < -L * 1.08) continue;
           const fr = frets[fi++]; fr.visible = true; fr.position.z = z; fr.material = b % 4 === 0 ? barMat : fretMat; fr.scale.set(1, b % 4 === 0 ? 1.4 : 1, 1);
-          if (b % 4 === 2 && ii < inlays.length){ const d = inlays[ii++]; d.visible = true; d.position.set(0, .012, zOf((b + .5) * f.spb)); }
+          if (b % 4 === 2 && ii < inlays.length){ const d = inlays[ii++]; d.visible = true; d.position.set(0, .012, zOf(B0 + (b + .5) * f.spb)); }
         }
         for (; fi < frets.length; fi++) frets[fi].visible = false;
         for (; ii < inlays.length; ii++) inlays[ii].visible = false;

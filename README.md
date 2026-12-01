@@ -38,11 +38,16 @@ Each lives in its own folder and saves a top 5 on the device.
 - `fish/` Big Fish BDB: eat smaller fish, grow, avoid sharks
 - `pingpong/` Break Room Ping Pong: table tennis vs BDB, 3 levels
 - `blackjack/` BDB Blackjack: BDB deals, fake chips only
-- `shred/` BDB Shred: Guitar Hero style on the keyboard (A S D F G, tap or hold and strum with Enter). Five original songs written
-  by code from a seed (drums, bass and rhythm guitar synthesized in WebAudio); the lead guitar only sounds when you hit the notes.
-  Four difficulties, long notes, chords on Expert, star power (Space), a crowd meter you can fail on, and a sound delay setting
-  The neck and stage are three.js (`shred/stage3d.js`: rosewood neck, frets, strings, 3D gems, flames and sparks, BDB on the
-  big screen, amps, drums, moving beams), built for built-in graphics; `?2d=1` or a browser without WebGL gets the flat version
+- `shred/` BDB Shred: Guitar Hero style on the keyboard (A S D F G, tap or hold and strum with Enter), four difficulties,
+  long notes, chords on Expert, star power (Space), a crowd meter you can fail on, and a sound delay setting.
+  - 101 built-in songs (`shred/songs.js`): 43 rock versions of public-domain tunes (classical pieces, folk songs, carols),
+    written as note lists that `shred/music.js` harmonizes and arranges with a band and a guitar solo, and 58 originals
+    written by code from a seed in six styles (rock, punk, metal, ballad, pop rock, boogie). The lead guitar only sounds
+    when you hit the notes. No copyrighted songs are in the repo.
+  - Your own music (`shred/import.js`): pick or drop audio files; the browser finds the note onsets, tempo and long notes
+    and charts every difficulty, then you play along to the real recording (muffled for a moment on a miss). Files and
+    their charts stay in that browser's IndexedDB; nothing is uploaded.
+  - The neck and stage are three.js (`shred/stage3d.js`), built for built-in graphics; `?2d=1` or no WebGL gets the flat version.
 - `crossword/` Charleston Crossword: a criss-cross grid built fresh each game from the word banks in `crossword/words.js`
   (Hoops, Casino floor, Break room, BDB-isms, True North, or all mixed), quick (10 words) or full (16), check and reveal,
   best times per set, and the game in progress is saved on the device

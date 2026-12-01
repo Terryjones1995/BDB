@@ -53,11 +53,35 @@
 .k-splash{place-items:start center}
 .k-splash-in{margin-block:auto;gap:12px}
 .k-splash .k-face{width:78px;height:78px}
-.song{padding:8px 14px}
+.menu{max-width:1120px!important;width:100%;display:grid!important;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:30px;align-items:start}
+.menuL{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.menuR{display:flex;flex-direction:column;gap:10px;min-width:0}
+.tabs button i{font-style:normal;color:var(--gold);margin-left:4px}
+.find{font:700 15px/1.2 var(--f-body);padding:11px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:#06102a;color:var(--ink);-webkit-user-select:text;user-select:text}
+.find:focus{outline:2px solid var(--gold);outline-offset:1px}
+.songs{max-width:none;max-height:min(58vh,560px);overflow:auto;padding-right:4px}
+.song{padding:8px 12px}
+.song .del{flex:none;margin-left:6px;padding:6px 9px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--muted);font:800 11px/1 var(--f-body);cursor:pointer}
+.song .del:hover{color:#ff8f84;border-color:#ff8f84}
+.song .tag{display:inline-block;margin-left:6px;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.07);font:800 9px/1.3 var(--f-body);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.drop{display:flex;flex-direction:column;gap:6px;padding:16px;border-radius:14px;border:2px dashed rgba(242,193,78,.45);background:rgba(242,193,78,.06);text-align:left}
+.drop b{font:400 18px/1 var(--f-display);color:var(--gold)}
+.drop span{font:600 13px/1.45 var(--f-body);color:var(--muted)}
+.drop label{color:var(--gold);text-decoration:underline;cursor:pointer}
+.drop.over{border-color:var(--gold);background:rgba(242,193,78,.16)}
+.imp{margin:0;min-height:1.2em;font:700 13px/1.4 var(--f-body);color:var(--gold)}
+.imp.bad{color:#ff8f84}
+.pickd{font:700 13px/1.3 var(--f-body);color:var(--muted)}
+.pickd b{display:block;font:400 20px/1.15 var(--f-display);color:var(--ink)}
+.empty{padding:18px;text-align:center;color:var(--muted);font:600 14px/1.4 var(--f-body)}
+@media (max-width:900px){ .menu{grid-template-columns:1fr} .songs{max-height:none} }
 @media (max-width:760px){ .mult{width:72px;height:72px;top:84px}.mult b{font-size:30px}.meter,.star{top:170px}.meterLbl{display:none} }
 </style>
 <script src="../assets/roasts.js"></script>
 <script src="../assets/kit.js"></script>
+<script src="songs.js"></script>
+<script src="music.js"></script>
+<script src="import.js"></script>
 <script type="module">
 // the 3D stage; if WebGL isn't there (or ?2d=1), the page keeps drawing the flat version
 if (!/[?&]2d=1/.test(location.search)){
@@ -71,23 +95,38 @@ if (!/[?&]2d=1/.test(location.search)){
 <body class="k">
 
 <section class="k-splash" id="splash">
-  <div class="k-splash-in" style="max-width:600px">
-    <a class="k-home" href="../">← All games</a>
-    <div class="k-face" aria-hidden="true"></div>
-    <div class="k-eyebrow">BDB and the Lanyards present</div>
-    <h2>BDB <span>Shred</span></h2>
-    <p>Your keyboard is the guitar. Hit the notes as they reach the bottom of the neck, keep the crowd on your side, and make BDB sound like he can play.</p>
-    <div class="keys" aria-hidden="true"><kbd style="background:#4ade80">A</kbd><kbd style="background:#ff5a4a">S</kbd><kbd style="background:#ffd84a">D</kbd><kbd style="background:#4aa8ff">F</kbd><kbd style="background:#ff9a3a">G</kbd></div>
-    <div class="songs" id="songs"></div>
-    <div class="k-seg" id="diffs" role="group" aria-label="Difficulty">
-      <button type="button" data-d="easy">Easy</button><button type="button" data-d="medium">Medium</button><button type="button" data-d="hard">Hard</button><button type="button" data-d="expert">Expert</button>
-    </div>
-    <div class="opts">
+  <div class="k-splash-in menu">
+    <div class="menuL">
+      <a class="k-home" href="../">← All games</a>
+      <div class="k-face" aria-hidden="true"></div>
+      <div class="k-eyebrow">BDB and the Lanyards present</div>
+      <h2>BDB <span>Shred</span></h2>
+      <p>Your keyboard is the guitar. Hit the notes as they reach the bottom of the neck and keep the crowd from booing BDB off stage.</p>
+      <div class="keys" aria-hidden="true"><kbd style="background:#4ade80">A</kbd><kbd style="background:#ff5a4a">S</kbd><kbd style="background:#ffd84a">D</kbd><kbd style="background:#4aa8ff">F</kbd><kbd style="background:#ff9a3a">G</kbd></div>
+      <div class="k-seg" id="diffs" role="group" aria-label="Difficulty">
+        <button type="button" data-d="easy">Easy</button><button type="button" data-d="medium">Medium</button><button type="button" data-d="hard">Hard</button><button type="button" data-d="expert">Expert</button>
+      </div>
       <div class="k-seg" id="modes" role="group" aria-label="Controls"><button type="button" data-m="tap">Tap the keys</button><button type="button" data-m="strum">Hold and strum</button></div>
       <label class="lat">Sound delay <input type="range" id="lat" min="0" max="250" step="5"><span id="latV">0 ms</span></label>
+      <ul class="k-how" id="how"></ul>
+      <div class="pickd" id="picked"></div>
+      <div class="k-row"><button type="button" class="k-btn primary big" id="play">Rock out</button></div>
     </div>
-    <ul class="k-how" id="how"></ul>
-    <div class="k-row"><button type="button" class="k-btn primary big" id="play">Rock out</button></div>
+    <div class="menuR">
+      <div class="k-seg tabs" id="tabs" role="tablist" aria-label="Songs">
+        <button type="button" data-t="classic">Classics <i id="nClassic"></i></button><button type="button" data-t="orig">Lanyards originals <i id="nOrig"></i></button><button type="button" data-t="user">Your music <i id="nUser"></i></button>
+      </div>
+      <input class="find" id="find" type="search" placeholder="Search songs" autocomplete="off" spellcheck="false">
+      <div class="mine" id="mine" hidden>
+        <div class="drop" id="drop">
+          <b>Play your own music</b>
+          <span>Drop song files here, or <label for="file">pick them from your computer</label>. MP3, M4A, WAV or OGG. The game listens to each one and writes the notes for every difficulty. Your songs stay in this browser on this computer; nothing gets uploaded.</span>
+          <input type="file" id="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple hidden>
+        </div>
+        <p class="imp" id="imp" aria-live="polite"></p>
+      </div>
+      <div class="songs" id="songs" role="listbox" aria-label="Song list"></div>
+    </div>
   </div>
 </section>
 
@@ -139,185 +178,10 @@ if (!/[?&]2d=1/.test(location.search)){
 </div>
 
 <script>
-/* ===================== the songs: written by code, the same every time from their seed ===================== */
-const SONGS = [
-  {id:'scout',    name:'Waiting On The Scout',  bpm:116, key:45, seed:23, prog:{intro:[0,10,8,10], verse:[0,8,3,10], chorus:[8,3,10,0], solo:[0,5,8,10], outro:[0,0,0,0]}},
-  {id:'twopts',   name:'Two Points Per Game',   bpm:130, key:40, seed:11, prog:{intro:[0,0,10,10], verse:[0,0,8,10], chorus:[0,8,3,10], solo:[0,10,8,10], outro:[0,0,0,0]}},
-  {id:'clockin',  name:'Clock In, Rock Out',    bpm:138, key:42, seed:57, prog:{intro:[0,5,0,10], verse:[0,5,10,8], chorus:[3,10,0,8], solo:[0,3,5,10], outro:[0,0,0,0]}},
-  {id:'lanyard',  name:'Lanyard Anthem',        bpm:148, key:43, seed:91, prog:{intro:[0,8,10,0], verse:[0,10,8,7], chorus:[0,8,3,10], solo:[0,8,10,0], outro:[0,0,0,0]}},
-  {id:'florida',  name:'Florida (It Happened)', bpm:162, key:38, seed:7,  prog:{intro:[0,3,5,3], verse:[0,0,3,5], chorus:[8,10,0,0], solo:[0,3,8,10], outro:[0,0,0,0]}}
-];
-const PLAN = [['intro',4],['verse',8],['chorus',8],['verse',8],['chorus',8],['solo',8],['chorus',8],['outro',4]];
-const DIFFS = {easy:{name:'Easy', lanes:3, look:2.1, gap:8, grid:4, chords:false, lose:.035}, medium:{name:'Medium', lanes:4, look:1.75, gap:3, grid:2, chords:false, lose:.05},
-  hard:{name:'Hard', lanes:5, look:1.45, gap:2, grid:2, chords:false, lose:.06}, expert:{name:'Expert', lanes:5, look:1.2, gap:1, grid:1, chords:true, lose:.07}};
-const PENT = [0, 3, 5, 7, 10];
-const semis = d => PENT[((d % 5) + 5) % 5] + 12 * Math.floor(d / 5);
-function rngOf(seed){ let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-
-function compose(song){
-  const R = rngOf(song.seed), spb = 60 / song.bpm, s16 = spb / 4;
-  const back = [], lead = [];               // back: {step, kind, ...}; lead: {step, deg}
-  const DENS = {intro:[.8,.5,.12], verse:[.75,.45,.08], chorus:[.7,.22,0], solo:[.95,.85,.5], outro:[.8,.5,.1]};
-  function rhythm(type){
-    const [q, e, s] = DENS[type], out = [];
-    for (let st = 0; st < 32; st++){
-      const p = st % 16 === 0 ? 1 : st % 4 === 0 ? q : st % 2 === 0 ? e : s;
-      if (R() < p) out.push(st);
-    }
-    return out;
-  }
-  function contour(n){ const d = []; let dir = R() < .5 ? 1 : -1; for (let i = 0; i < n; i++){ if (R() < .3) dir = -dir; d.push(R() < .65 ? dir : 2 * dir); } return d; }
-  const motifs = {};
-  for (const [type] of PLAN) if (!motifs[type]){ const a = rhythm(type), b = rhythm(type); motifs[type] = {A:{r:a, c:contour(a.length)}, B:{r:b, c:contour(b.length)}}; }
-  const chordTone = (root, near) => {     // nearest pentatonic degree that is the chord's root, fifth or third
-    let best = near, bd = 99;
-    for (let d = 0; d <= 10; d++){ const iv = ((semis(d) - root) % 12 + 12) % 12; if (iv === 0 || iv === 7 || iv === 3 || iv === 4){ const dd = Math.abs(d - near) + (iv === 0 ? 0 : .4); if (dd < bd){ bd = dd; best = d; } } }
-    return best;
-  };
-  let bar = 0, deg = 5, starId = 0; const seen = {};
-  const stars = new Set(['chorus1:0', 'verse2:1', 'solo1:2', 'chorus3:1']);
-  for (const [type, bars] of PLAN){
-    seen[type] = (seen[type] || 0) + 1; const occ = seen[type];
-    for (let b = 0; b < bars; b++){
-      const root = song.prog[type][b % 4], s0 = (bar + b) * 16, last = b === bars - 1;
-      // drums
-      const add = (st, kind, extra) => back.push({step:s0 + st, kind, ...extra});
-      if (type === 'intro' && b < 2){ add(0, 'crash'); add(0, 'kick'); add(8, 'kick'); for (let st = 0; st < 16; st += 4) add(st, 'hat'); }
-      else if (type === 'outro' && b >= 2){ if (b === 2){ add(0, 'crash'); add(0, 'kick'); for (let st = 4; st < 16; st += 4) add(st, 'tom', {p:st}); } }
-      else {
-        const k = type === 'chorus' ? [0, 8, 10] : type === 'solo' ? [0, 3, 8, 11] : [0, 6, 8];
-        k.forEach(st => add(st, 'kick'));
-        if (last && type !== 'outro'){ add(4, 'snare'); [12, 13, 14, 15].forEach(st => add(st, 'snare', {soft:st !== 12})); }
-        else { add(4, 'snare'); add(12, 'snare'); }
-        const hs = type === 'solo' ? 1 : 2;
-        for (let st = 0; st < 16; st += hs) add(st, 'hat', {open:type === 'chorus' && st % 4 === 2});
-        if (b === 0 || (type === 'chorus' && b % 4 === 0)) add(0, 'crash');
-      }
-      // bass and rhythm guitar
-      const bassM = song.key + root - (song.key + root > 47 ? 12 : 0);
-      if (type === 'outro' && b >= 2){ if (b === 2){ add(0, 'bass', {m:bassM, len:28}); add(0, 'chord', {m:bassM + 12, len:30}); } }
-      else if (type === 'intro' && b < 2){ add(0, 'chord', {m:bassM + 12, len:7}); add(8, 'chord', {m:bassM + 12, len:7}); }
-      else {
-        for (let st = 0; st < 16; st += 2) add(st, 'bass', {m:bassM + (type === 'chorus' && st % 4 === 2 ? 12 : 0), len:2});
-        if (type === 'chorus'){ add(0, 'chord', {m:bassM + 12, len:7}); add(8, 'chord', {m:bassM + 12, len:7}); }
-        else for (let st = 0; st < 16; st += 2) add(st, 'chord', {m:bassM + 12, len:1.6, mute:true});
-      }
-    }
-    // the lead line for this section, in two bar phrases: A, A moved up, A, then B to finish
-    const lb = type === 'intro' ? [2, 3] : type === 'outro' ? [0, 1] : null;
-    for (let p = 0; p < bars / 2; p++){
-      if (lb && !lb.includes(p * 2)) continue;
-      const m = p === bars / 2 - 1 && bars > 4 ? motifs[type].B : motifs[type].A, lift = p === 1 && bars > 4 ? 2 : 0;
-      const barA = bar + p * 2;
-      deg = chordTone(song.prog[type][(p * 2) % 4], 4 + lift);
-      const isStar = stars.has(type + occ + ':' + p); if (isStar) starId++;
-      m.r.forEach((st, i) => {
-        if (i) deg = Math.max(0, Math.min(10, deg + m.c[i]));
-        if (st % 16 === 0) deg = chordTone(song.prog[type][(p * 2 + st / 16) % 4], deg);
-        lead.push({step:barA * 16 + st, deg, star:isStar ? starId : 0, sec:type});
-      });
-    }
-    bar += bars;
-  }
-  // outro: one long last note on the key's root
-  lead.push({step:(bar - 2) * 16, deg:5, star:0, sec:'outro', end:true});
-  lead.sort((a, b) => a.step - b.step);
-  const notes = lead.map((n, i) => {
-    const nx = lead[i + 1], gap = nx ? nx.step - n.step : 24;
-    const sus = n.end ? 24 : gap >= 6 && n.sec !== 'solo' ? Math.min(gap, 16) - 1 : 0;
-    return {step:n.step, t:n.step * s16, midi:song.key + 24 + semis(n.deg), deg:n.deg, len:sus * s16, star:n.star, sec:n.sec};
-  });
-  return {song, spb, s16, back:back.sort((a, b) => a.step - b.step), notes, bars:bar, length:bar * 16 * s16};
-}
-function chart(comp, diff){
-  const D = DIFFS[diff], out = []; let lastStep = -99;
-  for (const n of comp.notes){
-    if (n.step % D.grid) continue;
-    if (n.step - lastStep < D.gap) continue;
-    out.push({...n}); lastStep = n.step;
-  }
-  // lanes follow the tune: higher notes sit further right
-  // each pitch gets a lane in order, split so every lane gets about the same share of notes
-  const uniq = [...new Set(out.map(n => n.deg))].sort((a, b) => a - b), cnt = uniq.map(d => out.filter(n => n.deg === d).length), laneOf = {};
-  let run = 0; uniq.forEach((d, i) => { const mid = run + cnt[i] / 2; laneOf[d] = Math.min(D.lanes - 1, Math.floor(mid / out.length * D.lanes)); run += cnt[i]; });
-  // two neighbouring pitches never share a lane when there's room to spread them
-  for (let i = 1; i < uniq.length; i++) if (laneOf[uniq[i]] < laneOf[uniq[i - 1]]) laneOf[uniq[i]] = laneOf[uniq[i - 1]];
-  out.forEach((n, i) => { n.lane = laneOf[n.deg]; n.i = i; n.lanes = [n.lane]; });
-  if (D.chords) out.forEach(n => { if (((n.len > 0 && n.step % 16 === 0) || (n.sec === 'chorus' && n.step % 8 === 0)) && n.sec !== 'outro'){ const o = n.lane >= 2 ? n.lane - 2 : n.lane + 2; n.lanes = [n.lane, o].sort((a, b) => a - b); } });
-  // easy keeps sustains short enough to read
-  if (diff === 'easy') out.forEach(n => { if (n.len) n.len = Math.max(comp.spb * 1.5, n.len); });
-  return out;
-}
-
-/* ===================== sound ===================== */
-let ctx = null, master = null, drumBus, gtrBus, leadBus, noiseBuf, curve;
-function initAudio(){
-  if (ctx) return;
-  ctx = new (window.AudioContext || window.webkitAudioContext)({latencyHint:'interactive'});
-  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 6; comp.attack.value = .003;
-  master = ctx.createGain(); master.gain.value = BDB.sfx.muted ? 0 : .62; master.connect(comp).connect(ctx.destination);
-  drumBus = ctx.createGain(); drumBus.gain.value = .9; drumBus.connect(master);
-  gtrBus = ctx.createGain(); gtrBus.gain.value = .55; gtrBus.connect(master);
-  leadBus = ctx.createGain(); leadBus.gain.value = .75; leadBus.connect(master);
-  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  curve = new Float32Array(1024); for (let i = 0; i < 1024; i++){ const x = i / 512 - 1; curve[i] = Math.tanh(x * 6) * .9; }
-}
-const hz = m => 440 * Math.pow(2, (m - 69) / 12);
-function noise(t, type, f, q, vol, dec, bus = drumBus){
-  const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
-  s.buffer = noiseBuf; fl.type = type; fl.frequency.value = f; fl.Q.value = q;
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dec);
-  s.connect(fl).connect(g).connect(bus); s.start(t, Math.random() * 1.5); s.stop(t + dec + .03);
-}
-function tone(t, type, f0, f1, vol, dec, bus = drumBus){
-  const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type;
-  o.frequency.setValueAtTime(f0, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dec * .4);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dec);
-  o.connect(g).connect(bus); o.start(t); o.stop(t + dec + .03);
-}
-function play(ev, t, s16){
-  switch (ev.kind){
-    case 'kick': tone(t, 'sine', 150, 42, 1, .34); break;
-    case 'snare': noise(t, 'bandpass', 1900, .7, ev.soft ? .3 : .55, .17); tone(t, 'triangle', 190, 0, ev.soft ? .15 : .3, .09); break;
-    case 'hat': noise(t, 'highpass', 8000, .5, ev.open ? .12 : .09, ev.open ? .2 : .04); break;
-    case 'crash': noise(t, 'highpass', 4500, .3, .2, 1.5); break;
-    case 'tom': tone(t, 'sine', 220 - ev.p * 6, 90, .7, .3); break;
-    case 'bass': {
-      const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), dur = ev.len * s16;
-      o.type = 'sawtooth'; o.frequency.value = hz(ev.m); f.type = 'lowpass'; f.frequency.value = 480;
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.42, t + .006); g.gain.setTargetAtTime(0, t + dur * .85, .03);
-      o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + dur + .2); break;
-    }
-    case 'chord': {
-      const dur = ev.len * s16, sh = ctx.createWaveShaper(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      sh.curve = curve; f.type = 'lowpass'; f.frequency.value = ev.mute ? 900 : 2600;
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(ev.mute ? .2 : .16, t + .008); g.gain.setTargetAtTime(0, t + dur, ev.mute ? .02 : .12);
-      sh.connect(f).connect(g).connect(gtrBus);
-      for (const [iv, dt] of [[0, -6], [7, 5], [12, 3]]){ const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(ev.m + iv); o.detune.value = dt; const pre = ctx.createGain(); pre.gain.value = .35; o.connect(pre).connect(sh); o.start(t); o.stop(t + dur + .6); }
-      break;
-    }
-  }
-}
-// the lead guitar: only sounds when you hit the note, and rings while you hold it
-function leadOn(midis){
-  if (!ctx) return () => {};
-  const t = ctx.currentTime, sh = ctx.createWaveShaper(), f = ctx.createBiquadFilter(), g = ctx.createGain(), oscs = [];
-  sh.curve = curve; f.type = 'lowpass'; f.frequency.value = 3400; f.Q.value = 1.2;
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.3, t + .005); g.gain.setTargetAtTime(.2, t + .05, .25);
-  sh.connect(f).connect(g).connect(leadBus);
-  const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.6; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(14, t + .6); lfo.connect(lg); lfo.start(t);
-  for (const m of midis) for (const [type, dt] of [['sawtooth', -5], ['square', 6]]){
-    const o = ctx.createOscillator(), pre = ctx.createGain(); o.type = type; o.frequency.value = hz(m); o.detune.value = dt; lg.connect(o.detune);
-    pre.gain.value = .28 / midis.length; o.connect(pre).connect(sh); o.start(t); oscs.push(o);
-  }
-  let done = false;
-  const stop = (tail = .07) => { if (done) return; done = true; const n = ctx.currentTime; g.gain.cancelScheduledValues(n); g.gain.setValueAtTime(g.gain.value, n); g.gain.linearRampToValueAtTime(0, n + tail); oscs.forEach(o => o.stop(n + tail + .02)); lfo.stop(n + tail + .02); };
-  return stop;
-}
-function clunk(){ if (!ctx) return; const t = ctx.currentTime; noise(t, 'bandpass', 320, 1.5, .5, .09, leadBus); tone(t, 'sawtooth', 82, 70, .18, .12, leadBus); }
-function crowd(t, dur, vol){ const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuf; s.loop = true; f.type = 'bandpass'; f.frequency.value = 1200; f.Q.value = .4;
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .5); g.gain.linearRampToValueAtTime(0, t + dur); s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + dur + .1); }
-function sadTrombone(){ const t = ctx.currentTime; [[62,0],[61,.45],[60,.9],[59,1.35]].forEach(([m, d], i) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz(m), t + d); if (i === 3) o.frequency.linearRampToValueAtTime(hz(57.5), t + d + 1); g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.12, t + d + .05); g.gain.linearRampToValueAtTime(0, t + d + (i === 3 ? 1.1 : .42)); o.connect(g).connect(master); o.start(t + d); o.stop(t + d + 1.2); }); }
+/* ===================== the song list (songs.js), the band and the writer (music.js), your own music (import.js) ===================== */
+const LIB = window.SHRED_LIBRARY;
+const SONGS = [...LIB.classics.map(x => ({...x, kind:'classic'})), ...LIB.originals.map(x => ({...x, kind:'orig'}))];
+let MINE = [];             // your own songs: {id, name, kind:'user', an}
 
 /* ===================== game state ===================== */
 const $ = id => document.getElementById(id);
@@ -337,30 +201,67 @@ const L = {
 };
 const EXTRA = ["BDB says he was in a band in college. The band was a lanyard he wore to class.", "He calls a guitar solo \"going iso\". Nobody passes to him there either."];
 
-let song = SONGS.find(s => s.id === BDB.store.get('bdb-shred-song')) || SONGS[0];
+const savedId = BDB.store.get('bdb-shred-song');
+let song = SONGS.find(s => s.id === savedId) || SONGS.find(s => s.id === 'mountain') || SONGS[0];
+let tab = BDB.store.get('bdb-shred-tab') || song.kind; if (!['classic', 'orig', 'user'].includes(tab)) tab = 'classic';
 let diff = BDB.store.get('bdb-shred-diff') || 'medium'; if (!DIFFS[diff]) diff = 'medium';
 let mode = BDB.store.get('bdb-shred-mode') || 'tap'; if (mode !== 'tap' && mode !== 'strum') mode = 'tap';
 let userLat = +(BDB.store.get('bdb-shred-lat') || 0);
-let state = 'menu', C = null, N = [], startAt = 0, evI = 0, paused = false, autoplay = false;
+let state = 'menu', C = null, N = [], startAt = 0, evI = 0, paused = false, autoplay = false, src = null, loading = false;
+const bufCache = new Map();
 let score = 0, streak = 0, best = 0, hits = 0, rock = .5, spMeter = 0, spOn = false, spSaid = false, multShown = 1, lowSaid = false;
 let lanesDown = [false, false, false, false, false], sustains = [], flames = [], sparks = [];
 const scheduler = { id:null };
 
 /* ===================== the menu ===================== */
 function bestFor(sid, d){ try { const l = JSON.parse(BDB.store.get('bdb-scores-shred-' + sid + '-' + d)) || []; return l[0] ? l[0].s : 0; } catch(e){ return 0; } }
-function lengthOf(s){ const bars = PLAN.reduce((a, p) => a + p[1], 0); const sec = bars * 4 * 60 / s.bpm; return Math.floor(sec / 60) + ':' + String(Math.round(sec % 60)).padStart(2, '0'); }
+const clockS = sec => Math.floor(sec / 60) + ':' + String(Math.round(sec % 60)).padStart(2, '0').replace('60', '59');
+// length, how busy Expert is (that sets the difficulty dots), and the line under the name
+const metaCache = new Map();
+function metaOf(s){
+  if (metaCache.has(s.id)){ const m = metaCache.get(s.id); if (!m.dots) m.dots = dotsFor(m.rate); return m; }
+  let m;
+  if (s.kind === 'user'){ const n = ShredImport.chartFor(s.an, 'expert', 5, false).length; m = {len:s.an.dur, rate:n / s.an.dur, sub:`${Math.round(s.an.bpm)} BPM, your file`}; }
+  else { const c = compose(s), n = chart(c, 'expert').length; m = {len:c.length, rate:n / c.length, sub:s.kind === 'classic' ? s.by : (STYLES[s.style || 'rock'] || STYLES.rock).name}; m.bpm = s.bpm; }
+  metaCache.set(s.id, m); m.dots = dotsFor(m.rate); return m;
+}
+// difficulty dots: the built-in songs split into five even groups by how busy Expert is
+let CUTS = null;
+function dotsFor(rate){
+  if (!CUTS){ CUTS = []; const rs = SONGS.map(s => { if (!metaCache.has(s.id)){ const c = compose(s); metaCache.set(s.id, {len:c.length, rate:chart(c, 'expert').length / c.length, bpm:s.bpm, sub:s.kind === 'classic' ? s.by : (STYLES[s.style || 'rock'] || STYLES.rock).name}); } return metaCache.get(s.id).rate; }).sort((a, b) => a - b);
+    for (let k = 1; k < 5; k++) CUTS.push(rs[Math.floor(rs.length * k / 5)]);
+    SONGS.forEach(s => { const m = metaCache.get(s.id); m.dots = 1 + CUTS.filter(c => m.rate >= c).length; }); }
+  return 1 + CUTS.filter(c => rate >= c).length;
+}
+function listFor(t){ return t === 'user' ? MINE : SONGS.filter(s => s.kind === t); }
 function renderSongs(){
-  const box = $('songs'); box.innerHTML = '';
-  SONGS.forEach((s, i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'song'; b.setAttribute('aria-pressed', s === song);
-    const bs = bestFor(s.id, diff);
-    b.innerHTML = `<div><b></b><small></small></div><div class="sb">${bs ? BDB.fmt(bs) : '-'}<small>Best, ${DIFFS[diff].name}</small></div>`;
+  const box = $('songs'), q = $('find').value.trim().toLowerCase();
+  seg('tabs', 't', tab); $('mine').hidden = tab !== 'user';
+  $('nClassic').textContent = listFor('classic').length; $('nOrig').textContent = listFor('orig').length; $('nUser').textContent = MINE.length || '';
+  let list = listFor(tab).filter(s => !q || s.name.toLowerCase().includes(q) || (s.by || '').toLowerCase().includes(q));
+  if (tab !== 'user') list = list.slice().sort((a, b) => metaOf(a).rate - metaOf(b).rate);
+  box.innerHTML = '';
+  if (!list.length){ const e = document.createElement('div'); e.className = 'empty'; e.textContent = tab === 'user' && !q ? 'No songs yet. Add some above.' : 'No songs match that.'; box.appendChild(e); }
+  for (const s of list){
+    const m = metaOf(s), bs = bestFor(s.id, diff);
+    const b = document.createElement('div'); b.className = 'song'; b.setAttribute('role', 'option'); b.tabIndex = 0; b.setAttribute('aria-selected', s === song); b.setAttribute('aria-pressed', s === song);
+    b.innerHTML = `<div style="min-width:0"><b></b><small></small></div><div class="sb">${bs ? BDB.fmt(bs) : '-'}<small>Best, ${DIFFS[diff].name}</small></div>`;
     b.querySelector('b').textContent = s.name;
-    b.querySelector('small').innerHTML = `${s.bpm} BPM, ${lengthOf(s)} <span class="diffdots">${'●'.repeat(i + 1)}${'○'.repeat(4 - i)}</span>`;
-    b.onclick = () => { song = s; BDB.store.set('bdb-shred-song', s.id); renderSongs(); BDB.sfx.tick(); };
-    b.ondblclick = start;
+    const sm = b.querySelector('small');
+    sm.textContent = `${m.sub}, ${clockS(m.len)} `;
+    const dd = document.createElement('span'); dd.className = 'diffdots'; dd.textContent = '●'.repeat(m.dots) + '○'.repeat(5 - m.dots); dd.title = 'Difficulty'; sm.appendChild(dd);
+    if (s.kind === 'user'){
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'del'; del.textContent = 'Remove'; del.setAttribute('aria-label', 'Remove ' + s.name);
+      del.onclick = async e => { e.stopPropagation(); if (del.dataset.sure !== '1'){ del.dataset.sure = '1'; del.textContent = 'Sure?'; return; } await ShredImport.del(s.id); MINE = MINE.filter(x => x !== s); metaCache.delete(s.id); if (song === s) song = SONGS[0]; renderSongs(); };
+      b.appendChild(del);
+    }
+    const choose = () => { song = s; BDB.store.set('bdb-shred-song', s.id); renderSongs(); BDB.sfx.tick(); };
+    b.onclick = choose; b.ondblclick = start;
+    b.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); if (song === s) start(); else choose(); } };
     box.appendChild(b);
-  });
+  }
+  const m = metaOf(song);
+  $('picked').innerHTML = '<b></b>'; $('picked').firstChild.textContent = song.name; $('picked').appendChild(document.createTextNode(`${m.sub}, ${clockS(m.len)}`));
 }
 function renderHow(){
   const lanes = DIFFS[diff].lanes, keys = 'ASDFG'.slice(0, lanes).split('').join(' ');
@@ -372,32 +273,97 @@ function renderHow(){
 function seg(id, attr, val){ document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === val)); }
 document.querySelectorAll('#diffs button').forEach(b => b.onclick = () => { diff = b.dataset.d; BDB.store.set('bdb-shred-diff', diff); seg('diffs', 'd', diff); renderSongs(); renderHow(); BDB.sfx.tick(); });
 document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { mode = b.dataset.m; BDB.store.set('bdb-shred-mode', mode); seg('modes', 'm', mode); renderHow(); BDB.sfx.tick(); });
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; BDB.store.set('bdb-shred-tab', tab); renderSongs(); BDB.sfx.tick(); });
+$('find').oninput = renderSongs;
 $('lat').value = userLat; $('latV').textContent = userLat + ' ms';
 $('lat').oninput = () => { userLat = +$('lat').value; $('latV').textContent = userLat + ' ms'; BDB.store.set('bdb-shred-lat', userLat); };
 seg('diffs', 'd', diff); seg('modes', 'm', mode); renderSongs(); renderHow();
 
+/* your own music: listen to each file, write its notes, keep it in this browser */
+const tidyName = f => f.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'My song';
+async function addFiles(files){
+  const list = [...files].filter(f => /^audio\//.test(f.type) || /\.(mp3|m4a|wav|ogg|flac|aac|webm)$/i.test(f.name));
+  if (!list.length){ imp('Those don\'t look like song files. Try an MP3, M4A, WAV or OGG.', true); return; }
+  for (const f of list){
+    if (f.size > 60 * 1024 * 1024){ imp(`${f.name} is over 60 MB, so it was skipped.`, true); continue; }
+    const name = tidyName(f.name);
+    try {
+      imp(`Listening to ${name}...`);
+      const an = await ShredImport.analyze(await f.arrayBuffer(), p => imp(`Listening to ${name}... ${Math.round(p * 100)}%`));
+      if (an.onsets.length < 40) throw new Error('not enough notes were found in it.');
+      const id = 'u' + (hashStr(f.name + f.size) % 1e9).toString(36);
+      const rec = {id, name, added:Date.now(), size:f.size, type:f.type, blob:f, an};
+      const kept = await ShredImport.put(rec);
+      MINE = MINE.filter(x => x.id !== id).concat({id, name, kind:'user', an}); metaCache.delete(id);
+      song = MINE.find(x => x.id === id); BDB.store.set('bdb-shred-song', id);
+      imp(kept ? `${name} is ready. ${an.onsets.length} notes found.` : `${name} is ready for now, but this browser won't keep it after you leave.`);
+    } catch(e){ imp(`Couldn't use ${name}: ${e && e.message ? e.message : 'that file type may not play in this browser.'}`, true); }
+    renderSongs();
+  }
+}
+function hashStr(t){ let h = 2166136261; for (const ch of t) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; }
+function imp(text, bad){ $('imp').textContent = text; $('imp').classList.toggle('bad', !!bad); }
+$('file').onchange = () => { addFiles($('file').files); $('file').value = ''; };
+const dropZone = $('splash');
+dropZone.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')){ e.preventDefault(); $('drop').classList.add('over'); if (tab !== 'user'){ tab = 'user'; renderSongs(); } } });
+dropZone.addEventListener('dragleave', e => { if (e.target === $('drop')) $('drop').classList.remove('over'); });
+dropZone.addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
+ShredImport.list().then(all => {
+  MINE = all.map(r => ({id:r.id, name:r.name, kind:'user', an:r.an}));
+  const s = MINE.find(x => x.id === savedId); if (s) song = s;
+  renderSongs();
+});
+
 /* ===================== playing ===================== */
 const lat = () => (ctx ? (ctx.outputLatency || 0) + (ctx.baseLatency || 0) : 0) + userLat / 1000;
 const now = () => ctx ? ctx.currentTime - startAt - lat() : -9;
-function start(){
+async function start(){
+  if (loading) return;
   initAudio(); if (ctx.state === 'suspended') ctx.resume();
+  stopSong(); stopAll(); clearInterval(scheduler.id);
+  let userBuf = null;
+  if (song.kind === 'user'){
+    loading = true; $('play').disabled = true; $('play').textContent = 'Loading...';
+    try {
+      userBuf = bufCache.get(song.id);
+      if (!userBuf){ const rec = await ShredImport.get(song.id); if (!rec || !rec.blob) throw new Error('missing'); userBuf = await ctx.decodeAudioData(await rec.blob.arrayBuffer()); bufCache.clear(); bufCache.set(song.id, userBuf); }
+    } catch(e){ loading = false; $('play').disabled = false; $('play').textContent = 'Rock out'; tab = 'user'; renderSongs(); imp('That song could not be loaded any more. Remove it and add the file again.', true); BDB.showSplash(); return; }
+    loading = false; $('play').disabled = false; $('play').textContent = 'Rock out';
+  }
   BDB.hideSplash(); BDB.hideEnd(); $('pauseBox').hidden = true;
   BDB.init({game:'shred-' + song.id + '-' + diff, extra:EXTRA});
-  C = compose(song); N = chart(C, diff);
+  if (song.kind === 'user'){
+    const an = song.an, spb = 60 / an.bpm;
+    C = {song, spb, s16:spb / 4, back:[], notes:[], length:an.dur, beat0:an.beat0, user:true};
+    N = ShredImport.chartFor(an, diff, DIFFS[diff].lanes, DIFFS[diff].chords);
+  } else { C = compose(song); N = chart(C, diff); }
   window.__lanes = DIFFS[diff].lanes; if (window.SHRED3D) SHRED3D.setLanes(DIFFS[diff].lanes);
-  stopAll();
   master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setValueAtTime(BDB.sfx.muted ? 0 : .62, ctx.currentTime);
+  songBus.gain.cancelScheduledValues(ctx.currentTime); songBus.gain.setValueAtTime(BDB.sfx.muted ? 0 : 1, ctx.currentTime);
   score = 0; streak = 0; best = 0; hits = 0; rock = .5; spMeter = 0; spOn = false; spSaid = false; lowSaid = false; multShown = 1; sustains = []; flames = []; sparks = [];
-  N.forEach(n => { n.hit = false; n.miss = false; n.done = false; });
-  const bar = C.spb * 4;
-  startAt = ctx.currentTime + bar + .6; evI = 0; paused = false; state = 'play';
-  // count-in on the hi-hat, with the numbers on screen
-  for (let k = 0; k < 4; k++){ play({kind:'hat', open:true}, startAt - bar + k * C.spb, C.s16); setTimeout(() => state === 'play' && BDB.shout(['3', '2', '1', 'ROCK'][k]), (startAt - bar + k * C.spb - ctx.currentTime + lat()) * 1000); }
+  N.forEach(n => { n.hit = false; n.miss = false; n.done = false; n.part = null; });
+  evI = 0; paused = false; state = 'play';
+  if (C.user){
+    // the real recording starts once the first notes have had time to come down the neck
+    const lead = Math.max(2.4, DIFFS[diff].look + 1.2 - (N[0] ? N[0].t : 0));
+    startAt = ctx.currentTime + lead;
+    src = ctx.createBufferSource(); src.buffer = userBuf; src.connect(songFilter); src.start(startAt);
+    for (let k = 0; k < 4; k++) setTimeout(() => state === 'play' && BDB.shout(['3', '2', '1', 'ROCK'][k]), (lead - 1.5 + k * .5) * 1000);
+  } else {
+    const bar = C.spb * (C.meter || 4);
+    startAt = ctx.currentTime + bar + .6;
+    for (let k = 0; k < (C.meter || 4); k++){ play({kind:'hat', open:true}, startAt - bar + k * C.spb, C.s16); setTimeout(() => state === 'play' && BDB.shout(['3', '2', '1', 'ROCK'].slice(-(C.meter || 4))[k]), (startAt - bar + k * C.spb - ctx.currentTime + lat()) * 1000); }
+  }
   $('songPill').textContent = song.name + ', ' + DIFFS[diff].name;
   $('pauseBtn').textContent = 'Pause';
-  clearInterval(scheduler.id); scheduler.id = setInterval(schedule, 25); schedule();
+  scheduler.id = setInterval(schedule, 25); schedule();
   BDB.line(L.start, 'BDB');
   hud();
+}
+function stopSong(fade){
+  if (!src) return;
+  const s = src; src = null;
+  try { if (fade){ songBus.gain.setTargetAtTime(0, ctx.currentTime, .25); s.stop(ctx.currentTime + 1.2); } else s.stop(); } catch(e){}
 }
 function schedule(){
   if (state !== 'play' || !C) return;
@@ -411,7 +377,7 @@ function hitNote(n, t, lanes){
   n.hit = true; hits++; streak++; best = Math.max(best, streak);
   const m = mult(); score += 50 * m;
   rock = Math.min(1, rock + (n.star ? .03 : .022));
-  const stop = leadOn(n.lanes.length > 1 ? [n.midi, n.midi + 7] : [n.midi]);
+  const stop = C.user ? () => {} : leadOn(n.lanes.length > 1 ? [n.midi, n.midi + 7] : [n.midi]);
   if (n.len > 0) sustains.push({n, stop, lanes:n.lanes.slice(), acc:0});
   else setTimeout(() => stop(.12), Math.max(90, C.s16 * 1000 * 1.6));
   n.lanes.forEach(l => { const pf = Math.abs(n.t - t) <= PERFECT; flames.push({lane:l, t:performance.now(), perfect:pf}); if (window.SHRED3D) SHRED3D.hit(l, pf); });
@@ -424,7 +390,7 @@ function missNote(n, quiet){
   n.miss = true; if (window.SHRED3D) SHRED3D.miss(n.lanes[0]);
   if (streak >= 25) BDB.line(L.drop);
   streak = 0; multShown = mult();
-  rock -= DIFFS[diff].lose; if (!quiet) clunk();
+  rock -= DIFFS[diff].lose; if (!quiet) clunk(); if (C && C.user) muffle();
   if (rock < .25 && !lowSaid){ lowSaid = true; BDB.line(L.low); } if (rock > .45) lowSaid = false;
   if (rock <= 0) fail();
 }
@@ -459,14 +425,14 @@ function starPower(){
 }
 function fail(){
   if (state !== 'play') return;
-  state = 'fail'; clearInterval(scheduler.id); stopAll();
+  state = 'fail'; clearInterval(scheduler.id); stopAll(); stopSong(true);
   master.gain.setTargetAtTime(BDB.sfx.muted ? 0 : .5, ctx.currentTime, .05);
   sadTrombone(); crowd(ctx.currentTime, 2.2, .25);
   BDB.line(L.fail, 'Booed off');
   setTimeout(() => results(false), 2300);
 }
 function finish(){
-  state = 'over'; clearInterval(scheduler.id); stopAll();
+  state = 'over'; clearInterval(scheduler.id); stopAll(); stopSong(true);
   crowd(ctx.currentTime, 3.5, .5);
   setTimeout(() => results(true), 1200);
 }
@@ -509,8 +475,8 @@ $('pick').onclick = () => { BDB.hideEnd(); state = 'menu'; renderSongs(); BDB.sh
 $('pauseBtn').onclick = () => { if (state === 'play') togglePause(); };
 $('resumeBtn').onclick = togglePause;
 $('restartBtn').onclick = () => { paused = false; ctx.resume(); start(); };
-$('quitBtn').onclick = () => { paused = false; state = 'menu'; clearInterval(scheduler.id); stopAll(); ctx.resume(); $('pauseBox').hidden = true; renderSongs(); BDB.showSplash(); };
-$('mute').onclick = () => { const m = BDB.sfx.toggle(); $('mute').textContent = m ? 'Sound off' : 'Sound on'; if (master) master.gain.setValueAtTime(m ? 0 : .62, ctx.currentTime); };
+$('quitBtn').onclick = () => { paused = false; state = 'menu'; clearInterval(scheduler.id); stopAll(); stopSong(); ctx.resume(); $('pauseBox').hidden = true; renderSongs(); BDB.showSplash(); };
+$('mute').onclick = () => { const m = BDB.sfx.toggle(); $('mute').textContent = m ? 'Sound off' : 'Sound on'; if (master){ master.gain.setValueAtTime(m ? 0 : .62, ctx.currentTime); songBus.gain.setValueAtTime(m ? 0 : 1, ctx.currentTime); } };
 $('mute').textContent = BDB.sfx.muted ? 'Sound off' : 'Sound on';
 
 /* ===================== drawing ===================== */
@@ -549,12 +515,12 @@ function frame(){
     }
     sustains = sustains.filter(s => !s.n.done);
     if (spOn){ spMeter -= dt / (C.spb * 32); if (spMeter <= 0){ spMeter = 0; spOn = false; spSaid = false; } }
-    if (t > C.length + C.spb * 2) finish();
+    if (t > C.length + (C.user ? .6 : C.spb * 2)) finish();
   }
   if (window.SHRED3D){
     const held = new Set(), holdLanes = [];
     for (const s of sustains) if (!s.n.done){ held.add(s.n); s.lanes.forEach(l => holdLanes[l] = true); }
-    SHRED3D.render({t: C ? t : 0, look:D.look, spb: C ? C.spb : 0, notes: C ? N : [], held, holdLanes, lanesDown, spOn, mult:mult(), rock: state === 'play' ? rock : .6});
+    SHRED3D.render({t: C ? t : 0, look:D.look, spb: C ? C.spb : 0, beat0: C ? C.beat0 || 0 : 0, notes: C ? N : [], held, holdLanes, lanesDown, spOn, mult:mult(), rock: state === 'play' ? rock : .6});
     drawOverlay();
   } else draw(t, D);
   if (C) hud();
@@ -601,8 +567,8 @@ function draw(t, D){
   for (let l = 0; l < lanes; l++){ cx.strokeStyle = 'rgba(255,255,255,.16)'; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(X(laneX(l), d0), Y(d0)); cx.lineTo(X(laneX(l), d1), Y(d1)); cx.stroke(); }
   // beat lines
   if (C){
-    const b0 = Math.ceil((t - .1) / C.spb), b1 = Math.floor((t + look) / C.spb);
-    for (let b = b0; b <= b1; b++){ const d = dOf(b * C.spb); if (d < d0 || d > d1) continue; cx.strokeStyle = b % 4 === 0 ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.1)'; cx.lineWidth = b % 4 === 0 ? 3 * sc(d) : 1.5 * sc(d); cx.beginPath(); cx.moveTo(X(-1.06, d), Y(d)); cx.lineTo(X(1.06, d), Y(d)); cx.stroke(); }
+    const b0 = Math.ceil((t - .1 - C.beat0) / C.spb), b1 = Math.floor((t + look - C.beat0) / C.spb);
+    for (let b = b0; b <= b1; b++){ const d = dOf(C.beat0 + b * C.spb); if (d < d0 || d > d1) continue; cx.strokeStyle = b % 4 === 0 ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.1)'; cx.lineWidth = b % 4 === 0 ? 3 * sc(d) : 1.5 * sc(d); cx.beginPath(); cx.moveTo(X(-1.06, d), Y(d)); cx.lineTo(X(1.06, d), Y(d)); cx.stroke(); }
   }
   // the strike line and the five buttons
   cx.strokeStyle = 'rgba(255,255,255,.5)'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(X(-1.06, 0), Y(0)); cx.lineTo(X(1.06, 0), Y(0)); cx.stroke();
@@ -675,7 +641,7 @@ function drawOverlay(){
 requestAnimationFrame(frame);
 
 window.__game = { get state(){ return state; }, get score(){ return score; }, get streak(){ return streak; }, get hits(){ return hits; }, get notes(){ return N; }, get rock(){ return rock; }, get t(){ return now(); },
-  set autoplay(v){ autoplay = v; }, compose, chart, SONGS, DIFFS, start, starPower, get spMeter(){ return spMeter; }, get spOn(){ return spOn; } };
+  set autoplay(v){ autoplay = v; }, compose, chart, SONGS, get MINE(){ return MINE; }, DIFFS, start, addFiles, metaOf, select(id){ song = SONGS.concat(MINE).find(s => s.id === id) || song; renderSongs(); }, starPower, get spMeter(){ return spMeter; }, get spOn(){ return spOn; } };
 </script>
 </body>
 </html>
