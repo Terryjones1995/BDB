@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Charleston Crossword</title>
+<meta name="description" content="A new crossword every game: hoops, the casino floor, the break room, BDB himself and Canada. Check, reveal and best times.">
+<meta property="og:image" content="../assets/face.jpg">
+<link rel="icon" href="../assets/face.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Teko:wght@500;600&family=Figtree:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="../assets/kit.css">
+<style>
+/* Charleston Crossword: the clue being solved over the grid on the left, the clue lists and tools on the right. */
+.k-stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(330px,400px)}
+.play{position:relative;min-height:0;display:flex;flex-direction:column;align-items:center;gap:16px;padding:20px 22px}
+.bar{width:100%;max-width:760px;display:flex;align-items:baseline;gap:12px;padding:12px 16px;border-radius:14px;background:var(--card);color:var(--card-ink);box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.bar b{flex:none;font:400 18px/1 var(--f-display);color:var(--orange-deep)}
+.bar span{font:700 17px/1.3 var(--f-body)}
+.bar em{font-style:normal;color:#6b7280;font-weight:700;white-space:nowrap}
+.gridWrap{flex:1;min-height:0;width:100%;display:grid;place-items:center}
+.grid{--cs:40px;display:grid;gap:0;user-select:none}
+.c{position:relative;width:var(--cs);height:var(--cs)}
+.c.on{background:var(--ivory);box-shadow:0 0 0 1px #2a3550;cursor:pointer}
+.c.on.word{background:#ffe7a8}
+.c.on.sel{background:#ffb547}
+.c .n{position:absolute;left:3px;top:2px;font:800 calc(var(--cs) * .26)/1 var(--f-body);color:#3b3324}
+.c .l{position:absolute;inset:0;display:grid;place-items:center;padding-top:calc(var(--cs) * .12);font:400 calc(var(--cs) * .56)/1 var(--f-display);color:#151a26}
+.c.bad .l{color:#c81e1e}
+.c.bad::after{content:"";position:absolute;left:12%;right:12%;top:50%;height:2px;background:#c81e1e;transform:rotate(-35deg)}
+.c.rev::before{content:"";position:absolute;right:0;top:0;border-style:solid;border-width:0 calc(var(--cs) * .28) calc(var(--cs) * .28) 0;border-color:transparent #2c74e6 transparent transparent}
+.c.ok .l{color:#16703a}
+.grid.done .c.on{animation:wave .6s ease both;animation-delay:calc(var(--i) * 18ms)}
+@keyframes wave{40%{background:#9ff0b8;transform:scale(1.08)}}
+.side{min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px 16px 16px 4px}
+.side .k-jumbo{justify-content:center}
+.theme{text-align:center;font:400 19px/1 var(--f-display)}
+.theme small{display:block;margin-bottom:5px}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tools .k-btn{font-size:11.5px;padding:10px 8px 9px}
+.clues{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:1fr;gap:12px;padding:12px;border-radius:14px;background:rgba(4,10,24,.7);border:1px solid var(--line)}
+.clues h4{margin:0 0 6px;font:400 17px/1 var(--f-display);color:var(--gold)}
+.clues ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.clues li{display:flex;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer;font:600 13.5px/1.35 var(--f-body);color:var(--ink)}
+.clues li b{flex:none;min-width:22px;font-weight:800;color:var(--muted)}
+.clues li em{font-style:normal;color:var(--dim);white-space:nowrap}
+.clues li:hover{background:rgba(255,255,255,.06)}
+.clues li.cur{background:rgba(255,181,71,.2);box-shadow:inset 3px 0 0 var(--led)}
+.clues li.other{background:rgba(255,255,255,.05)}
+.clues li.full{color:var(--dim)}
+.clues li.full b{color:var(--dim)}
+.side .k-say{position:relative;left:auto;bottom:auto;max-width:100%;min-height:70px;flex:none}
+#kb{position:absolute;opacity:0;width:1px;height:1px;left:0;top:0;pointer-events:none}
+@media (max-width:980px){
+  .k-stage{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;overflow:auto}
+  .play{padding:12px}
+  .gridWrap{flex:none}
+  .side{padding:0 12px 16px}
+  .clues{max-height:none;overflow:visible}
+}
+</style>
+<script src="../assets/roasts.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="words.js"></script>
+</head>
+<body class="k">
+
+<section class="k-splash" id="splash">
+  <div class="k-splash-in">
+    <a class="k-home" href="../">← All games</a>
+    <div class="k-face" aria-hidden="true"></div>
+    <div class="k-eyebrow">BDB Entertainment presents</div>
+    <h2>Charleston <span>Crossword</span></h2>
+    <p>A new grid every game. BDB wrote the clues, so some of them are about him. Most of them, actually.</p>
+    <div class="k-seg" id="themes" role="group" aria-label="Clues">
+      <button type="button" data-t="mixed">Mixed</button>
+      <button type="button" data-t="hoops">Hoops</button>
+      <button type="button" data-t="casino">Casino floor</button>
+      <button type="button" data-t="breakroom">Break room</button>
+      <button type="button" data-t="bdb">BDB-isms</button>
+      <button type="button" data-t="canada">True North</button>
+    </div>
+    <div class="k-seg" id="sizes" role="group" aria-label="Size">
+      <button type="button" data-s="small">Quick, 10 words</button>
+      <button type="button" data-s="big">Full, 16 words</button>
+    </div>
+    <ul class="k-how">
+      <li><b>Click a square</b> and type. Click it again, or press <b>Space</b>, to switch across and down.</li>
+      <li><b>Tab</b> jumps to the next clue. <b>Arrows</b> move around.</li>
+      <li><b>Check</b> marks wrong letters. <b>Reveal</b> fills them in but counts against you.</li>
+    </ul>
+    <div class="k-row"><button type="button" class="k-btn primary big" id="play">New crossword</button><button type="button" class="k-btn" id="resume" hidden>Keep going</button></div>
+  </div>
+</section>
+
+<div class="k-app">
+  <header class="k-top">
+    <a class="k-home" href="../" aria-label="All games">←<span> All games</span></a>
+    <div class="k-brand"><span class="pre">Charleston </span><span>Crossword</span></div>
+    <div class="k-spacer"></div>
+    <span class="k-pill">Best <span class="k-led" id="best">-</span></span>
+    <button type="button" class="k-pill" id="newTop">New crossword</button>
+    <button type="button" class="k-pill" id="mute" aria-label="Sound">Sound on</button>
+  </header>
+  <main class="k-stage" id="stage">
+    <section class="play" id="playArea">
+      <div class="bar" id="bar"><b id="barNum"></b><span id="barClue"></span></div>
+      <div class="gridWrap" id="gridWrap"><div class="grid" id="grid" role="grid" aria-label="Crossword"></div></div>
+      <input id="kb" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-hidden="true" tabindex="-1">
+    </section>
+    <aside class="side">
+      <div class="theme"><small class="k-label">Clues</small><span id="themeName">Mixed</span></div>
+      <div class="k-jumbo">
+        <div class="cell"><small>Time</small><b id="hTime">0:00</b></div>
+        <div class="cell"><small>Words</small><b id="hWords">0/0</b></div>
+        <div class="cell"><small>Reveals</small><b id="hRev">0</b></div>
+      </div>
+      <div class="tools">
+        <button type="button" class="k-btn" id="chkWord">Check word</button>
+        <button type="button" class="k-btn" id="chkAll">Check puzzle</button>
+        <button type="button" class="k-btn" id="revLetter">Reveal letter</button>
+        <button type="button" class="k-btn" id="revWord">Reveal word</button>
+      </div>
+      <div class="clues" id="clues"><div><h4>Across</h4><ol id="across"></ol></div><div><h4>Down</h4><ol id="down"></ol></div></div>
+      <div class="k-say quiet" id="say" aria-live="polite"><span class="av" aria-hidden="true"></span><div class="bub"><span class="tag"></span><span class="txt"></span></div></div>
+    </aside>
+  </main>
+</div>
+
+<div class="k-modal" id="end" hidden>
+  <div class="k-box">
+    <div class="bigav"></div>
+    <div class="k-eyebrow" id="endEyebrow">Solved</div>
+    <h3 id="endTitle"></h3>
+    <p id="endLine"></p>
+    <div class="k-jumbo k-stats" id="endStats"></div>
+    <div id="endScoresWrap" style="width:100%"><div class="k-label" style="margin-bottom:8px">Best times on this device</div><ol class="k-scores" id="endScores"></ol></div>
+    <div class="k-row"><button type="button" class="k-btn primary" id="again">New crossword</button><button type="button" class="k-btn" id="change">Change clues</button><a class="k-btn" href="../" style="text-decoration:none">All games</a></div>
+  </div>
+</div>
+
+<script>
+const BANKS = window.CROSS_BANKS, THEMES = Object.keys(BANKS);
+const SIZES = {small:{n:10, max:11}, big:{n:16, max:15}};
+const WRONG = ["Some of those letters are wrong. I'd know, I've been wrong for years.", "Red letters. Like my shooting chart.", "Not quite. Even I spell better than that, and I spell \"lanyard\" with two Ns.", "A few bricks in there. Clean them up."];
+const ALLGOOD = ["Everything so far checks out. Don't let it go to your head.", "All good. Cleaner than my stat line."];
+const REVEAL = ["Here you go. That one's on me.", "Revealed. I'm counting it though.", "A free letter. Like my free throws, it shouldn't have been that hard."];
+const WIN = ["Solved. I wrote the clues, so technically that's my win.", "Every square filled. Florida could never.", "Clean grid. Put it on the fridge in the break room.", "Done. That's more boxes than I ever filled on a stat sheet."];
+const EXTRA = ["BDB says he does the crossword in pen. It's a highlighter, and he only fills in his own name.", "Seven letters for \"part time scorer\"? BDB says it's \"MVP\". That's three letters."];
+const $ = id => document.getElementById(id);
+const clock = ms => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
+
+/* ===== grid maker: drop words in one at a time where they cross what's already there, many tries, keep the best ===== */
+function shuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function build(pool, target, MAX){
+  let best = null;
+  for (let attempt = 0; attempt < 70; attempt++){
+    const list = shuffle(pool.slice()).slice(0, 40);
+    list.sort((a, b) => (b.ans.length + Math.random() * 5) - (a.ans.length + Math.random() * 5));
+    const cells = new Map(), placed = [];
+    let minR = 0, maxR = 0, minC = 0, maxC = 0, cross = 0;
+    const K = (r, c) => r * 1000 + c, get = (r, c) => cells.get(K(r, c));
+    const fits = (w, r, c, dir) => {
+      const dr = dir === 'd' ? 1 : 0, dc = dir === 'a' ? 1 : 0, n = w.length;
+      if (get(r - dr, c - dc) || get(r + dr * n, c + dc * n)) return -1;
+      const nr0 = Math.min(minR, r), nr1 = Math.max(maxR, r + dr * (n - 1)), nc0 = Math.min(minC, c), nc1 = Math.max(maxC, c + dc * (n - 1));
+      if (placed.length && (nr1 - nr0 + 1 > MAX || nc1 - nc0 + 1 > MAX)) return -1;
+      let x = 0;
+      for (let i = 0; i < n; i++){
+        const rr = r + dr * i, cc = c + dc * i, cell = get(rr, cc);
+        if (cell){ if (cell.ch !== w[i] || cell[dir]) return -1; x++; }
+        else if (dir === 'a' ? (get(rr - 1, cc) || get(rr + 1, cc)) : (get(rr, cc - 1) || get(rr, cc + 1))) return -1;
+      }
+      return x;
+    };
+    const put = (word, r, c, dir) => {
+      const dr = dir === 'd' ? 1 : 0, dc = dir === 'a' ? 1 : 0;
+      for (let i = 0; i < word.ans.length; i++){ const k = K(r + dr * i, c + dc * i); const cell = cells.get(k) || {ch:word.ans[i], r:r + dr * i, c:c + dc * i}; cell[dir] = true; cells.set(k, cell); }
+      minR = Math.min(minR, r); maxR = Math.max(maxR, r + dr * (word.ans.length - 1)); minC = Math.min(minC, c); maxC = Math.max(maxC, c + dc * (word.ans.length - 1));
+      placed.push({...word, r, c, dir});
+    };
+    const first = list.find(w => w.ans.length <= MAX); if (!first) break;
+    put(first, 0, 0, Math.random() < .5 ? 'a' : 'd');
+    for (let pass = 0; pass < 3 && placed.length < target; pass++){
+      for (const w of list){
+        if (placed.length >= target) break;
+        if (placed.some(p => p.ans === w.ans || p.ans.includes(w.ans) || w.ans.includes(p.ans))) continue;
+        let bestSpot = null, bs = -1e9;
+        for (const cell of cells.values()){
+          for (let i = 0; i < w.ans.length; i++){
+            if (w.ans[i] !== cell.ch) continue;
+            for (const dir of ['a', 'd']){
+              if (cell[dir]) continue;
+              const r = dir === 'd' ? cell.r - i : cell.r, c = dir === 'a' ? cell.c - i : cell.c;
+              const x = fits(w.ans, r, c, dir); if (x < 1) continue;
+              const h = Math.max(maxR, r + (dir === 'd' ? w.ans.length - 1 : 0)) - Math.min(minR, r), wd = Math.max(maxC, c + (dir === 'a' ? w.ans.length - 1 : 0)) - Math.min(minC, c);
+              const s = x * 12 - (h + wd) * 1.2 - Math.abs(h - wd) * .8 + Math.random() * 4;
+              if (s > bs){ bs = s; bestSpot = {r, c, dir, x}; }
+            }
+          }
+        }
+        if (bestSpot){ put(w, bestSpot.r, bestSpot.c, bestSpot.dir); cross += bestSpot.x; }
+      }
+    }
+    const area = (maxR - minR + 1) * (maxC - minC + 1);
+    const score = placed.length * 100 + cross * 10 - area * .4;
+    if (!best || score > best.score) best = {score, placed:placed.map(p => ({...p, r:p.r - minR, c:p.c - minC})), rows:maxR - minR + 1, cols:maxC - minC + 1};
+    if (placed.length >= target && attempt > 25) break;
+  }
+  // number the squares in reading order
+  const starts = [...new Set(best.placed.map(p => p.r * 1000 + p.c))].sort((a, b) => a - b);
+  best.placed.forEach(p => p.num = starts.indexOf(p.r * 1000 + p.c) + 1);
+  best.placed.sort((a, b) => a.num - b.num || (a.dir < b.dir ? -1 : 1));
+  return {rows:best.rows, cols:best.cols, words:best.placed.map(p => ({ans:p.ans, disp:p.disp, clue:p.clue, r:p.r, c:p.c, dir:p.dir, num:p.num}))};
+}
+function poolFor(theme){
+  const out = [], seen = new Set();
+  for (const t of theme === 'mixed' ? THEMES : [theme]){
+    for (const line of BANKS[t].words){
+      const [disp, clue] = line.split('|'), ans = disp.replace(/[^A-Z]/g, '');
+      if (seen.has(ans)) continue; seen.add(ans); out.push({ans, disp, clue});
+    }
+  }
+  return out;
+}
+const enumOf = disp => '(' + disp.split(' ').map(p => p.length).join(',') + ')';
+
+/* ===== state ===== */
+let theme = BDB.store.get('bdb-cross-theme') || 'mixed'; if (theme !== 'mixed' && !BANKS[theme]) theme = 'mixed';
+let size = BDB.store.get('bdb-cross-size') || 'big'; if (!SIZES[size]) size = 'big';
+let P = null, LI = [], cellAt = null, sel = null, state = 'menu', lastTick = performance.now();
+const SAVE = 'bdb-cross-game';
+function seg(id, attr, val){ document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === val)); }
+document.querySelectorAll('#themes button').forEach(b => b.onclick = () => { theme = b.dataset.t; BDB.store.set('bdb-cross-theme', theme); seg('themes', 't', theme); BDB.sfx.tick(); });
+document.querySelectorAll('#sizes button').forEach(b => b.onclick = () => { size = b.dataset.s; BDB.store.set('bdb-cross-size', size); seg('sizes', 's', size); BDB.sfx.tick(); });
+seg('themes', 't', theme); seg('sizes', 's', size);
+const themeName = t => t === 'mixed' ? 'Mixed' : BANKS[t].name;
+function saved(){ try { const g = JSON.parse(BDB.store.get(SAVE)); return g && !g.done && g.words && g.entries ? g : null; } catch(e){ return null; } }
+function save(){ if (P) BDB.store.set(SAVE, JSON.stringify(P)); }
+function resumeBtn(){ const s = saved(); $('resume').hidden = !s; if (s) $('resume').textContent = `Keep going (${themeName(s.theme)}, ${clock(s.ms)})`; }
+resumeBtn();
+
+/* ===== setup a puzzle ===== */
+function begin(p){
+  P = p; state = 'play';
+  BDB.init({game:'crosstime-' + P.theme + '-' + P.size, extra:EXTRA}); showBest();
+  cellAt = Array.from({length:P.rows}, () => new Array(P.cols).fill(null));
+  P.words.forEach((w, wi) => { for (let i = 0; i < w.ans.length; i++){ const r = w.r + (w.dir === 'd' ? i : 0), c = w.c + (w.dir === 'a' ? i : 0); const x = cellAt[r][c] || (cellAt[r][c] = {ch:w.ans[i], a:-1, d:-1}); x[w.dir] = wi; } });
+  const g = $('grid'); g.innerHTML = ''; g.classList.remove('done');
+  g.style.gridTemplateColumns = `repeat(${P.cols}, var(--cs))`; g.style.gridTemplateRows = `repeat(${P.rows}, var(--cs))`;
+  let n = 0;
+  for (let r = 0; r < P.rows; r++) for (let c = 0; c < P.cols; c++){
+    const d = document.createElement('div'), x = cellAt[r][c];
+    d.className = 'c' + (x ? ' on' : ''); d.dataset.r = r; d.dataset.c = c;
+    if (x){
+      const num = P.words.find(w => w.r === r && w.c === c); d.style.setProperty('--i', n++);
+      d.innerHTML = (num ? `<span class="n">${num.num}</span>` : '') + '<span class="l"></span>';
+      d.setAttribute('role', 'gridcell');
+      d.addEventListener('pointerdown', e => { e.preventDefault(); clickCell(r, c); });
+    }
+    x && (x.el = d); g.appendChild(d);
+  }
+  for (const dir of ['a', 'd']){
+    const ol = $(dir === 'a' ? 'across' : 'down'); ol.innerHTML = '';
+    P.words.forEach((w, wi) => { if (w.dir !== dir) return; const li = document.createElement('li'); li.dataset.w = wi; li.innerHTML = '<b></b><span></span>';
+      li.children[0].textContent = w.num; li.children[1].textContent = w.clue + ' '; const em = document.createElement('em'); em.textContent = enumOf(w.disp); li.children[1].appendChild(em);
+      li.onclick = () => selectWord(wi); ol.appendChild(li); LI[wi] = li; });
+  }
+  $('themeName').textContent = themeName(P.theme) + (P.size === 'small' ? ', quick' : '');
+  const w0 = P.words.find(w => w.dir === 'a') || P.words[0];
+  sel = {r:w0.r, c:w0.c, dir:w0.dir};
+  BDB.hideSplash(); BDB.hideEnd(); fit(); render(); save(); lastTick = performance.now(); focusKb();
+}
+function newGame(){
+  const pz = build(poolFor(theme), SIZES[size].n, SIZES[size].max);
+  begin({theme, size, rows:pz.rows, cols:pz.cols, words:pz.words, entries:{}, revealed:[], bad:[], ms:0, reveals:0, checks:0, done:false});
+  BDB.roast();
+}
+function fit(){
+  if (!P) return;
+  const w = $('gridWrap').clientWidth - 8, h = innerWidth <= 980 ? 9999 : $('gridWrap').clientHeight - 8;
+  const cs = Math.max(22, Math.floor(Math.min(w / P.cols, h / P.rows, 48)));
+  $('grid').style.setProperty('--cs', cs + 'px');
+}
+new ResizeObserver(fit).observe($('gridWrap'));
+
+/* ===== drawing ===== */
+const key = (r, c) => r + ',' + c;
+function wordCells(wi){ const w = P.words[wi], out = []; for (let i = 0; i < w.ans.length; i++) out.push([w.r + (w.dir === 'd' ? i : 0), w.c + (w.dir === 'a' ? i : 0)]); return out; }
+function curWord(){ const x = cellAt[sel.r][sel.c]; return x[sel.dir] >= 0 ? x[sel.dir] : x[sel.dir === 'a' ? 'd' : 'a']; }
+function render(){
+  if (!P) return;
+  const wi = curWord(), inWord = new Set(wordCells(wi).map(([r, c]) => key(r, c))), other = cellAt[sel.r][sel.c][sel.dir === 'a' ? 'd' : 'a'];
+  const bad = new Set(P.bad), rev = new Set(P.revealed);
+  for (let r = 0; r < P.rows; r++) for (let c = 0; c < P.cols; c++){
+    const x = cellAt[r][c]; if (!x) continue;
+    const k = key(r, c), v = P.entries[k] || '';
+    x.el.querySelector('.l').textContent = v;
+    x.el.className = 'c on' + (r === sel.r && c === sel.c ? ' sel' : inWord.has(k) ? ' word' : '') + (bad.has(k) && v ? ' bad' : '') + (rev.has(k) ? ' rev' : '');
+    x.el.setAttribute('aria-label', v || 'empty');
+  }
+  let full = 0;
+  P.words.forEach((w, i) => {
+    const done = wordCells(i).every(([r, c]) => P.entries[key(r, c)]); if (done) full++;
+    LI[i].className = (i === wi ? 'cur' : i === other ? 'other' : '') + (done ? ' full' : '');
+  });
+  const w = P.words[wi];
+  $('barNum').textContent = w.num + (w.dir === 'a' ? ' Across' : ' Down');
+  $('barClue').textContent = w.clue + ' '; const em = document.createElement('em'); em.textContent = enumOf(w.disp); $('barClue').appendChild(em);
+  LI[wi].scrollIntoView({block:'nearest'});
+  $('hWords').textContent = full + '/' + P.words.length; $('hRev').textContent = P.reveals;
+}
+function showBest(){ const l = BDB.scores(); $('best').textContent = l[0] ? clock(l[0].s) : '-'; }
+
+/* ===== moving and typing ===== */
+function focusKb(){ try { $('kb').focus({preventScroll:true}); } catch(e){} }
+function clickCell(r, c){
+  if (state !== 'play') return;
+  const x = cellAt[r][c];
+  if (sel.r === r && sel.c === c){ const o = sel.dir === 'a' ? 'd' : 'a'; if (x[o] >= 0) sel.dir = o; }
+  else { sel = {r, c, dir: x[sel.dir] >= 0 ? sel.dir : (sel.dir === 'a' ? 'd' : 'a')}; }
+  render(); focusKb();
+}
+function selectWord(wi, firstEmpty = true){
+  const cells = wordCells(wi), e = firstEmpty ? cells.find(([r, c]) => !P.entries[key(r, c)]) : null, [r, c] = e || cells[0];
+  sel = {r, c, dir:P.words[wi].dir}; render(); focusKb();
+}
+function step(d){            // move along the current word
+  const dr = sel.dir === 'd' ? d : 0, dc = sel.dir === 'a' ? d : 0, r = sel.r + dr, c = sel.c + dc;
+  if (r >= 0 && c >= 0 && r < P.rows && c < P.cols && cellAt[r][c]){ sel.r = r; sel.c = c; return true; }
+  return false;
+}
+function type(ch){
+  if (state !== 'play') return;
+  const k = key(sel.r, sel.c);
+  if (P.revealed.includes(k)){ step(1); render(); return; }
+  P.entries[k] = ch; P.bad = P.bad.filter(b => b !== k); BDB.sfx.tick();
+  // next empty square in this word, or just the next square
+  const cells = wordCells(curWord()), at = cells.findIndex(([r, c]) => r === sel.r && c === sel.c);
+  const next = cells.slice(at + 1).find(([r, c]) => !P.entries[key(r, c)]);
+  if (next){ sel.r = next[0]; sel.c = next[1]; } else step(1);
+  render(); save(); checkDone();
+}
+function back(){
+  if (state !== 'play') return;
+  const k = key(sel.r, sel.c);
+  if (P.entries[k] && !P.revealed.includes(k)){ delete P.entries[k]; }
+  else if (step(-1)){ const k2 = key(sel.r, sel.c); if (!P.revealed.includes(k2)) delete P.entries[k2]; }
+  render(); save();
+}
+function arrow(dir, d){
+  if (sel.dir !== dir && cellAt[sel.r][sel.c][dir] >= 0){ sel.dir = dir; render(); return; }
+  const dr = dir === 'd' ? d : 0, dc = dir === 'a' ? d : 0;
+  let r = sel.r + dr, c = sel.c + dc;
+  while (r >= 0 && c >= 0 && r < P.rows && c < P.cols){ if (cellAt[r][c]){ sel.r = r; sel.c = c; if (cellAt[r][c][sel.dir] < 0) sel.dir = sel.dir === 'a' ? 'd' : 'a'; render(); return; } r += dr; c += dc; }
+}
+function nextClue(d){
+  const order = P.words.map((w, i) => i).sort((a, b) => (P.words[a].dir === P.words[b].dir ? P.words[a].num - P.words[b].num : P.words[a].dir === 'a' ? -1 : 1));
+  const at = order.indexOf(curWord());
+  for (let k = 1; k <= order.length; k++){
+    const wi = order[(at + d * k + order.length * 2) % order.length];
+    if (wordCells(wi).some(([r, c]) => !P.entries[key(r, c)]) || k === order.length){ selectWord(wi); return; }
+  }
+}
+
+/* ===== check and reveal ===== */
+function check(cells){
+  if (state !== 'play') return;
+  P.checks++; let wrong = 0, filled = 0;
+  for (const [r, c] of cells){ const k = key(r, c), v = P.entries[k]; if (!v) continue; filled++; if (v !== cellAt[r][c].ch){ wrong++; if (!P.bad.includes(k)) P.bad.push(k); } }
+  if (wrong){ BDB.sfx.bad(); BDB.line(WRONG); } else if (filled){ BDB.sfx.good(); BDB.line(ALLGOOD); }
+  render(); save();
+}
+function reveal(cells){
+  if (state !== 'play') return;
+  let any = false;
+  for (const [r, c] of cells){ const k = key(r, c); if (P.entries[k] === cellAt[r][c].ch && !P.bad.includes(k)) continue; P.entries[k] = cellAt[r][c].ch; if (!P.revealed.includes(k)) P.revealed.push(k); P.bad = P.bad.filter(b => b !== k); any = true; }
+  if (!any) return;
+  P.reveals++; BDB.sfx.pop(); BDB.line(REVEAL); render(); save(); checkDone();
+}
+const allCells = () => { const o = []; for (let r = 0; r < P.rows; r++) for (let c = 0; c < P.cols; c++) if (cellAt[r][c]) o.push([r, c]); return o; };
+function checkDone(){
+  const cells = allCells();
+  if (!cells.every(([r, c]) => P.entries[key(r, c)])) return;
+  if (!cells.every(([r, c]) => P.entries[key(r, c)] === cellAt[r][c].ch)){ if (!P.toldFull){ P.toldFull = true; BDB.say("Every square is filled, but something's wrong. Try Check puzzle.", 'Close'); } return; }
+  state = 'over'; P.done = true; save();
+  $('grid').classList.add('done'); BDB.sfx.big(); BDB.shout('SOLVED');
+  const res = BDB.addScore(Math.round(P.ms), {lower:true}); showBest();
+  setTimeout(() => BDB.showEnd({eyebrow:'Solved', title: res.isBest ? 'New best time' : clock(P.ms), line:BDB.pick(WIN),
+    stats:[['Time', clock(P.ms)], ['Words', P.words.length], ['Reveals', P.reveals]], scores:res, format:clock}), 1100);
+}
+
+$('chkWord').onclick = () => { check(wordCells(curWord())); focusKb(); };
+$('chkAll').onclick = () => { check(allCells()); focusKb(); };
+$('revLetter').onclick = () => { reveal([[sel.r, sel.c]]); focusKb(); };
+$('revWord').onclick = () => { reveal(wordCells(curWord())); focusKb(); };
+$('play').onclick = newGame;
+$('resume').onclick = () => { const s = saved(); if (s) begin(s); };
+$('again').onclick = newGame;
+$('change').onclick = () => { BDB.hideEnd(); state = 'menu'; resumeBtn(); BDB.showSplash(); };
+$('newTop').onclick = () => { if (P && state === 'play') save(); state = 'menu'; resumeBtn(); BDB.showSplash(); };
+$('mute').onclick = () => { $('mute').textContent = BDB.sfx.toggle() ? 'Sound off' : 'Sound on'; };
+$('mute').textContent = BDB.sfx.muted ? 'Sound off' : 'Sound on';
+$('kb').addEventListener('input', e => { const v = $('kb').value.toUpperCase().replace(/[^A-Z]/g, ''); $('kb').value = ''; if (v) type(v[v.length - 1]); });
+
+addEventListener('keydown', e => {
+  if (state === 'menu'){ if (e.key === 'Enter' && !$('splash').hidden){ e.preventDefault(); newGame(); } return; }
+  if (state !== 'play' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (/^[a-zA-Z]$/.test(k)){ e.preventDefault(); type(k.toUpperCase()); }
+  else if (k === 'Backspace'){ e.preventDefault(); back(); }
+  else if (k === 'Delete'){ e.preventDefault(); const kk = key(sel.r, sel.c); if (!P.revealed.includes(kk)) delete P.entries[kk]; render(); save(); }
+  else if (k === 'ArrowRight'){ e.preventDefault(); arrow('a', 1); } else if (k === 'ArrowLeft'){ e.preventDefault(); arrow('a', -1); }
+  else if (k === 'ArrowDown'){ e.preventDefault(); arrow('d', 1); } else if (k === 'ArrowUp'){ e.preventDefault(); arrow('d', -1); }
+  else if (k === ' '){ e.preventDefault(); clickCell(sel.r, sel.c); }
+  else if (k === 'Tab' || k === 'Enter'){ e.preventDefault(); nextClue(e.shiftKey ? -1 : 1); }
+});
+document.addEventListener('visibilitychange', () => { lastTick = performance.now(); if (document.hidden) save(); });
+setInterval(() => {
+  const t = performance.now();
+  if (state === 'play' && P && !document.hidden){ P.ms += t - lastTick; $('hTime').textContent = clock(P.ms); }
+  lastTick = t;
+}, 250);
+setInterval(() => { if (state === 'play') save(); }, 5000);
+addEventListener('pagehide', save);
+
+window.__game = { get state(){ return state; }, get P(){ return P; }, get sel(){ return sel; }, build, poolFor, newGame, type, solveAll(){ for (const [r, c] of allCells()) P.entries[key(r, c)] = cellAt[r][c].ch; render(); checkDone(); } };
+</script>
+</body>
+</html>

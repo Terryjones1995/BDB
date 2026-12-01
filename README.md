@@ -38,6 +38,9 @@ Each lives in its own folder and saves a top 5 on the device.
 - `fish/` Big Fish BDB: eat smaller fish, grow, avoid sharks
 - `pingpong/` Break Room Ping Pong: table tennis vs BDB, 3 levels
 - `blackjack/` BDB Blackjack: BDB deals, fake chips only
+- `crossword/` Charleston Crossword: a criss-cross grid built fresh each game from the word banks in `crossword/words.js`
+  (Hoops, Casino floor, Break room, BDB-isms, True North, or all mixed), quick (10 words) or full (16), check and reveal,
+  best times per set, and the game in progress is saved on the device
 - `dice/` Charleston Dice: Yahtzee rules (joker rules and 100 point extra five of a kind included; five of a kind is called a BDB),
   3D CSS dice with BDB's face on the 1, play BDB (looks two rolls ahead over every hold, with a little noise so he averages
   about 210), solo, or pass and play for 2 to 4

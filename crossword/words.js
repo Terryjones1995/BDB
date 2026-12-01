@@ -1,0 +1,76 @@
+/* Charleston Crossword word banks: 'ANSWER|Clue'. Spaces in an answer only set the (5,3) count shown with the clue. */
+window.CROSS_BANKS = {
+  hoops:{name:'Hoops', words:[
+    'ALLEY OOP|Lob pass caught in the air and finished at the rim', 'AIR BALL|Shot that touches nothing at all', 'BACKBOARD|What a bank shot bounces off',
+    'BOX OUT|Get your body between your man and the rebound', 'BRICK|Ugly miss that clanks off the rim', 'BUZZER BEATER|Shot that drops as time runs out',
+    'CROSSOVER|Dribble move from one hand to the other', 'DUNK|Jam it home', 'LAYUP|Easy shot off the glass from close in', 'REBOUND|Grab a missed shot',
+    'FREE THROW|Uncontested shot from the line after a foul', 'TRAVELLING|Walking with the ball, Canadian spelling', 'SWISH|Nothing but net',
+    'ASSIST|Pass that leads straight to a basket', 'RIM|Orange ring the ball goes through', 'NET|It hangs from the rim', 'COURT|Hardwood playing surface',
+    'DRIBBLE|Bounce the ball while you move', 'PIVOT|Turn on one planted foot', 'FOUL|Illegal contact, whistled by the ref', 'REFEREE|Official with the whistle',
+    'TIMEOUT|Break in play called from the bench', 'OVERTIME|Extra period after a tie', 'HALFTIME|Break between the second and third quarters',
+    'ROOKIE|First year player', 'DRAFT|Yearly pick of new players. BDB never came up', 'JUMP SHOT|Shot taken at the top of a leap',
+    'HOOK SHOT|One handed sweeping shot, like Kareem\'s sky version', 'FADEAWAY|Jumper taken while leaning back from the defender',
+    'PICK AND ROLL|Set a screen, then cut to the basket', 'POINT GUARD|Floor general who runs the offence', 'CENTRE|Usually the tallest player, Canadian spelling',
+    'FORWARD|Small or power position', 'BENCH|Where the subs sit, and BDB\'s usual spot', 'SIXTH MAN|Best player off the bench',
+    'SHOT CLOCK|Timer that forces a shot, 24 seconds in the NBA', 'THREE POINTER|Shot from beyond the arc', 'PAINT|Painted lane under the basket',
+    'BASELINE|End line behind the basket', 'TIP OFF|Jump ball that starts the game', 'TURNOVER|Losing the ball to the other team', 'STEAL|Take the ball from a dribbler',
+    'BLOCK|Swat a shot away', 'SNEAKERS|Court shoes', 'RAPTORS|Toronto\'s NBA team', 'DOUBLE DOUBLE|Ten or more in two stat columns',
+    'ARC|Curved three point line', 'GLASS|Backboard, to a shooter', 'HOOPER|Someone who lives on the court'
+  ]},
+  casino:{name:'Casino floor', words:[
+    'SLOT MACHINE|One armed bandit', 'JACKPOT|Top prize', 'BLACKJACK|Card game where you try to get to 21', 'ROULETTE|Wheel game with a little white ball',
+    'CRAPS|Dice game at a long table', 'BACCARAT|Card game of player versus banker', 'POKER|Game of bluffs and blinds', 'DEALER|Person running the table',
+    'CHIPS|Casino currency', 'CASHIER|Where you cash in your chips', 'PIT BOSS|Supervisor over a group of tables', 'HIGH ROLLER|Big spender at the tables',
+    'ROYAL FLUSH|Best possible poker hand', 'FULL HOUSE|Three of a kind plus a pair', 'STRAIGHT|Five cards in a row', 'BLUFF|Bet big on a bad hand',
+    'ALL IN|Push every chip into the pot', 'ANTE|Small bet before the cards come out', 'BLINDS|Forced bets in hold \'em', 'RIVER|Fifth and last community card',
+    'FLOP|First three community cards', 'SHOE|Box that holds the decks at a blackjack table', 'DOUBLE DOWN|Double your bet for one more card',
+    'SPLIT|Turn a pair into two hands', 'HIT|Ask the dealer for another card', 'STAND|Take no more cards', 'BUST|Go over 21', 'PUSH|A tie with the dealer',
+    'DICE|Cubes thrown in craps', 'WHEEL|What roulette spins', 'REELS|Spinning strips on a slot machine', 'PAYLINE|Line a slot win has to land on',
+    'SURVEILLANCE|The eye in the sky department', 'SECURITY|Staff who walk the floor and keep order', 'BUFFET|All you can eat spot near the floor',
+    'COMP|Freebie for a loyal player', 'VALET|Parks your car at the door', 'CAGE|Nickname for the cashier area', 'ODDS|Chances of winning',
+    'HOUSE EDGE|The casino\'s built in advantage', 'CROUPIER|Roulette dealer, in fancy terms', 'KENO|Lottery style game with numbered balls',
+    'BINGO|Hall game with daubers and a caller', 'CARDS|A deck has 52', 'ACE|Card worth 1 or 11 in blackjack', 'FELT|Green or blue cloth on the tables'
+  ]},
+  breakroom:{name:'Break room', words:[
+    'MICROWAVE|Leftover reheater with a line in front of it', 'VENDING MACHINE|Snack dispenser that eats loonies', 'COFFEE|Pot that\'s always empty when you get there',
+    'FRIDGE|Where your lunch goes missing', 'LUNCH|Midday meal in a labelled container', 'LANYARD|ID holder BDB calls his chain', 'TIME CLOCK|Where you punch in',
+    'SCHEDULE|Posted list of who works when', 'SHIFT|Your hours on the floor', 'DONUT|Ring shaped treat in the box', 'KETTLE|Boils water for tea',
+    'TOASTER|Pop up bread browner', 'MUG|Your coffee cup, hopefully washed', 'POTLUCK|Everyone brings a dish', 'LOCKER|Where your coat and phone live',
+    'UNIFORM|What you wear on shift', 'NAME TAG|Pin with your name on it', 'PAYCHEQUE|Money for your hours, Canadian spelling', 'SUPERVISOR|Boss on your shift',
+    'MEETING|Could have been an email', 'BREAK|Fifteen minutes of freedom', 'NAP|Quick power snooze', 'SNACK|Something to munch between meals',
+    'SANDWICH|Lunch between two slices', 'LEFTOVERS|Last night\'s dinner, today\'s lunch', 'NOODLES|Instant lunch in a cup', 'PIZZA|Party food when the boss is happy',
+    'CAKE|Birthday treat cut in the break room', 'SUGAR|Sweetener in a packet', 'CREAMER|Coffee whitener', 'WATER COOLER|Gossip spot by the jug',
+    'BULLETIN BOARD|Wall for notices and memos', 'MEMO|Notice nobody reads', 'SICK DAY|Day off with the sniffles', 'VACATION|Time off you book months ahead',
+    'WEEKEND|Saturday and Sunday, for most people', 'NIGHT SHIFT|Working while everyone else sleeps', 'CLOCK IN|Start your shift', 'CLOCK OUT|End your shift',
+    'WET FLOOR|Words on a yellow sign', 'GROUP CHAT|Where shift swaps get begged for', 'TRAINING|New hire videos and quizzes', 'TEA|Kettle drink',
+    'NAPKIN|Paper wipe from the dispenser', 'SPOON|Coffee stirrer, if you can find a clean one', 'TABLE|Where everyone eats', 'CHAIR|One of them is always broken'
+  ]},
+  bdb:{name:'BDB-isms', words:[
+    'TWO|BDB\'s points per game', 'FLORIDA|State BDB says he played college ball in', 'UNDRAFTED|BDB\'s draft status', 'STORY|What BDB tells about Florida, again',
+    'CONFIDENCE|BDB\'s rating here is 99', 'BREAK ROOM MVP|BDB\'s only award, three seasons running', 'DONUT DUNK|The only dunk BDB ever threw down',
+    'HIGHLIGHT REEL|BDB\'s is nine seconds long, six of them warmups', 'WARMUPS|Most of BDB\'s highlight reel', 'BEARD|It has logged more minutes than BDB did in Florida',
+    'GLASSES|BDB wears these to read the schedule from across the floor', 'PROP|What the basketball in BDB\'s photos really is', 'CLOCK|The one thing BDB never misses, the time one',
+    'HALL OF FAME|Where BDB\'s confidence belongs, not his stats', 'STRETCH FOUR|Position BDB claims. The only stretch is the truth', 'SLOTS|BDB went from fast breaks to these breaks',
+    'TUESDAY|BDB is a free agent once someone covers this shift', 'PIZZA|BDB once boxed out a coworker for the last slice', 'NICKNAMES|BDB has more of these than career buckets',
+    'SCHOLARSHIP|BDB says his got folded into dental benefits', 'PROJECT|What coaches called BDB, before it got cancelled', 'FLIP PHONES|BDB has been waiting on a scout since these',
+    'SPOTLIGHT|It has respectfully declined BDB', 'LEGEND|What BDB calls himself in his own stories', 'HOOPER|What BDB still calls himself',
+    'JERSEY|BDB\'s number on it matched his scoring average', 'SCOUT|The call BDB keeps checking his phone for', 'LANYARD|BDB calls it the chain',
+    'BENCH|BDB\'s best seat in the house', 'SUPERVISOR|BDB\'s agent, apparently', 'STRETCHING|What BDB does before every shift', 'VERTICAL|BDB measures his in lanyard lengths',
+    'FREE THROWS|BDB says his percentage is classified', 'COMEBACK|BDB\'s announced six of them, played zero',
+    'PART TIME|BDB is a ___ scorer, seasonal at best', 'BOX OUT|BDB\'s best rebound came at a pizza party', 'TRASH TALK|BDB\'s one elite skill',
+    'BREAK|BDB treats a five minute one like a halftime speech', 'MIRROR|Where BDB practises his post game interview', 'WALK ON|BDB\'s college roster spot, if it happened'
+  ]},
+  canada:{name:'True North', words:[
+    'TORONTO|Biggest city in Canada', 'OTTAWA|Canada\'s capital', 'KINGSTON|First capital of the Province of Canada, on Lake Ontario',
+    'BELLEVILLE|City where the Moira River meets the Bay of Quinte', 'QUINTE|Bay of ___', 'ONTARIO|Province, and one of the Great Lakes', 'LOONIE|One dollar coin',
+    'TOONIE|Two dollar coin', 'MAPLE|Leaf on the flag', 'HOCKEY|Canada\'s winter game', 'POUTINE|Fries, cheese curds and gravy', 'TUQUE|Canadian winter hat',
+    'MOOSE|Big antlered animal of the north', 'BEAVER|Busy animal on the nickel', 'CANOE|Paddled boat of the voyageurs', 'MOUNTIE|RCMP officer in red serge',
+    'QUEBEC|French speaking province', 'VANCOUVER|West coast city', 'CALGARY|Stampede city', 'EDMONTON|The Oilers\' city', 'WINNIPEG|The Jets\' city',
+    'HALIFAX|Nova Scotia\'s capital', 'YUKON|Territory with Whitehorse as its capital', 'NUNAVUT|Newest territory, created in 1999', 'SNOW|You shovel it from November to April',
+    'BACON|Peameal ___, a Toronto sandwich staple', 'SYRUP|What maple sap becomes, boiled down', 'LOON|Bird on the one dollar coin', 'CN TOWER|Toronto landmark, 553 metres tall',
+    'NIAGARA|Famous falls on the US border', 'ROCKIES|Mountains in Alberta and BC', 'PRAIRIES|Flat farm provinces', 'RINK|Where hockey is played', 'PUCK|Hockey disc',
+    'STANLEY CUP|Hockey\'s big trophy', 'LEAFS|Toronto\'s NHL team, for short', 'SENATORS|Ottawa\'s NHL team', 'SORRY|Canada\'s most used word, supposedly',
+    'CANADA DAY|July 1 holiday', 'THANKSGIVING|Holiday on the second Monday of October here', 'IGLOO|House built from snow blocks', 'ALBERTA|Province between BC and Saskatchewan',
+    'MANITOBA|Province with Winnipeg as its capital', 'FUNDY|Bay of ___, with the world\'s highest tides', 'GEESE|Canada ___, honking overhead'
+  ]}
+};
