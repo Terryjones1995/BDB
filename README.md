@@ -38,6 +38,9 @@ Each lives in its own folder and saves a top 5 on the device.
 - `fish/` Big Fish BDB: eat smaller fish, grow, avoid sharks
 - `pingpong/` Break Room Ping Pong: table tennis vs BDB, 3 levels
 - `blackjack/` BDB Blackjack: BDB deals, fake chips only
+- `findbdb/` Find BDB: Where's Waldo style. Six big drawn maps (Casino Floor, Bay of Quinte Beach, The Arena, Front Street,
+  Ski Hill, Music Festival), a new layout every round, 300 to 1,500 people depending on the level, lookalikes that get one
+  detail wrong, and his basketball and lunch to find too. Drag and zoom, wrong clicks +5 s, hints +30 s, best times per map
 - `shred/` BDB Shred: Guitar Hero style on the keyboard (A S D F G, tap or hold and strum with Enter), four difficulties,
   long notes, chords on Expert, star power (Space), a crowd meter you can fail on, and a sound delay setting.
   - 101 built-in songs (`shred/songs.js`): 43 rock versions of public-domain tunes (classical pieces, folk songs, carols),
