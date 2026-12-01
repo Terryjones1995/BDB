@@ -58,6 +58,15 @@
 </style>
 <script src="../assets/roasts.js"></script>
 <script src="../assets/kit.js"></script>
+<script type="module">
+// the 3D stage; if WebGL isn't there (or ?2d=1), the page keeps drawing the flat version
+if (!/[?&]2d=1/.test(location.search)){
+  import('./stage3d.js').then(m => {
+    try { window.SHRED3D = m.createStage(document.getElementById('gl'), BDB.faceImg); window.SHRED3D.setLanes(window.__lanes || 5); }
+    catch(e){ console.warn('3D stage off:', e); document.getElementById('gl').style.display = 'none'; }
+  }).catch(e => { console.warn('3D stage off:', e); document.getElementById('gl').style.display = 'none'; });
+} else document.getElementById('gl')?.remove();
+</script>
 </head>
 <body class="k">
 
@@ -92,6 +101,7 @@
     <button type="button" class="k-pill" id="mute" aria-label="Sound">Sound on</button>
   </header>
   <main class="k-stage" id="stage">
+    <canvas id="gl"></canvas>
     <canvas id="cv"></canvas>
     <div class="k-float k-hud k-jumbo">
       <div class="cell"><small>Score</small><b id="hScore">0</b></div>
@@ -374,6 +384,7 @@ function start(){
   BDB.hideSplash(); BDB.hideEnd(); $('pauseBox').hidden = true;
   BDB.init({game:'shred-' + song.id + '-' + diff, extra:EXTRA});
   C = compose(song); N = chart(C, diff);
+  window.__lanes = DIFFS[diff].lanes; if (window.SHRED3D) SHRED3D.setLanes(DIFFS[diff].lanes);
   stopAll();
   master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setValueAtTime(BDB.sfx.muted ? 0 : .62, ctx.currentTime);
   score = 0; streak = 0; best = 0; hits = 0; rock = .5; spMeter = 0; spOn = false; spSaid = false; lowSaid = false; multShown = 1; sustains = []; flames = []; sparks = [];
@@ -403,14 +414,14 @@ function hitNote(n, t, lanes){
   const stop = leadOn(n.lanes.length > 1 ? [n.midi, n.midi + 7] : [n.midi]);
   if (n.len > 0) sustains.push({n, stop, lanes:n.lanes.slice(), acc:0});
   else setTimeout(() => stop(.12), Math.max(90, C.s16 * 1000 * 1.6));
-  n.lanes.forEach(l => flames.push({lane:l, t:performance.now(), perfect:Math.abs(n.t - t) <= PERFECT}));
+  n.lanes.forEach(l => { const pf = Math.abs(n.t - t) <= PERFECT; flames.push({lane:l, t:performance.now(), perfect:pf}); if (window.SHRED3D) SHRED3D.hit(l, pf); });
   // a star phrase finished clean fills a quarter of the meter
   if (n.star){ const g = N.filter(x => x.star === n.star); if (g.every(x => x.hit)){ spMeter = Math.min(1, spMeter + .25); BDB.sfx.good(); if (spMeter >= .5 && !spOn && !spSaid){ spSaid = true; BDB.line(L.star, 'Star power'); } } }
   if (streak % 50 === 0){ BDB.shout(streak + ' NOTE STREAK'); if (Math.random() < .6) BDB.line(L.streak); }
   if (mult() > multShown){ multShown = mult(); }
 }
 function missNote(n, quiet){
-  n.miss = true;
+  n.miss = true; if (window.SHRED3D) SHRED3D.miss(n.lanes[0]);
   if (streak >= 25) BDB.line(L.drop);
   streak = 0; multShown = mult();
   rock -= DIFFS[diff].lose; if (!quiet) clunk();
@@ -540,7 +551,12 @@ function frame(){
     if (spOn){ spMeter -= dt / (C.spb * 32); if (spMeter <= 0){ spMeter = 0; spOn = false; spSaid = false; } }
     if (t > C.length + C.spb * 2) finish();
   }
-  draw(t, D);
+  if (window.SHRED3D){
+    const held = new Set(), holdLanes = [];
+    for (const s of sustains) if (!s.n.done){ held.add(s.n); s.lanes.forEach(l => holdLanes[l] = true); }
+    SHRED3D.render({t: C ? t : 0, look:D.look, spb: C ? C.spb : 0, notes: C ? N : [], held, holdLanes, lanesDown, spOn, mult:mult(), rock: state === 'play' ? rock : .6});
+    drawOverlay();
+  } else draw(t, D);
   if (C) hud();
   requestAnimationFrame(frame);
 }
@@ -643,6 +659,19 @@ function draw(t, D){
   if (paused){ cx.fillStyle = 'rgba(3,8,20,.55)'; cx.fillRect(0, 0, W, H); }
 }
 const pfBeat = () => performance.now() / 1000 / (60 / 120);
+// over the 3D stage: just the crowd at the bottom corners (clear of the neck), and the pause dim
+function drawOverlay(){
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
+  const t = now(), beat = C ? Math.max(0, t) / C.spb : pfBeat(), energy = state === 'play' ? .3 + rock * .9 : .3;
+  for (const p of crowdPeople){
+    if (p.x > .3 && p.x < .7) continue;
+    const x = p.x * W, hb = Math.abs(Math.sin(beat * Math.PI + p.ph)) * 14 * energy, y = H - 26 * p.s - hb;
+    cx.fillStyle = p.c ? '#100a22' : '#0b0718';
+    cx.beginPath(); cx.arc(x, y, 15 * p.s, 0, Math.PI * 2); cx.fill(); cx.fillRect(x - 20 * p.s, y + 10 * p.s, 40 * p.s, 60);
+    if (rock > .7 && state === 'play' && p.ph < 1.6){ cx.save(); cx.translate(x + 14 * p.s, y - 8 * p.s); cx.rotate(.25); cx.fillRect(-3 * p.s, -34 * p.s - hb * .4, 7 * p.s, 34 * p.s); cx.restore(); }
+  }
+  if (paused){ cx.fillStyle = 'rgba(3,8,20,.55)'; cx.fillRect(0, 0, W, H); }
+}
 requestAnimationFrame(frame);
 
 window.__game = { get state(){ return state; }, get score(){ return score; }, get streak(){ return streak; }, get hits(){ return hits; }, get notes(){ return N; }, get rock(){ return rock; }, get t(){ return now(); },
