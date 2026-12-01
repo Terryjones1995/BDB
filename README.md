@@ -38,6 +38,8 @@ Each lives in its own folder and saves a top 5 on the device.
 - `fish/` Big Fish BDB: eat smaller fish, grow, avoid sharks
 - `pingpong/` Break Room Ping Pong: table tennis vs BDB, 3 levels
 - `blackjack/` BDB Blackjack: BDB deals, fake chips only
+- `hangman/` Hang Time: hangman on a hoop, BDB hangs off the rim and six misses snaps it; 4 word categories, a streak score, and
+  a Send a word link (`hangman/?w=...`, the word scrambled so it isn't readable in the link)
 
 ## BDB Karts (`/kart`)
 Arcade kart racing against seven AI drivers on Palm Cove Circuit, three.js, keyboard or controller.

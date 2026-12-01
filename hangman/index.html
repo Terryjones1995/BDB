@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hang Time</title>
+<meta name="description" content="Hangman with BDB hanging off the rim. Guess the word before six misses snap it.">
+<meta property="og:image" content="../assets/face.jpg">
+<link rel="icon" href="../assets/face.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Teko:wght@500;600&family=Figtree:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="../assets/kit.css">
+<style>
+/* Hang Time: the hoop and BDB on the left (canvas), the word, the keys and the score on the right. */
+.k-stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+.scene{position:relative;min-height:0;overflow:hidden}
+.scene canvas{display:block;width:100%;height:100%}
+.board{position:relative;min-height:0;overflow:auto;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:20px;padding:24px 28px 28px}
+.board .k-jumbo{align-self:center}
+.cat{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.cat b{font:400 24px/1.1 var(--f-display);color:var(--ink);text-shadow:0 2px 0 #0b1f45}
+.word{--t:46px;display:flex;flex-wrap:wrap;justify-content:center;gap:12px 22px;max-width:100%}
+.wd{display:flex;gap:6px}
+.lt{width:var(--t);height:calc(var(--t) * 1.22);display:grid;place-items:center;border-radius:8px;background:#0d1320;border:2px solid #1e2738;border-bottom:4px solid #3a4b70;
+  font:500 calc(var(--t) * .92)/1 var(--f-led);color:var(--led);text-shadow:0 0 10px rgba(255,181,71,.65);padding-top:calc(var(--t) * .1)}
+.lt.on{animation:flip .35s ease both}
+.lt.miss{color:var(--bad);text-shadow:0 0 10px rgba(255,90,74,.6)}
+.lt.punct{background:transparent;border-color:transparent;width:calc(var(--t) * .45)}
+.word.won .lt{border-bottom-color:var(--good)}
+@keyframes flip{0%{transform:rotateX(90deg)}100%{transform:none}}
+.keys{display:flex;flex-direction:column;align-items:center;gap:7px;width:100%}
+.kr{display:flex;gap:6px;justify-content:center}
+.key{width:46px;height:52px;border:0;border-radius:9px;background:var(--btn);color:var(--ink);font:400 22px/1 var(--f-display);cursor:pointer;
+  box-shadow:0 4px 0 var(--btn-deep),0 6px 12px rgba(0,0,0,.3);transition:transform .07s,box-shadow .07s,filter .12s}
+.key:hover{filter:brightness(1.15)}
+.key:active{transform:translateY(3px);box-shadow:0 1px 0 var(--btn-deep)}
+.key.good{background:#1d6b3a;box-shadow:0 4px 0 #0c3a1d;color:#c9ffd9}
+.key.bad{background:#40121a;box-shadow:0 4px 0 #22080c;color:#ff8f84;text-decoration:line-through}
+.key:disabled{cursor:default;filter:none}
+.key.good:disabled,.key.bad:disabled{transform:translateY(2px)}
+.acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.fld{display:grid;gap:6px;text-align:left;width:100%}
+.fld span{font:800 10px/1 var(--f-body);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.fld input{font:700 16px/1.2 var(--f-body);padding:11px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#06102a;color:var(--ink);-webkit-user-select:text;user-select:text;width:100%}
+.fld input:focus{outline:2px solid var(--gold);outline-offset:1px}
+.err{color:var(--bad);font-weight:700;font-size:13px;min-height:1em}
+.linkrow{display:flex;gap:8px;width:100%}
+.linkrow input{flex:1;min-width:0}
+.clue{color:var(--gold)!important;font-weight:700}
+#solo2{background:none;border:0;color:var(--muted);font:700 13px var(--f-body);text-decoration:underline;cursor:pointer}
+@media (max-width:860px){
+  .k-stage{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(200px,38%) minmax(0,1fr)}
+  .board{justify-content:flex-start;gap:14px;padding:14px 12px 18px}
+  .key{width:clamp(26px,8.4vw,44px);height:46px;font-size:18px}
+  .kr{gap:4px}
+}
+</style>
+<script src="../assets/roasts.js"></script>
+<script src="../assets/kit.js"></script>
+</head>
+<body class="k">
+
+<section class="k-splash" id="splash">
+  <div class="k-splash-in">
+    <a class="k-home" href="../">← All games</a>
+    <div class="k-face" aria-hidden="true"></div>
+    <div class="k-eyebrow" id="spEyebrow">BDB Entertainment presents</div>
+    <h2>Hang <span>Time</span></h2>
+    <p id="spLine">BDB is hanging off the rim and his grip is going. Guess the word before six misses snap it.</p>
+    <p class="clue" id="spClue" hidden></p>
+    <div class="k-seg" id="cats" role="group" aria-label="Words">
+      <button type="button" data-c="mixed">Mixed</button>
+      <button type="button" data-c="hoops">Hoops</button>
+      <button type="button" data-c="casino">Casino floor</button>
+      <button type="button" data-c="breakroom">Break room</button>
+      <button type="button" data-c="bdb">BDB-isms</button>
+    </div>
+    <ul class="k-how" id="spHow">
+      <li><b>Type letters</b> or click the keys.</li>
+      <li><b>Six misses</b> and the rim snaps. A hint costs one miss.</li>
+      <li><b>Keep solving</b> to build a streak. One fall ends the run.</li>
+      <li><b>Send a word</b> to a friend with a link and watch them sweat.</li>
+    </ul>
+    <div class="k-row">
+      <button type="button" class="k-btn primary big" id="play">Play</button>
+      <button type="button" class="k-btn" id="sendOpen">Send a word</button>
+    </div>
+    <button type="button" id="solo2" hidden>Play solo instead</button>
+  </div>
+</section>
+
+<div class="k-app">
+  <header class="k-top">
+    <a class="k-home" href="../" aria-label="All games">←<span> All games</span></a>
+    <div class="k-brand">Hang <span>Time</span></div>
+    <div class="k-spacer"></div>
+    <span class="k-pill">Best <span class="k-led" id="best">0</span></span>
+    <button type="button" class="k-pill" id="sendTop">Send a word</button>
+    <button type="button" class="k-pill" id="mute" aria-label="Sound">Sound on</button>
+  </header>
+  <main class="k-stage">
+    <div class="scene" id="stage">
+      <canvas id="cv"></canvas>
+      <div class="k-float k-say quiet" id="say" aria-live="polite"><span class="av" aria-hidden="true"></span><div class="bub"><span class="tag"></span><span class="txt"></span></div></div>
+    </div>
+    <div class="board" id="board">
+      <div class="k-jumbo">
+        <div class="cell"><small>Score</small><b id="hScore">0</b></div>
+        <div class="cell"><small>Streak</small><b id="hStreak">0</b></div>
+        <div class="cell"><small>Misses</small><b id="hMiss">0/6</b></div>
+      </div>
+      <div class="cat"><span class="k-label" id="catLabel">Category</span><b id="catName">Hoops</b></div>
+      <div class="word" id="word" aria-live="polite"></div>
+      <div class="keys" id="keys"></div>
+      <div class="acts">
+        <button type="button" class="k-btn" id="hint">Hint (costs a miss)</button>
+        <button type="button" class="k-btn primary" id="next" hidden>Next word</button>
+        <button type="button" class="k-btn ghost" id="giveup">Give up</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="k-modal" id="end" hidden>
+  <div class="k-box">
+    <div class="bigav"></div>
+    <div class="k-eyebrow" id="endEyebrow">Rim snapped</div>
+    <h3 id="endTitle"></h3>
+    <p id="endLine"></p>
+    <div class="k-jumbo k-stats" id="endStats"></div>
+    <div id="endScoresWrap" style="width:100%"><div class="k-label" style="margin-bottom:8px">Your top 5 on this device</div><ol class="k-scores" id="endScores"></ol></div>
+    <div class="k-row"><button type="button" class="k-btn primary" id="again">Run it back</button><button type="button" class="k-btn" id="soloEnd" hidden>Play solo</button><a class="k-btn" href="../" style="text-decoration:none">All games</a></div>
+  </div>
+</div>
+
+<div class="k-modal" id="send" hidden>
+  <form class="k-box" id="sendForm" autocomplete="off">
+    <div class="k-eyebrow">Challenge a friend</div>
+    <h3>Send a word</h3>
+    <p>Pick a word or phrase. You get a link to send, and it only works in Hang Time.</p>
+    <label class="fld"><span>Word or phrase</span><input id="fWord" maxlength="40" required spellcheck="false"></label>
+    <label class="fld"><span>Clue (optional)</span><input id="fClue" maxlength="40"></label>
+    <label class="fld"><span>Your name (optional)</span><input id="fName" maxlength="20"></label>
+    <div class="err" id="fErr"></div>
+    <div class="linkrow" id="linkRow" hidden><input id="fLink" readonly aria-label="Link to send"><button type="button" class="k-btn primary" id="copy">Copy</button></div>
+    <div class="k-row"><button type="submit" class="k-btn primary" id="make">Make the link</button><button type="button" class="k-btn" id="sendClose">Close</button></div>
+  </form>
+</div>
+
+<script>
+/* ===== words ===== */
+const CATS = {
+  hoops:{name:'Hoops', words:[
+    'ALLEY OOP','AIR BALL','BACKBOARD','BANK SHOT','BOX OUT','BUZZER BEATER','CROSSOVER','DOUBLE DRIBBLE','FADEAWAY','FAST BREAK','FREE THROW',
+    'FULL COURT PRESS','HALF COURT','HOOK SHOT','JUMP SHOT','LAYUP','NOTHING BUT NET','PICK AND ROLL','POINT GUARD','POWER FORWARD','REBOUND',
+    'SHOT CLOCK','SIXTH MAN','SLAM DUNK','SWISH','TECHNICAL FOUL','THREE POINTER','TIP OFF','TRAVELLING','TRIPLE DOUBLE','TURNOVER','ZONE DEFENCE',
+    'PUMP FAKE','EURO STEP','POSTERIZED','BENCH WARMER','WALK ON','SCHOLARSHIP','MARCH MADNESS','FINAL FOUR','DRAFT NIGHT','OVERTIME','HALFTIME',
+    'BALL HOG','FREE AGENT','TRADE DEADLINE','HANG TIME','AND ONE','GAME WINNER','STEP BACK','CHEST PASS','BOUNCE PASS','SKY HOOK','DOUBLE TEAM',
+    'FLAGRANT FOUL','JUMP BALL','BASELINE','PERIMETER','CENTRE COURT','ROOKIE','PLAYOFFS','CHAMPIONSHIP RING','POINTS IN THE PAINT','SHOOTING SLUMP',
+    'MIDRANGE JUMPER','HALF COURT HEAVE','FOUL TROUBLE','STARTING FIVE','TIMEOUT','SNEAKERS','HEADBAND','SWEATBAND'
+  ]},
+  casino:{name:'Casino floor', words:[
+    'SLOT MACHINE','JACKPOT','BLACKJACK','ROULETTE','CRAPS','BACCARAT','POKER','ROYAL FLUSH','FULL HOUSE','HIGH ROLLER','PIT BOSS','DEALER',
+    'CASHIER CAGE','CARD SHUFFLER','DOUBLE DOWN','SPLIT ACES','HIT ME','HOUSE EDGE','PAYLINE','BONUS ROUND','FREE SPINS','PLAYERS CARD',
+    'BUFFET','SURVEILLANCE','EYE IN THE SKY','CHIP RACK','TABLE LIMIT','MINIMUM BET','ALL IN','BIG BLIND','RIVER CARD','POCKET ACES','LUCKY SEVEN',
+    'CASH OUT','HAND PAY','VIP LOUNGE','VALET PARKING','GRAVEYARD SHIFT','FLOOR SUPERVISOR','COLOUR UP','DICE','PROGRESSIVE JACKPOT','INSURANCE',
+    'STRAIGHT FLUSH','POKER FACE','CARD COUNTING','LUCKY STREAK','COLD TABLE','HOT DICE','SNAKE EYES','PAIR OF KINGS','DEALER BUSTS','PUSH',
+    'SHOE OF CARDS','CHIP STACK','HIGH LIMIT ROOM','SLOT TECH','TICKET PRINTER','CARPET PATTERN','NO CLOCKS ANYWHERE','FREE DRINKS'
+  ]},
+  breakroom:{name:'Break room', words:[
+    'VENDING MACHINE','MICROWAVE','COFFEE POT','LANYARD','TIME CLOCK','LUNCH BREAK','SHIFT SCHEDULE','DONUT','POTLUCK','LEFTOVERS','FRIDGE',
+    'NAME TAG','STAFF MEETING','DAY OFF','SICK DAY','SHIFT SWAP','PAYCHEQUE','DOUBLE DOUBLE','WATER COOLER','PAPER PLATES','PIZZA PARTY',
+    'BIRTHDAY CAKE','SNACK DRAWER','INSTANT NOODLES','MICROWAVE POPCORN','CLOCK IN','CLOCK OUT','FIFTEEN MINUTE BREAK','SUPERVISOR',
+    'EMPLOYEE OF THE MONTH','BULLETIN BOARD','LOCKER','UNIFORM','WET FLOOR SIGN','GROUP CHAT','STAFF PARKING','NIGHT SHIFT','TOASTER','KETTLE',
+    'COFFEE MUG','SUGAR PACKET','CREAMER','GRANOLA BAR','ENERGY DRINK','POWER NAP','SCHEDULE CHANGE','TRAINING VIDEO','SAFETY MEETING',
+    'WHO TOOK MY LUNCH','LABEL YOUR FOOD','STALE MUFFIN','FREE PIZZA','OVERTIME SHIFT','LAST DONUT','BROKEN CHAIR','SNACK RUN'
+  ]},
+  bdb:{name:'BDB-isms', words:[
+    'TWO POINTS PER GAME','STILL WAITING ON A SCOUT','FLORIDA LEGEND','UNDRAFTED','BREAK ROOM MVP','PART TIME SCORER','THE FLORIDA STORY',
+    'THE SCOUT IS CALLING','CLOCK WATCHER','BENCH LEGEND','HIGHLIGHT REEL','JERSEY NUMBER TWO','THE LANYARD IS THE CHAIN','DONUT DUNK',
+    'I COULD HAVE GONE PRO','BACK IN MY DAY','I USED TO HOOP','ASK ME ABOUT FLORIDA','PROP BASKETBALL','LANYARD LIFE','VERTICAL LEAP',
+    'ZERO POINTS TWO FOULS','NINETY NINE CONFIDENCE','STRETCH FOUR','FULL SHIFT PRESS','FROM FAST BREAKS TO SLOT BREAKS','HALL OF FAME CONFIDENCE',
+    'WARMUPS ON THE HIGHLIGHT REEL','HIS AGENT IS HIS SUPERVISOR','WAITING SINCE FLIP PHONES','THE PROJECT GOT CANCELLED','BIG LIGHTS',
+    'NEVER MISSED A CLOCK IN','STRETCHING BEFORE SHIFTS','BREAK ROOM BOX OUT','LAST SLICE OF PIZZA','MY FREE THROWS ARE CLASSIFIED','SEASONAL SCORER'
+  ]}
+};
+const ORDER = ['hoops','casino','breakroom','bdb'];
+
+/* ===== BDB's lines ===== */
+const RIGHT = ["Fine. That one's in.", "Lucky bounce. Don't get used to it.", "Bucket. I taught you that.", "Okay, I see you.", "Nice. Now do it again, I'm slipping.",
+  "Good letter. My fingers thank you.", "That's a make. More than I had in Florida.", "Keep feeding me letters like that."];
+const WRONG = ["Brick.", "Air ball. And I would know.", "Not in there. Like my name in the Florida record books.", "Wrong letter. My hands are sweating.",
+  "You shoot like me. That's not a compliment.", "Swing and a miss. Wrong sport, same result.", "Every miss puts more of me on this rim.",
+  "Even I wouldn't take that shot.", "That letter is as useful as my jump shot."];
+const LAST = ["One more brick and I'm on the floor.", "Last chance. My grip is a 2.0 out of 10.", "I can hear the rim cracking. Think hard."];
+const WIN = ["You saved me. I'll tell everyone I did it myself.", "Saved. That's an assist, one more than my career total.", "Nothing but net. Next word.",
+  "Clutch. The scout should have been watching you.", "Okay, that was clean. Don't tell anyone I said so.", "Another save. I'm putting you on my highlight reel."];
+const LOSE = ["Rim's gone. That's on you, not my weight.", "Down goes BDB. Story of my career.", "Six bricks. You shot it like a Florida walk-on.",
+  "I fell off the rim. Still more hang time than I had in college.", "Ref, that's a foul. On you."];
+const HINT = ["Fine, here's a freebie. It costs a miss though.", "A free letter. Charging you a miss, like the break room vending machine.", "Help is here. My grip paid for it."];
+const EXTRA = ["BDB calls hanging off the rim \"hang time\". It's the most air he's ever had.", "He's never touched a rim in a real game. This one he won't let go of.",
+  "BDB says the rim bent because he dunked too hard. It bent because he grabbed it to stand up."];
+
+BDB.init({game:'hangman', extra:EXTRA});
+const $ = id => document.getElementById(id);
+const MAXM = 6;
+
+/* ===== friend links: the word is scrambled so it isn't readable in the address bar ===== */
+const KEY = 'bdb2ppg';
+function enc(o){
+  const b = new TextEncoder().encode(JSON.stringify(o)); let s = '';
+  b.forEach((v, i) => s += String.fromCharCode(v ^ KEY.charCodeAt(i % KEY.length)));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function dec(t){
+  try {
+    const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')), b = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) ^ KEY.charCodeAt(i % KEY.length);
+    const o = JSON.parse(new TextDecoder().decode(b));
+    return o && typeof o.w === 'string' && clean(o.w).ok ? {w:clean(o.w).w, c:String(o.c || '').slice(0, 40), n:String(o.n || '').slice(0, 20)} : null;
+  } catch(e){ return null; }
+}
+function clean(raw){
+  const w = String(raw).toUpperCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim();
+  if (!/^[A-Z' -]+$/.test(w)) return {ok:false, why:'Letters, spaces, apostrophes and hyphens only.'};
+  const n = (w.match(/[A-Z]/g) || []).length;
+  if (n < 3) return {ok:false, why:'Give them at least three letters.'};
+  if (w.split(/[ -]/).some(p => p.length > 16)) return {ok:false, why:'Keep each word to 16 letters or fewer.'};
+  return {ok:true, w};
+}
+const friend = (() => { const q = new URLSearchParams(location.search).get('w'); return q ? dec(q) : null; })();
+
+/* ===== state ===== */
+let cat = BDB.store.get('bdb-hang-cat') || 'mixed'; if (cat !== 'mixed' && !CATS[cat]) cat = 'mixed';
+let mode = friend ? 'friend' : 'solo';
+let state = 'menu', score = 0, streak = 0, word = '', wordCat = '', guessed = new Set(), shown = new Set(), misses = 0, parts = [], hintUsed = false;
+let tState = 0;            // when the current animation state began (seconds)
+let shakeT = 0, swishT = 0, confetti = [];
+$('best').textContent = BDB.fmt((BDB.scores()[0] || {s:0}).s);
+
+function setCat(c){ cat = c; BDB.store.set('bdb-hang-cat', c); document.querySelectorAll('#cats button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === c)); }
+document.querySelectorAll('#cats button').forEach(b => b.onclick = () => { setCat(b.dataset.c); BDB.sfx.tick(); });
+setCat(cat);
+
+if (friend){
+  $('spEyebrow').textContent = 'Incoming word';
+  $('spLine').textContent = `${friend.n || 'A friend'} sent you a word. Guess it before BDB falls off the rim.`;
+  if (friend.c){ $('spClue').textContent = 'Clue: ' + friend.c; $('spClue').hidden = false; }
+  $('cats').hidden = true; $('spHow').hidden = true; $('sendOpen').hidden = true; $('solo2').hidden = false;
+  $('play').textContent = 'Guess it';
+}
+
+// a deck per category so words don't repeat until you've seen them all
+function draw(c){
+  const list = CATS[c].words; let o = null;
+  try { o = JSON.parse(BDB.store.get('bdb-hang-' + c)); } catch(e){}
+  if (!o || o.n !== list.length || !Array.isArray(o.order) || o.p >= o.order.length){
+    const order = list.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    o = {n:list.length, order, p:0};
+  }
+  const w = list[o.order[o.p++]]; BDB.store.set('bdb-hang-' + c, JSON.stringify(o)); return w;
+}
+
+/* ===== keys ===== */
+['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'].forEach(r => {
+  const row = document.createElement('div'); row.className = 'kr';
+  for (const L of r){ const b = document.createElement('button'); b.type = 'button'; b.className = 'key'; b.textContent = L; b.dataset.l = L; b.setAttribute('aria-label', L); b.onclick = () => guess(L); row.appendChild(b); }
+  $('keys').appendChild(row);
+});
+
+function letters(){ return new Set(word.replace(/[^A-Z]/g, '')); }
+function solved(){ for (const L of letters()) if (!guessed.has(L)) return false; return true; }
+
+function renderWord(lost){
+  const box = $('word'); box.innerHTML = ''; box.classList.toggle('won', state === 'won');
+  for (const part of word.split(' ')){
+    const g = document.createElement('div'); g.className = 'wd';
+    for (const ch of part){
+      const t = document.createElement('span');
+      if (/[A-Z]/.test(ch)){
+        t.className = 'lt';
+        if (guessed.has(ch)){ t.textContent = ch; if (!shown.has(ch)) t.className = 'lt on'; }
+        else if (lost){ t.textContent = ch; t.className = 'lt on miss'; }
+        t.setAttribute('aria-label', guessed.has(ch) || lost ? ch : 'blank');
+      } else { t.className = 'lt punct'; t.textContent = ch; }
+      g.appendChild(t);
+    }
+    box.appendChild(g);
+  }
+  shown = new Set(guessed);
+  fitTiles();
+}
+function fitTiles(){
+  const longest = Math.max(...word.split(' ').map(p => p.length), 1);
+  const avail = $('board').clientWidth - 40;
+  const t = Math.max(22, Math.min(48, Math.floor((avail - (longest - 1) * 6) / longest)));
+  $('word').style.setProperty('--t', t + 'px');
+}
+function renderKeys(){
+  document.querySelectorAll('.key').forEach(b => {
+    const L = b.dataset.l, used = guessed.has(L);
+    b.classList.toggle('good', used && word.includes(L)); b.classList.toggle('bad', used && !word.includes(L));
+    b.disabled = used || state !== 'play';
+  });
+}
+function hud(){
+  $('hScore').textContent = BDB.fmt(score); $('hStreak').textContent = streak; $('hMiss').textContent = misses + '/' + MAXM;
+  $('hint').disabled = state !== 'play' || hintUsed || misses >= MAXM - 1;
+  $('giveup').hidden = state !== 'play'; $('hint').hidden = state === 'won';
+  $('next').hidden = state !== 'won';
+}
+function bump(id){ const e = $(id); e.classList.remove('tick'); void e.offsetWidth; e.classList.add('tick'); }
+
+/* ===== flow ===== */
+function start(){
+  BDB.hideSplash(); BDB.hideEnd(); closeSend();
+  score = 0; streak = 0;
+  if (mode === 'friend'){ newWord(friend.w, friend.c ? 'Clue' : 'From ' + (friend.n || 'a friend'), friend.c || 'Mystery word'); }
+  else { newWord(); BDB.roast(); }
+}
+function newWord(fixed, label, name){
+  if (fixed){ word = fixed; $('catLabel').textContent = label; $('catName').textContent = name; }
+  else {
+    wordCat = cat === 'mixed' ? ORDER[Math.floor(Math.random() * ORDER.length)] : cat;
+    word = draw(wordCat); $('catLabel').textContent = 'Category'; $('catName').textContent = CATS[wordCat].name;
+  }
+  guessed = new Set(); shown = new Set(); misses = 0; parts = []; hintUsed = false; confetti = [];
+  state = 'play'; tState = now();
+  renderWord(); renderKeys(); hud();
+}
+function guess(L){
+  if (state !== 'play' || guessed.has(L)) return;
+  guessed.add(L);
+  if (word.includes(L)){
+    BDB.sfx.good();
+    if (solved()) return win();
+    if (Math.random() < .3) BDB.line(RIGHT);
+  } else miss();
+  renderWord(); renderKeys(); hud();
+}
+function miss(fromHint){
+  misses++; parts.push(now()); shakeT = .35; bump('hMiss');
+  if (!fromHint) BDB.sfx.bad();
+  if (misses >= MAXM) return lose();
+  if (!fromHint){ if (misses === MAXM - 1) BDB.line(LAST); else if (Math.random() < .55) BDB.line(WRONG); }
+}
+function hint(){
+  if (state !== 'play' || hintUsed || misses >= MAXM - 1) return;
+  const left = [...letters()].filter(L => !guessed.has(L)); if (!left.length) return;
+  hintUsed = true; const L = left[Math.floor(Math.random() * left.length)];
+  guessed.add(L); BDB.sfx.pop(); BDB.line(HINT); miss(true);
+  if (solved()) return win();
+  renderWord(); renderKeys(); hud();
+}
+function win(){
+  state = 'won'; tState = now(); swishT = .9;
+  const pts = Math.round((letters().size * 10 + (MAXM - misses) * 25) * (1 + streak * .1));
+  if (mode === 'solo'){ score += pts; streak++; bump('hScore'); bump('hStreak'); }
+  for (let i = 0; i < 70; i++) confetti.push({x:220 + (Math.random() - .5) * 60, y:130, vx:(Math.random() - .5) * 360, vy:-200 - Math.random() * 320, r:Math.random() * 6.3, vr:(Math.random() - .5) * 12, c:['#f2c14e','#ff8a2b','#4ade80','#7fb2ff','#ffffff'][i % 5], life:2.4});
+  BDB.sfx.big(); BDB.shout(mode === 'solo' ? '+' + pts : 'SAVED');
+  renderWord(); renderKeys(); hud();
+  if (mode === 'friend') setTimeout(() => endFriend(true), 1300);
+  else BDB.line(WIN, 'Saved');
+}
+function lose(){
+  state = 'fall'; tState = now();
+  renderWord(true); renderKeys(); hud();
+  setTimeout(() => { BDB.shout('BRICK', true); BDB.sfx.bad(); }, 450);
+  setTimeout(() => mode === 'friend' ? endFriend(false) : endRun(), 2000);
+}
+function endRun(){
+  state = 'over'; hud();
+  const res = BDB.addScore(score);
+  $('best').textContent = BDB.fmt(res.list[0].s);
+  if (res.isBest && score > 0) BDB.sfx.big();
+  $('again').textContent = 'Run it back'; $('soloEnd').hidden = true;
+  BDB.showEnd({eyebrow:'Rim snapped', title: res.isBest && score > 0 ? 'New best' : streak === 1 ? '1 word saved' : `${streak} words saved`,
+    line:`The word was ${word}. ${BDB.pick(LOSE)}`, stats:[['Score', BDB.fmt(score)], ['Saved', streak]], scores:res});
+}
+function endFriend(won){
+  state = 'over'; hud();
+  $('again').textContent = 'Send one back'; $('soloEnd').hidden = false;
+  BDB.showEnd({eyebrow: won ? 'Saved' : 'Rim snapped', title: won ? 'You got it' : 'He fell',
+    line: won ? `${word}. ${BDB.pick(WIN)}` : `The word was ${word}. ${BDB.pick(LOSE)}`, stats:[['Misses', misses + '/' + MAXM]]});
+}
+function giveUp(){ if (state !== 'play') return; misses = MAXM - 1; parts = parts.concat(Array(MAXM - 1 - parts.length).fill(now())); miss(); renderKeys(); hud(); }
+function soloMode(){ mode = 'solo'; history.replaceState(null, '', location.pathname); start(); }
+
+$('play').onclick = start;
+$('solo2').onclick = soloMode;
+$('soloEnd').onclick = soloMode;
+$('again').onclick = () => { if (mode === 'friend'){ BDB.hideEnd(); openSend(); } else start(); };
+$('next').onclick = () => { if (state === 'won') newWord(); };
+$('hint').onclick = hint;
+$('giveup').onclick = giveUp;
+$('mute').onclick = () => { $('mute').textContent = BDB.sfx.toggle() ? 'Sound off' : 'Sound on'; };
+$('mute').textContent = BDB.sfx.muted ? 'Sound off' : 'Sound on';
+
+/* ===== send a word ===== */
+function openSend(){ $('send').hidden = false; $('fErr').textContent = ''; setTimeout(() => $('fWord').focus(), 30); }
+function closeSend(){ $('send').hidden = true; }
+$('sendOpen').onclick = openSend; $('sendTop').onclick = openSend; $('sendClose').onclick = closeSend;
+$('send').addEventListener('pointerdown', e => { if (e.target === $('send')) closeSend(); });
+$('sendForm').onsubmit = e => {
+  e.preventDefault();
+  const r = clean($('fWord').value);
+  if (!r.ok){ $('fErr').textContent = r.why; $('linkRow').hidden = true; return; }
+  $('fErr').textContent = '';
+  const code = enc({w:r.w, c:$('fClue').value.trim(), n:$('fName').value.trim()});
+  $('fLink').value = location.origin + location.pathname + '?w=' + code;
+  $('linkRow').hidden = false; $('fLink').select(); $('copy').textContent = 'Copy';
+};
+$('copy').onclick = () => {
+  const done = () => { $('copy').textContent = 'Copied'; };
+  const fallback = () => { $('fLink').select(); $('copy').textContent = 'Press Ctrl+C'; };
+  try { navigator.clipboard.writeText($('fLink').value).then(done, fallback); } catch(e){ fallback(); }
+};
+
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest && e.target.closest('input,textarea')){ if (e.key === 'Escape') closeSend(); return; }
+  if (e.key === 'Escape'){ closeSend(); return; }
+  if (!$('send').hidden) return;
+  const k = e.key.toUpperCase();
+  if (/^[A-Z]$/.test(k) && state === 'play'){ e.preventDefault(); guess(k); return; }
+  if (e.key === 'Enter'){
+    if (state === 'menu' && !$('splash').hidden){ e.preventDefault(); start(); }
+    else if (state === 'won'){ e.preventDefault(); newWord(); }
+  }
+});
+new ResizeObserver(() => { if (word) fitTiles(); }).observe($('board'));
+
+/* ===== the scene: a hoop, BDB hanging off the rim ===== */
+const cv = $('cv'), cx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize(){
+  const r = $('stage').getBoundingClientRect(); DPR = Math.min(devicePixelRatio || 1, 2);
+  W = r.width; H = r.height; cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+}
+new ResizeObserver(resize).observe($('stage')); resize();
+const now = () => performance.now() / 1000;
+const VW = 440, VH = 540, FLOOR = 506, RX = 220, RY = 132;
+const SKIN = '#d99c74', SKIN_D = '#5b3220', JERSEY = '#1f4186', SHORTS = '#152f68';
+const ease = t => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+const back = t => { t = Math.min(1, Math.max(0, t)); const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+
+function limb(x1, y1, x2, y2, w){
+  cx.lineCap = 'round';
+  cx.strokeStyle = SKIN_D; cx.lineWidth = w + 4; cx.beginPath(); cx.moveTo(x1, y1); cx.lineTo(x2, y2); cx.stroke();
+  cx.strokeStyle = SKIN; cx.lineWidth = w; cx.beginPath(); cx.moveTo(x1, y1); cx.lineTo(x2, y2); cx.stroke();
+}
+function rr(x, y, w, h, r){ cx.beginPath(); cx.roundRect ? cx.roundRect(x, y, w, h, r) : cx.rect(x, y, w, h); }
+function pop(i, ax, ay, fn){                 // part i grows in from its anchor when it is added
+  const t0 = parts[i]; if (t0 === undefined) return;
+  const k = .35 + .65 * back((now() - t0) / .32);
+  cx.save(); cx.translate(ax, ay); cx.scale(k, k); cx.translate(-ax, -ay); fn(); cx.restore();
+}
+function hand(x, y){
+  cx.fillStyle = SKIN; cx.strokeStyle = SKIN_D; cx.lineWidth = 2.5;
+  cx.beginPath(); cx.ellipse(x, y, 10, 8, 0, 0, Math.PI * 2); cx.fill(); cx.stroke();
+  cx.lineWidth = 1.6; for (let i = -1; i <= 1; i++){ cx.beginPath(); cx.moveTo(x + i * 4, y - 6); cx.lineTo(x + i * 4, y + 2); cx.stroke(); }
+}
+function leg(s){
+  limb(s * 14, 206, s * 17, 282, 15);
+  cx.fillStyle = '#f4f4f4'; rr(s * 17 - 8, 266, 16, 18, 3); cx.fill();
+  cx.fillStyle = '#ffffff'; cx.strokeStyle = '#0b1530'; cx.lineWidth = 2.5;
+  cx.beginPath(); cx.ellipse(s * 22, 291, 17, 8.5, 0, 0, Math.PI * 2); cx.fill(); cx.stroke();
+  cx.strokeStyle = '#ff8a2b'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(s * 12, 291); cx.quadraticCurveTo(s * 22, 296, s * 32, 288); cx.stroke();
+}
+function body(){
+  // arms behind the head, head between them, then jersey, shorts and legs
+  pop(0, -30, 0, () => limb(-30, 4, -27, 92, 14));
+  pop(1, 30, 0, () => limb(30, 4, 27, 92, 14));
+  pop(4, -14, 206, () => leg(-1));
+  pop(5, 14, 206, () => leg(1));
+  pop(3, 0, 90, () => {
+    cx.fillStyle = SHORTS; cx.strokeStyle = '#08142e'; cx.lineWidth = 2.5;
+    cx.beginPath(); cx.moveTo(-31, 170); cx.lineTo(31, 170); cx.lineTo(34, 214); cx.lineTo(3, 214); cx.lineTo(0, 200); cx.lineTo(-3, 214); cx.lineTo(-34, 214); cx.closePath(); cx.fill(); cx.stroke();
+    cx.fillStyle = '#ff8a2b'; cx.fillRect(-33, 178, 4, 32); cx.fillRect(29, 178, 4, 32);
+    cx.fillStyle = JERSEY; cx.beginPath();
+    cx.moveTo(-33, 92); cx.lineTo(-14, 90); cx.quadraticCurveTo(0, 106, 14, 90); cx.lineTo(33, 92);
+    cx.quadraticCurveTo(26, 112, 29, 128); cx.lineTo(30, 176); cx.lineTo(-30, 176); cx.lineTo(-29, 128); cx.quadraticCurveTo(-26, 112, -33, 92); cx.closePath(); cx.fill(); cx.stroke();
+    cx.strokeStyle = '#ff8a2b'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(-14, 91); cx.quadraticCurveTo(0, 107, 14, 91); cx.stroke();
+    cx.font = '400 11px "Bowlby One", Impact, sans-serif'; cx.textAlign = 'center'; cx.fillStyle = '#ffffff'; cx.fillText('BDB', 0, 121);
+    cx.font = '400 36px "Bowlby One", Impact, sans-serif'; cx.lineWidth = 4; cx.strokeStyle = '#ff8a2b'; cx.strokeText('2', 0, 160); cx.fillText('2', 0, 160);
+  });
+  pop(2, 0, 62, () => {
+    cx.fillStyle = SKIN; cx.fillRect(-8, 82, 16, 12);
+    cx.save(); cx.beginPath(); cx.arc(0, 60, 30, 0, Math.PI * 2); cx.clip();
+    const im = BDB.faceImg;
+    if (im.complete && im.naturalWidth){ const s = Math.max(60 / im.naturalWidth, 60 / im.naturalHeight); const w = im.naturalWidth * s, h = im.naturalHeight * s; cx.drawImage(im, -w / 2, 30 + (60 - h) * .32, w, h); }
+    else { cx.fillStyle = SKIN; cx.fillRect(-30, 30, 60, 60); }
+    cx.restore();
+    cx.strokeStyle = '#ff8a2b'; cx.lineWidth = 4; cx.beginPath(); cx.arc(0, 60, 30, 0, Math.PI * 2); cx.stroke();
+  });
+}
+function rimArc(cxp, cyp, ry, from, to){ cx.beginPath(); cx.ellipse(cxp, cyp, 46, ry, 0, from, to); cx.stroke(); }
+function net(cxp, cyp, ry, sw){
+  const n = 12, pts = [], bot = [], wob = sw > 0 ? Math.sin(sw * 18) * sw * 8 : 0;
+  for (let i = 0; i < n; i++){ const a = i / n * Math.PI * 2; pts.push([cxp + 46 * Math.cos(a), cyp + ry * Math.sin(a)]); bot.push([cxp + (26 + wob * .4) * Math.cos(a), cyp + 64 + wob + 6 * Math.sin(a)]); }
+  cx.strokeStyle = 'rgba(240,244,255,.78)'; cx.lineWidth = 1.6;
+  for (let i = 0; i < n; i++){
+    const a = pts[i], b1 = bot[(i + 1) % n], b2 = bot[(i + n - 1) % n];
+    cx.beginPath(); cx.moveTo(a[0], a[1]); cx.lineTo(b1[0], b1[1]); cx.moveTo(a[0], a[1]); cx.lineTo(b2[0], b2[1]); cx.stroke();
+  }
+}
+
+let lastT = now();
+function frame(){
+  const t = now(), dt = Math.min(.05, t - lastT); lastT = t;
+  shakeT = Math.max(0, shakeT - dt); swishT = Math.max(0, swishT - dt);
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
+  const s = Math.min(W / VW, H / VH) * .96, ox = (W - VW * s) / 2, oy = H - VH * s;
+
+  // floor across the whole width
+  const fy = oy + FLOOR * s, g = cx.createLinearGradient(0, fy, 0, H);
+  g.addColorStop(0, '#b97a45'); g.addColorStop(1, '#6e4122'); cx.fillStyle = g; cx.fillRect(0, fy, W, H - fy);
+  cx.strokeStyle = 'rgba(60,30,10,.35)'; cx.lineWidth = 1;
+  for (let x = -W; x < W * 2; x += 46 * s){ cx.beginPath(); cx.moveTo(W / 2 + (x - W / 2) * .35, fy); cx.lineTo(x, H); cx.stroke(); }
+  cx.fillStyle = 'rgba(255,255,255,.08)'; cx.fillRect(0, fy, W, 2);
+  // a spotlight on the hoop
+  const sp = cx.createRadialGradient(ox + RX * s, oy + 120 * s, 10, ox + RX * s, oy + 300 * s, 360 * s);
+  sp.addColorStop(0, 'rgba(255,230,170,.16)'); sp.addColorStop(1, 'rgba(255,230,170,0)'); cx.fillStyle = sp; cx.fillRect(0, 0, W, H);
+
+  cx.save(); cx.translate(ox, oy); cx.scale(s, s);
+  if (shakeT > 0) cx.translate(Math.sin(t * 70) * 5 * shakeT / .35, 0);
+  // shadow under BDB
+  cx.fillStyle = 'rgba(0,0,0,.35)'; cx.beginPath(); cx.ellipse(RX, FLOOR + 4, 80, 10, 0, 0, Math.PI * 2); cx.fill();
+  // stand: base, pole, backboard
+  cx.fillStyle = '#18223a'; rr(RX - 70, FLOOR - 28, 140, 30, 8); cx.fill();
+  cx.fillStyle = '#1f4186'; rr(RX - 62, FLOOR - 24, 124, 10, 4); cx.fill();
+  const pg = cx.createLinearGradient(RX - 9, 0, RX + 9, 0); pg.addColorStop(0, '#2b3756'); pg.addColorStop(.45, '#56658c'); pg.addColorStop(1, '#222c45');
+  cx.fillStyle = pg; cx.fillRect(RX - 9, 100, 18, FLOOR - 126);
+  cx.fillStyle = '#1f4186'; rr(RX - 13, FLOOR - 120, 26, 92, 6); cx.fill();
+  cx.fillStyle = 'rgba(200,225,255,.16)'; cx.strokeStyle = '#eef3ff'; cx.lineWidth = 5; rr(RX - 100, 6, 200, 122, 6); cx.fill(); cx.stroke();
+  cx.strokeStyle = '#ff6a1a'; cx.lineWidth = 4; cx.strokeRect(RX - 34, 66, 68, 52);
+  cx.fillStyle = '#ff8a2b'; cx.fillRect(RX - 100, 126, 200, 6);
+
+  // rim: droops and tips when it snaps
+  let rimY = RY, rimRy = 10, rimRot = 0, dy = 0, lean = 0, ang = 0;
+  if (state === 'fall' || (state === 'over' && misses >= MAXM)){
+    const ft = t - tState, d = ease(ft / .28);
+    rimY += 24 * d; rimRy += 12 * d; rimRot = .32 * d;
+    const tt = Math.max(0, ft - .12), fallMax = FLOOR - 4 - (RY + 299);
+    dy = Math.min(fallMax, .5 * 2400 * tt * tt);
+    if (dy >= fallMax) lean = ease((ft - .12 - Math.sqrt(2 * fallMax / 2400)) / .35) * .22;
+  } else {
+    ang = Math.sin(t * 1.7) * (.012 + misses * .012);
+    if (state === 'won') dy = -24 * Math.sin(Math.min(1, (t - tState) / .55) * Math.PI);
+  }
+  cx.strokeStyle = '#ff6a1a'; cx.lineWidth = 5;
+  cx.save(); cx.translate(RX - 46, rimY); cx.rotate(rimRot); cx.translate(-(RX - 46), -rimY);
+  rimArc(RX, rimY, rimRy, Math.PI, Math.PI * 2);
+  net(RX, rimY, rimRy, swishT);
+  cx.restore();
+
+  const falling = dy > 0;
+  cx.save();
+  if (falling){ cx.translate(RX, RY + dy + 299); cx.rotate(lean); cx.translate(0, -299); }
+  else { cx.translate(RX, RY + dy); cx.rotate(ang); }
+  body();
+  cx.restore();
+
+  cx.save(); cx.translate(RX - 46, rimY); cx.rotate(rimRot); cx.translate(-(RX - 46), -rimY);
+  cx.strokeStyle = '#ff6a1a'; cx.lineWidth = 5; rimArc(RX, rimY, rimRy, 0, Math.PI);
+  cx.restore();
+  // hands over the front of the rim (they let go when he falls)
+  cx.save();
+  if (falling){ cx.translate(RX, RY + dy + 299); cx.rotate(lean); cx.translate(0, -299); } else { cx.translate(RX, RY + dy); cx.rotate(ang); }
+  pop(0, -30, 4, () => hand(-30, 4)); pop(1, 30, 4, () => hand(30, 4));
+  if (falling && lean > .05){                     // stars over his head after he lands
+    for (let i = 0; i < 3; i++){ const a = t * 3 + i * 2.1; cx.fillStyle = '#f2c14e'; cx.font = '400 16px "Bowlby One", sans-serif'; cx.textAlign = 'center'; cx.fillText('★', Math.cos(a) * 34, 22 + Math.sin(a) * 8); }
+  }
+  cx.restore();
+
+  // confetti
+  for (const p of confetti){
+    p.vy += 520 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; p.life -= dt;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.r); cx.globalAlpha = Math.max(0, Math.min(1, p.life)); cx.fillStyle = p.c; cx.fillRect(-4, -2.5, 8, 5); cx.restore();
+  }
+  confetti = confetti.filter(p => p.life > 0 && p.y < VH + 40);
+  cx.restore();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+window.__game = { get state(){ return state; }, get word(){ return word; }, get misses(){ return misses; }, get score(){ return score; }, get streak(){ return streak; }, guess, hint, start };
+</script>
+</body>
+</html>
