@@ -38,6 +38,9 @@ Each lives in its own folder and saves a top 5 on the device.
 - `fish/` Big Fish BDB: eat smaller fish, grow, avoid sharks
 - `pingpong/` Break Room Ping Pong: table tennis vs BDB, 3 levels
 - `blackjack/` BDB Blackjack: BDB deals, fake chips only
+- `dice/` Charleston Dice: Yahtzee rules (joker rules and 100 point extra five of a kind included; five of a kind is called a BDB),
+  3D CSS dice with BDB's face on the 1, play BDB (looks two rolls ahead over every hold, with a little noise so he averages
+  about 210), solo, or pass and play for 2 to 4
 - `sudoku/` Charleston Sudoku: puzzles made on the spot with one answer each (Rookie 40 clues, Starter 33, Pro 28,
   Hall of Fame as few as it can get, about 22), notes, undo, hints, mistakes in red, best times per level, and the game in
   progress is saved on the device

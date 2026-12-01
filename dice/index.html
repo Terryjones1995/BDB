@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Charleston Dice</title>
+<meta name="description" content="Five dice, three rolls, thirteen boxes. Yahtzee rules against BDB, solo, or with friends on one computer.">
+<meta property="og:image" content="../assets/face.jpg">
+<link rel="icon" href="../assets/face.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Teko:wght@500;600&family=Figtree:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="../assets/kit.css">
+<style>
+/* Charleston Dice: the felt with five 3D dice on the left, the score sheet on the right. */
+.k-stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,430px)}
+.felt{position:relative;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:24px;
+  margin:18px 0 18px 18px;border-radius:28px;border:6px solid #b8862b;
+  background:radial-gradient(ellipse at 50% 40%,#1a4a9e 0%,#11397f 45%,#08204a 100%);box-shadow:inset 0 0 0 3px #6b4a0c,inset 0 10px 40px rgba(0,0,0,.5),0 20px 40px rgba(0,0,0,.4)}
+.felt::before{content:"BDB";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:400 clamp(90px,16vw,200px)/1 var(--f-display);color:rgba(255,255,255,.035);pointer-events:none}
+.turn{text-align:center}
+.turn b{display:block;font:400 30px/1 var(--f-display);text-shadow:0 3px 0 #0b1f45}
+.turn b.cpu{color:var(--orange);text-shadow:0 3px 0 var(--orange-deep)}
+.turn small{display:block;margin-top:8px}
+.dice{display:flex;gap:clamp(10px,2vw,24px);perspective:900px;--d:clamp(58px,7vw,96px)}
+.slot{display:flex;flex-direction:column;align-items:center;gap:12px;cursor:pointer;background:none;border:0;padding:0;color:inherit}
+.slot:disabled{cursor:default}
+.hop{width:var(--d);height:var(--d);transition:transform .25s;pointer-events:none}
+.slot.held .hop{transform:translateY(-10px)}
+.hop.go{animation:hop .8s cubic-bezier(.3,.6,.3,1)}
+@keyframes hop{0%{transform:translateY(0)}35%{transform:translateY(-46px)}65%{transform:translateY(0)}80%{transform:translateY(-9px)}100%{transform:translateY(0)}}
+.die{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .8s cubic-bezier(.2,.7,.25,1)}
+.face{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:14%;border-radius:18%;
+  background:radial-gradient(circle at 30% 25%,#ffffff,#efe6d2 70%,#d8ccb2);box-shadow:inset 0 0 0 2px rgba(0,0,0,.08),inset -4px -6px 10px rgba(0,0,0,.12);backface-visibility:hidden}
+.face i{width:68%;height:68%;margin:auto;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3557a8,#0b1f47 70%);box-shadow:inset 0 2px 2px rgba(0,0,0,.4)}
+.face .bdb{grid-area:1/1/4/4;width:78%;height:78%;margin:auto;border-radius:50%;background:url(../assets/face.jpg) center 32%/cover;box-shadow:0 0 0 3px #0b1f47}
+.f1{transform:translateZ(calc(var(--d) / 2))}
+.f6{transform:rotateY(180deg) translateZ(calc(var(--d) / 2))}
+.f2{transform:rotateY(90deg) translateZ(calc(var(--d) / 2))}
+.f5{transform:rotateY(-90deg) translateZ(calc(var(--d) / 2))}
+.f3{transform:rotateX(90deg) translateZ(calc(var(--d) / 2))}
+.f4{transform:rotateX(-90deg) translateZ(calc(var(--d) / 2))}
+.slot .tagH{font:800 10px/1 var(--f-body);letter-spacing:.16em;text-transform:uppercase;color:transparent;padding:5px 8px;border-radius:999px}
+.slot.held .tagH{color:#1f1004;background:var(--gold)}
+.slot.held .face{box-shadow:inset 0 0 0 4px var(--gold),inset -4px -6px 10px rgba(0,0,0,.12)}
+.slot.blank .die{opacity:.35}
+.rollrow{display:flex;flex-direction:column;align-items:center;gap:10px}
+#roll{min-width:220px}
+.pips{display:flex;gap:6px}
+.pips span{width:12px;height:12px;border-radius:50%;background:var(--gold);box-shadow:0 0 8px rgba(242,193,78,.6)}
+.pips span.used{background:rgba(255,255,255,.14);box-shadow:none}
+.felt .hint{margin:0;font:600 13px/1.4 var(--f-body);color:var(--muted);text-align:center;min-height:1.4em}
+.felt .k-say{left:16px;bottom:16px}
+.sheet{min-height:0;overflow:auto;padding:14px 16px 14px 14px}
+table{width:100%;border-collapse:separate;border-spacing:0;font:600 14px/1.2 var(--f-body);background:rgba(4,10,24,.75);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+th,td{padding:4px 8px;text-align:center;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left;padding-left:12px}
+thead th{position:sticky;top:0;padding-block:8px;background:#0a1838;font:800 11px/1.1 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);z-index:1}
+thead th.now{color:var(--gold);box-shadow:inset 0 -3px 0 var(--gold)}
+td.cat b{display:block;font:800 13.5px/1.15 var(--f-body);color:var(--ink)}
+td.cat small{display:block;font:600 10.5px/1.15 var(--f-body);color:var(--dim)}
+td.sc{font:500 21px/1 var(--f-led);color:var(--led);min-width:54px;font-variant-numeric:tabular-nums}
+td.sc.zero{color:var(--dim)}
+td.open{cursor:pointer;color:rgba(242,193,78,.55);font-style:normal;background:rgba(242,193,78,.06);box-shadow:inset 0 0 0 1px rgba(242,193,78,.18)}
+td.open.z{color:rgba(255,255,255,.28)}
+td.open:hover,td.open:focus-visible{background:rgba(242,193,78,.26);color:var(--gold);outline:none}
+td.pick{animation:pick .9s ease}
+@keyframes pick{0%,60%{background:rgba(74,222,128,.45)}}
+tr.sum td{background:rgba(255,255,255,.04);font-weight:800}
+tr.sum td.cat b{color:var(--muted);font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+tr.total td{background:rgba(242,193,78,.12)}
+tr.total td.sc{font-size:26px;color:var(--gold)}
+tr.total td{padding-block:6px}
+tr.gap td{padding:3px;background:rgba(0,0,0,.25)}
+.setup{display:grid;gap:10px;width:100%;max-width:420px}
+.names{display:grid;gap:8px}
+.names input{font:700 15px/1.2 var(--f-body);padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#06102a;color:var(--ink);-webkit-user-select:text;user-select:text}
+.k-box .final{display:grid;gap:6px;width:100%}
+.k-box .final div{display:flex;justify-content:space-between;padding:8px 12px;border-radius:8px;background:rgba(255,255,255,.05);font:700 15px/1 var(--f-body)}
+.k-box .final div.win{background:rgba(242,193,78,.18);color:var(--gold)}
+.k-box .final b{font:500 24px/.7 var(--f-led);color:var(--led)}
+@media (max-width:980px){
+  .k-stage{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;overflow:auto}
+  .felt{margin:12px;min-height:420px}
+  .sheet{overflow:visible;padding:0 12px 18px}
+}
+</style>
+<script src="../assets/roasts.js"></script>
+<script src="../assets/kit.js"></script>
+</head>
+<body class="k">
+
+<section class="k-splash" id="splash">
+  <div class="k-splash-in">
+    <a class="k-home" href="../">← All games</a>
+    <div class="k-face" aria-hidden="true"></div>
+    <div class="k-eyebrow">BDB Entertainment presents</div>
+    <h2>Charleston <span>Dice</span></h2>
+    <p>Five dice, three rolls a turn, thirteen boxes to fill. Yahtzee rules, but five of a kind is called a BDB. His face is on every 1.</p>
+    <div class="k-seg" id="modes" role="group" aria-label="Mode">
+      <button type="button" data-m="cpu">Play BDB</button>
+      <button type="button" data-m="solo">Solo</button>
+      <button type="button" data-m="pass">Pass and play</button>
+    </div>
+    <div class="setup" id="setup" hidden>
+      <div class="k-seg" id="counts" role="group" aria-label="Players" style="justify-self:center">
+        <button type="button" data-n="2">2 players</button><button type="button" data-n="3">3 players</button><button type="button" data-n="4">4 players</button>
+      </div>
+      <div class="names" id="names"></div>
+    </div>
+    <ul class="k-how">
+      <li><b>Space</b> rolls. Click a die or press <b>1 to 5</b> to hold it.</li>
+      <li><b>Three rolls</b> a turn, then pick a box on the score sheet. Every box gets used once.</li>
+      <li><b>63 or more</b> in the top half is a 35 point bonus. Every extra BDB is 100.</li>
+    </ul>
+    <div class="k-row"><button type="button" class="k-btn primary big" id="play">Play</button></div>
+  </div>
+</section>
+
+<div class="k-app">
+  <header class="k-top">
+    <a class="k-home" href="../" aria-label="All games">←<span> All games</span></a>
+    <div class="k-brand"><span class="pre">Charleston </span><span>Dice</span></div>
+    <div class="k-spacer"></div>
+    <span class="k-pill">Best <span class="k-led" id="best">0</span></span>
+    <button type="button" class="k-pill" id="newTop">New game</button>
+    <button type="button" class="k-pill" id="mute" aria-label="Sound">Sound on</button>
+  </header>
+  <main class="k-stage" id="stage">
+    <section class="felt" id="felt">
+      <div class="turn"><b id="who">Your turn</b><small class="k-label" id="round">Round 1 of 13</small></div>
+      <div class="dice" id="dice"></div>
+      <div class="rollrow">
+        <button type="button" class="k-btn primary big" id="roll">Roll</button>
+        <div class="pips" id="pips" aria-hidden="true"><span></span><span></span><span></span></div>
+      </div>
+      <p class="hint" id="hint">Roll to start your turn.</p>
+      <div class="k-float k-say quiet" id="say" aria-live="polite"><span class="av" aria-hidden="true"></span><div class="bub"><span class="tag"></span><span class="txt"></span></div></div>
+    </section>
+    <section class="sheet"><table id="sheet"><thead></thead><tbody></tbody></table></section>
+  </main>
+</div>
+
+<div class="k-modal" id="end" hidden>
+  <div class="k-box">
+    <div class="bigav"></div>
+    <div class="k-eyebrow" id="endEyebrow">Final score</div>
+    <h3 id="endTitle"></h3>
+    <p id="endLine"></p>
+    <div class="final" id="final"></div>
+    <div class="k-jumbo k-stats" id="endStats" hidden></div>
+    <div id="endScoresWrap" style="width:100%"><div class="k-label" style="margin-bottom:8px">Your top 5 on this device</div><ol class="k-scores" id="endScores"></ol></div>
+    <div class="k-row"><button type="button" class="k-btn primary" id="again">Play again</button><button type="button" class="k-btn" id="change">Change mode</button><a class="k-btn" href="../" style="text-decoration:none">All games</a></div>
+  </div>
+</div>
+
+<script>
+/* ===== rules ===== */
+const CATS = [
+  {k:'ones', name:'Ones', sub:'Add the 1s'}, {k:'twos', name:'Twos', sub:'Add the 2s'}, {k:'threes', name:'Threes', sub:'Add the 3s'},
+  {k:'fours', name:'Fours', sub:'Add the 4s'}, {k:'fives', name:'Fives', sub:'Add the 5s'}, {k:'sixes', name:'Sixes', sub:'Add the 6s'},
+  {k:'three', name:'Three of a kind', sub:'Add all dice'}, {k:'four', name:'Four of a kind', sub:'Add all dice'}, {k:'full', name:'Full house', sub:'Three and two, 25'},
+  {k:'small', name:'Small straight', sub:'Four in a row, 30'}, {k:'large', name:'Large straight', sub:'Five in a row, 40'},
+  {k:'bdb', name:'BDB', sub:'Five of a kind, 50'}, {k:'chance', name:'Chance', sub:'Add all dice'}
+];
+const UP = 6, YI = 11;
+function counts(d){ const c = [0,0,0,0,0,0,0]; for (const v of d) c[v]++; return c; }
+function plain(c){                          // the 13 scores for a hand given as counts[1..6]
+  let sum = 0; for (let f = 1; f <= 6; f++) sum += c[f] * f;
+  const mx = Math.max(...c.slice(1)), has = f => c[f] > 0;
+  const run = (a, n) => { for (let s = 1; s + n - 1 <= 6; s++){ let ok = true; for (let f = s; f < s + n; f++) if (!has(f)) ok = false; if (ok) return true; } return false; };
+  const s = [];
+  for (let f = 1; f <= 6; f++) s.push(c[f] * f);
+  s.push(mx >= 3 ? sum : 0, mx >= 4 ? sum : 0, c.slice(1).includes(3) && c.slice(1).includes(2) ? 25 : 0, run(c, 4) ? 30 : 0, run(c, 5) ? 40 : 0, mx === 5 ? 50 : 0, sum);
+  return s;
+}
+// what each open box would score right now, with the joker rules for a second five of a kind
+function legal(dice, sh){
+  const c = counts(dice), s = plain(c), out = {};
+  const five = Math.max(...c.slice(1)) === 5, face = c.indexOf(5);
+  if (five && sh.s[YI] !== null){
+    if (sh.s[face - 1] === null) out[face - 1] = s[face - 1];
+    else {
+      const sum = face * 5, lower = {6:sum, 7:sum, 8:25, 9:30, 10:40, 12:sum};
+      for (const i in lower) if (sh.s[i] === null) out[i] = lower[i];
+      if (!Object.keys(out).length) for (let i = 0; i < UP; i++) if (sh.s[i] === null) out[i] = 0;
+    }
+    return {scores:out, bonus: sh.s[YI] === 50 ? 100 : 0};
+  }
+  for (let i = 0; i < 13; i++) if (sh.s[i] === null) out[i] = s[i];
+  return {scores:out, bonus:0};
+}
+const upperSum = sh => sh.s.slice(0, UP).reduce((a, b) => a + (b || 0), 0);
+const total = sh => { const u = upperSum(sh); return u + (u >= 63 ? 35 : 0) + sh.s.slice(UP).reduce((a, b) => a + (b || 0), 0) + sh.yb; };
+
+/* ===== BDB's brain: looks two rolls ahead over every way to hold the dice ===== */
+const P6 = [1, 6, 36, 216, 1296, 7776];
+const HANDS = []; (function gen(f, left, key, c){ if (f > 6){ if (!left) HANDS.push({key, c:c.slice()}); return; } for (let n = 0; n <= left; n++){ c[f] = n; gen(f + 1, left - n, key + n * P6[f - 1], c); } c[f] = 0; })(1, 5, 0, [0,0,0,0,0,0,0]);
+const PLAIN = new Map(HANDS.map(h => [h.key, plain(h.c)]));
+const BASE = [1.5, 3.5, 6, 8.5, 11, 13.5, 16, 9, 18, 21, 18, 13, 21];   // what a box is usually worth; scoring under it costs you
+let SLOP = 9;                               // BDB plays well, not perfectly: a little noise in every choice
+function brain(sh){
+  const open = []; for (let i = 0; i < 13; i++) if (sh.s[i] === null) open.push(i);
+  const u = upperSum(sh); let reach = u; for (let i = 0; i < UP; i++) if (sh.s[i] === null) reach += 5 * (i + 1);
+  const alive = u < 63 && reach >= 63;
+  const util = (i, sc) => sc - BASE[i] + (i < UP && alive ? (sc - 3 * (i + 1)) * .8 : 0);
+  const V0 = new Float64Array(46656);
+  for (const h of HANDS){ const p = PLAIN.get(h.key); let best = -1e9; for (const i of open) best = Math.max(best, util(i, p[i])); if (p[YI] === 50 && sh.s[YI] === 50) best += 100; V0[h.key] = best; }
+  const memo = [new Map(), new Map()];
+  function expect(V, level, kept, k){
+    if (!k) return V[kept];
+    const id = kept * 6 + k, m = memo[level]; if (m.has(id)) return m.get(id);
+    let s = 0; for (let f = 0; f < 6; f++) s += expect(V, level, kept + P6[f], k - 1); s /= 6; m.set(id, s); return s;
+  }
+  const V1 = new Float64Array(46656);
+  for (const h of HANDS){ let best = -1e9; const dice = []; for (let f = 1; f <= 6; f++) for (let n = 0; n < h.c[f]; n++) dice.push(f);
+    for (let mask = 0; mask < 32; mask++){ let kept = 0, k = 0; for (let j = 0; j < 5; j++) if (mask & (1 << j)) kept += P6[dice[j] - 1]; else k++; best = Math.max(best, expect(V0, 0, kept, k)); }
+    V1[h.key] = best; }
+  return {
+    holds(dice, rollsLeft){                 // which dice to keep before the next roll (all kept = stop rolling)
+      const V = rollsLeft >= 2 ? V1 : V0, lv = rollsLeft >= 2 ? 1 : 0;
+      let best = -1e9, bm = 31;
+      for (let mask = 31; mask >= 0; mask--){ let kept = 0, k = 0; for (let j = 0; j < 5; j++) if (mask & (1 << j)) kept += P6[dice[j] - 1]; else k++;
+        const e = (k ? expect(V, lv, kept, k) : V0[kept]) + (Math.random() - .5) * SLOP; if (e > best + 1e-9){ best = e; bm = mask; } }
+      return [0,1,2,3,4].map(j => !!(bm & (1 << j)));
+    },
+    pick(dice){ const L = legal(dice, sh); let best = -1e9, bi = -1; for (const i in L.scores){ const v = util(+i, L.scores[i]) + (Math.random() - .5) * SLOP; if (v > best){ best = v; bi = +i; } } return bi; }
+  };
+}
+
+/* ===== BDB's lines ===== */
+const L = {
+  yours5:["Five of a kind? Check those dice, they're rigged.", "A BDB. Named after me, so technically that's my points.", "That's the only BDB on the sheet that ever scored."],
+  mine5:["BDB! Five of a kind. Like looking in a mirror.", "That's a BDB. I told you I could still score.", "Five of a kind. Put it on the highlight reel."],
+  zero:["I'm scratching that box. It's strategy, look it up.", "Zero. Felt like home.", "Taking a zero there. I've had plenty of practice."],
+  yourZero:["A zero. Welcome to my stat line.", "Scratching a box already? Bold.", "Zero in the box. That's a BDB classic."],
+  bonus:["Top half bonus. Thirty five free points.", "Sixty three up top. Even I'm impressed."],
+  bdbTurn:["My roll. Watch and learn.", "Dice don't lie. Unlike my Florida stories.", "Give me those. I've got a feeling.", "Time to cook."],
+  big:["That's a big box. Don't get comfortable.", "Okay, nice roll. Lucky, but nice."],
+  win:["You beat me at dice. I let you, obviously.", "Fine. You win. The dice owed you one."],
+  lose:["Dice game too. Add it to my career highlights.", "Got you. That's a win for the 2.0 crowd."],
+  solo:["Not bad. Now try it against me.", "Respectable sheet. The break room will hear about it."]
+};
+const EXTRA = ["BDB says he's \"great at dice\". He means he's great at blaming them.", "His face is on the 1 because it's the number he knows best. Two of them is his average."];
+
+BDB.init({game:'dice', extra:EXTRA});
+const $ = id => document.getElementById(id);
+const BLANK = () => ({s:new Array(13).fill(null), yb:0});
+let mode = BDB.store.get('bdb-dice-mode') || 'cpu', passN = +(BDB.store.get('bdb-dice-n') || 2);
+let players = [], cur = 0, round = 1, dice = [1,1,1,1,1], held = [false,false,false,false,false], rollsLeft = 3, busy = false, state = 'menu', ai = null, lastPick = null;
+let spins = [0,0,0,0,0].map(() => ({x:0, y:0}));
+$('best').textContent = BDB.fmt((BDB.scores()[0] || {s:0}).s);
+
+/* ===== setup screen ===== */
+function setMode(m){ mode = m; BDB.store.set('bdb-dice-mode', m); document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m)); $('setup').hidden = m !== 'pass'; names(); }
+function setN(n){ passN = n; BDB.store.set('bdb-dice-n', n); document.querySelectorAll('#counts button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === n)); names(); }
+function names(){
+  const box = $('names'), old = [...box.querySelectorAll('input')].map(i => i.value);
+  box.innerHTML = '';
+  for (let i = 0; i < passN; i++){ const inp = document.createElement('input'); inp.maxLength = 14; inp.placeholder = 'Player ' + (i + 1); inp.value = old[i] || BDB.store.get('bdb-dice-name' + i) || ''; inp.setAttribute('aria-label', 'Player ' + (i + 1) + ' name'); box.appendChild(inp); }
+}
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { setMode(b.dataset.m); BDB.sfx.tick(); });
+document.querySelectorAll('#counts button').forEach(b => b.onclick = () => { setN(+b.dataset.n); BDB.sfx.tick(); });
+setMode(mode); setN(passN);
+
+/* ===== dice markup ===== */
+const PIPS = {2:[3,7], 3:[3,5,7], 4:[1,3,7,9], 5:[1,3,5,7,9], 6:[1,3,4,6,7,9]};
+const SHOW = {1:[0,0], 6:[0,180], 2:[0,-90], 5:[0,90], 3:[-90,0], 4:[90,0]};
+for (let j = 0; j < 5; j++){
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'slot blank'; b.dataset.j = j; b.setAttribute('aria-label', 'Die ' + (j + 1));
+  let faces = '';
+  for (let v = 1; v <= 6; v++){
+    let pips = '';
+    if (v === 1) pips = '<span class="bdb"></span>';
+    else for (let p = 1; p <= 9; p++) pips += PIPS[v].includes(p) ? `<i style="grid-area:${Math.ceil(p / 3)}/${(p - 1) % 3 + 1}"></i>` : '';
+    faces += `<div class="face f${v}">${pips}</div>`;
+  }
+  b.innerHTML = `<div class="hop"><div class="die">${faces}</div></div><span class="tagH">Held</span>`;
+  b.onclick = () => toggleHold(j);
+  $('dice').appendChild(b);
+}
+function orient(j, v){ const [x, y] = SHOW[v]; $('dice').children[j].querySelector('.die').style.transform = `rotateX(${x + spins[j].x * 360}deg) rotateY(${y + spins[j].y * 360}deg)`; }
+
+/* ===== the sheet ===== */
+function buildSheet(){
+  const th = $('sheet').tHead, tb = $('sheet').tBodies[0];
+  th.innerHTML = '<tr><th>Box</th>' + players.map((p, i) => `<th data-p="${i}"></th>`).join('') + '</tr>';
+  players.forEach((p, i) => th.querySelector(`[data-p="${i}"]`).textContent = p.name);
+  const row = (cls, cat, i) => `<tr class="${cls}"><td class="cat">${cat}</td>` + players.map((_, p) => `<td class="sc" data-p="${p}" data-i="${i}"></td>`).join('') + '</tr>';
+  let h = '';
+  CATS.forEach((c, i) => { h += row('', `<b>${c.name}</b><small>${c.sub}</small>`, i); if (i === UP - 1) h += row('sum', '<b>Top half</b><small>63 gets the bonus</small>', 'up') + row('sum', '<b>Bonus</b>', 'ub') + '<tr class="gap"><td colspan="9"></td></tr>'; });
+  h += row('sum', '<b>Extra BDBs</b><small>100 each</small>', 'yb') + row('total', '<b>Total</b>', 'tot');
+  tb.innerHTML = h;
+  tb.querySelectorAll('td.sc').forEach(td => {
+    if (isNaN(+td.dataset.i)) return;
+    td.addEventListener('click', () => choose(+td.dataset.i, +td.dataset.p));
+    td.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); choose(+td.dataset.i, +td.dataset.p); } });
+  });
+}
+function renderSheet(){
+  const me = players[cur], showOpen = state === 'play' && !me.cpu && rollsLeft < 3 && !busy;
+  const L2 = showOpen ? legal(dice, me.sh) : null;
+  $('sheet').tHead.querySelectorAll('th[data-p]').forEach(th => th.classList.toggle('now', +th.dataset.p === cur && state === 'play'));
+  $('sheet').querySelectorAll('td.sc').forEach(td => {
+    const p = +td.dataset.p, sh = players[p].sh, i = td.dataset.i;
+    td.className = 'sc'; td.removeAttribute('tabindex'); td.removeAttribute('role');
+    if (i === 'up'){ const u = upperSum(sh); td.textContent = u + ' / 63'; td.style.fontSize = '17px'; return; }
+    if (i === 'ub'){ const u = upperSum(sh); td.textContent = u >= 63 ? 35 : ''; return; }
+    if (i === 'yb'){ td.textContent = sh.yb || ''; return; }
+    if (i === 'tot'){ td.textContent = total(sh); return; }
+    const v = sh.s[+i];
+    if (v !== null){ td.textContent = v; if (!v) td.classList.add('zero'); if (lastPick && lastPick.p === p && lastPick.i === +i) td.classList.add('pick'); return; }
+    if (L2 && p === cur && L2.scores[+i] !== undefined){
+      const sc = L2.scores[+i]; td.textContent = sc; td.classList.add('open'); if (!sc) td.classList.add('z');
+      td.tabIndex = 0; td.setAttribute('role', 'button'); td.setAttribute('aria-label', `Score ${sc} in ${CATS[+i].name}`);
+    } else td.textContent = '';
+  });
+  lastPick = null;
+}
+function renderTable(){
+  const me = players[cur];
+  $('who').textContent = state !== 'play' ? 'Game over' : me.cpu ? 'BDB is rolling' : players.length > 1 ? (me.name === 'You' ? 'Your turn' : me.name + "'s turn") : 'Your turn';
+  $('who').classList.toggle('cpu', !!me.cpu && state === 'play');
+  $('round').textContent = `Round ${Math.min(round, 13)} of 13`;
+  [...$('pips').children].forEach((s, i) => s.classList.toggle('used', i >= rollsLeft));
+  const mine = state === 'play' && !me.cpu && !busy;
+  $('roll').disabled = !mine || rollsLeft === 0;
+  $('roll').textContent = rollsLeft === 3 ? 'Roll' : rollsLeft ? `Roll again (${rollsLeft} left)` : 'Pick a box';
+  [...$('dice').children].forEach((s, j) => { s.classList.toggle('held', held[j]); s.classList.toggle('blank', rollsLeft === 3); s.disabled = !mine || rollsLeft === 3 || rollsLeft === 0; s.setAttribute('aria-pressed', held[j]); s.setAttribute('aria-label', `Die ${j + 1}, ${rollsLeft === 3 ? 'not rolled' : dice[j]}${held[j] ? ', held' : ''}`); });
+  $('hint').textContent = !mine ? '' : rollsLeft === 3 ? 'Roll to start your turn.' : rollsLeft ? 'Click dice to hold them, roll again, or pick a box on the sheet.' : 'Out of rolls. Pick a box on the sheet.';
+  renderSheet();
+}
+
+/* ===== play ===== */
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function start(){
+  BDB.hideSplash(); BDB.hideEnd();
+  if (mode === 'cpu') players = [{name:'You', sh:BLANK()}, {name:'BDB', cpu:true, sh:BLANK()}];
+  else if (mode === 'solo') players = [{name:'You', sh:BLANK()}];
+  else players = [...$('names').querySelectorAll('input')].map((inp, i) => { const n = inp.value.trim() || 'Player ' + (i + 1); BDB.store.set('bdb-dice-name' + i, inp.value.trim()); return {name:n, sh:BLANK()}; });
+  cur = 0; round = 1; state = 'play'; buildSheet(); newTurn();
+  if (mode !== 'pass') BDB.roast();
+}
+function newTurn(){
+  rollsLeft = 3; held = [false,false,false,false,false]; busy = false; renderTable();
+  if (players[cur].cpu) cpuTurn();
+}
+async function roll(){
+  if (rollsLeft <= 0 || busy || state !== 'play') return;
+  if (rollsLeft === 3) held = [false,false,false,false,false];
+  busy = true; rollsLeft--;
+  for (let j = 0; j < 5; j++) if (!held[j]){
+    dice[j] = 1 + Math.floor(Math.random() * 6);
+    spins[j].x += 1 + Math.floor(Math.random() * 2); spins[j].y += 1 + Math.floor(Math.random() * 2);
+    const h = $('dice').children[j].querySelector('.hop'); h.classList.remove('go'); void h.offsetWidth; h.classList.add('go');
+    $('dice').children[j].classList.remove('blank');
+    orient(j, dice[j]);
+  }
+  for (let k = 0; k < 6; k++) setTimeout(() => BDB.sfx.tick(), k * 70 + Math.random() * 30);
+  renderTable();
+  await wait(820);
+  busy = false;
+  const c = counts(dice);
+  if (Math.max(...c.slice(1)) === 5){ BDB.shout('BDB!'); BDB.sfx.big(); if (players[cur].cpu) BDB.line(L.mine5); else if (mode !== 'pass' || Math.random() < .5) BDB.line(L.yours5); }
+  renderTable();
+}
+function toggleHold(j){
+  if (busy || state !== 'play' || players[cur].cpu || rollsLeft === 3 || rollsLeft === 0) return;
+  held[j] = !held[j]; BDB.sfx.tick(); renderTable();
+}
+function choose(i, p){
+  if (state !== 'play' || busy || p !== cur || rollsLeft === 3) return;
+  const sh = players[cur].sh, Lg = legal(dice, sh);
+  if (Lg.scores[i] === undefined) return;
+  score(i, Lg);
+}
+function score(i, Lg){
+  const sh = players[cur].sh, before = upperSum(sh), sc = Lg.scores[i], cpu = players[cur].cpu;
+  sh.s[i] = sc; sh.yb += Lg.bonus; lastPick = {p:cur, i};
+  if (Lg.bonus){ BDB.shout('+100'); }
+  if (before < 63 && upperSum(sh) >= 63){ BDB.shout('+35 BONUS'); BDB.sfx.big(); BDB.line(L.bonus); }
+  else if (!sc){ BDB.sfx.bad(); if (cpu) BDB.line(L.zero); else if (mode !== 'pass' && Math.random() < .6) BDB.line(L.yourZero); }
+  else { BDB.sfx.good(); if (!cpu && sc >= 30 && i !== YI && mode === 'cpu' && Math.random() < .5) BDB.line(L.big); }
+  rollsLeft = 0; renderTable(); busy = true;            // locked until the next turn starts, so a second click can't score twice
+  setTimeout(nextPlayer, cpu ? 900 : 350);
+}
+function nextPlayer(){
+  cur++; if (cur >= players.length){ cur = 0; round++; }
+  if (round > 13) return finish();
+  newTurn();
+}
+async function cpuTurn(){
+  busy = true; renderTable();
+  ai = brain(players[cur].sh);
+  if (Math.random() < .35) BDB.line(L.bdbTurn);
+  await wait(700);
+  busy = false; await roll();
+  while (rollsLeft > 0 && state === 'play'){
+    await wait(650);
+    const keep = ai.holds(dice, rollsLeft);
+    if (keep.every(Boolean)) break;
+    held = keep; renderTable(); await wait(700);
+    await roll();
+  }
+  await wait(500);
+  if (state !== 'play') return;
+  const i = ai.pick(dice); held = [false,false,false,false,false];
+  score(i, legal(dice, players[cur].sh));
+}
+function finish(){
+  state = 'over'; renderTable();
+  const tots = players.map(p => total(p.sh)), top = Math.max(...tots), winners = players.filter((p, i) => tots[i] === top);
+  const fin = $('final'); fin.innerHTML = '';
+  players.map((p, i) => ({p, t:tots[i]})).sort((a, b) => b.t - a.t).forEach(({p, t}) => { const d = document.createElement('div'); if (t === top) d.className = 'win'; d.innerHTML = '<span></span><b></b>'; d.children[0].textContent = p.name; d.children[1].textContent = t; fin.appendChild(d); });
+  let title, line, res = null;
+  if (mode === 'solo'){ title = tots[0] + ' points'; line = BDB.pick(L.solo); }
+  else if (mode === 'cpu'){ const won = tots[0] > tots[1]; title = tots[0] === tots[1] ? "It's a tie" : won ? 'You win' : 'BDB wins'; line = BDB.pick(won ? L.win : L.lose); }
+  else { title = winners.length > 1 ? "It's a tie" : winners[0].name + ' wins'; line = 'Final sheet. Screenshot it before anyone argues.'; }
+  if (mode !== 'pass'){ res = BDB.addScore(tots[0]); $('best').textContent = BDB.fmt(res.list[0].s); if (res.isBest) mode === 'solo' ? title = 'New best: ' + tots[0] : line += ` ${tots[0]} is your best score yet.`; }
+  BDB.sfx.big();
+  setTimeout(() => BDB.showEnd({eyebrow:'Final score', title, line, scores:res}), 700);
+}
+$('roll').onclick = roll;
+$('play').onclick = start;
+$('again').onclick = start;
+$('change').onclick = () => { BDB.hideEnd(); state = 'menu'; BDB.showSplash(); };
+$('newTop').onclick = () => { state = 'menu'; BDB.showSplash(); };
+$('mute').onclick = () => { $('mute').textContent = BDB.sfx.toggle() ? 'Sound off' : 'Sound on'; };
+$('mute').textContent = BDB.sfx.muted ? 'Sound off' : 'Sound on';
+addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input')) { if (e.key === 'Enter' && state === 'menu') start(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (state === 'menu' && e.key === 'Enter' && !$('splash').hidden){ e.preventDefault(); start(); return; }
+  if (state !== 'play') return;
+  if (e.key === ' ' || e.key === 'r' || e.key === 'R'){ e.preventDefault(); roll(); }
+  const n = /^Digit([1-5])$/.exec(e.code) || /^Numpad([1-5])$/.exec(e.code); if (n){ e.preventDefault(); toggleHold(+n[1] - 1); }
+});
+for (let j = 0; j < 5; j++) orient(j, [1,2,3,4,5][j]);
+
+window.__game = { get state(){ return state; }, get players(){ return players; }, get cur(){ return cur; }, get round(){ return round; }, get dice(){ return dice; }, get rollsLeft(){ return rollsLeft; }, get busy(){ return busy; },
+  roll, choose, toggleHold, start, legal, brain, plain, counts, setDice(d){ dice = d.slice(); for (let j = 0; j < 5; j++) orient(j, dice[j]); renderTable(); } };
+</script>
+</body>
+</html>
