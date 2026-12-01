@@ -38,6 +38,9 @@ Each lives in its own folder and saves a top 5 on the device.
 - `fish/` Big Fish BDB: eat smaller fish, grow, avoid sharks
 - `pingpong/` Break Room Ping Pong: table tennis vs BDB, 3 levels
 - `blackjack/` BDB Blackjack: BDB deals, fake chips only
+- `sudoku/` Charleston Sudoku: puzzles made on the spot with one answer each (Rookie 40 clues, Starter 33, Pro 28,
+  Hall of Fame as few as it can get, about 22), notes, undo, hints, mistakes in red, best times per level, and the game in
+  progress is saved on the device
 - `hangman/` Hang Time: hangman on a hoop, BDB hangs off the rim and six misses snaps it; 4 word categories, a streak score, and
   a Send a word link (`hangman/?w=...`, the word scrambled so it isn't readable in the link)
 

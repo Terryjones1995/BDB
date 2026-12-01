@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Charleston Sudoku</title>
+<meta name="description" content="Sudoku with BDB watching. Four levels, every puzzle has one answer, notes, undo, hints and best times.">
+<meta property="og:image" content="../assets/face.jpg">
+<link rel="icon" href="../assets/face.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Teko:wght@500;600&family=Figtree:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="../assets/kit.css">
+<style>
+/* Charleston Sudoku: the board in the middle, the number pad, tools and BDB down the right. */
+.k-stage{display:flex;align-items:center;justify-content:center;gap:34px;padding:22px 28px}
+.wrapB{position:relative;flex:none;width:var(--S,560px);height:var(--S,560px)}
+.board{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:4px;width:100%;height:100%;padding:4px;border-radius:14px;background:#f2c14e;
+  box-shadow:0 0 0 3px #6b4a0c,0 22px 50px rgba(0,0,0,.55)}
+.box{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:2px;background:#24345a;border-radius:4px;overflow:hidden}
+.board .box:nth-child(1){border-top-left-radius:10px}.board .box:nth-child(3){border-top-right-radius:10px}
+.board .box:nth-child(7){border-bottom-left-radius:10px}.board .box:nth-child(9){border-bottom-right-radius:10px}
+.cell{position:relative;display:grid;place-items:center;background:#0c1836;cursor:pointer;min-width:0;min-height:0}
+.cell .v{font:800 calc(var(--S,560px) * .062)/1 var(--f-body);color:#eef2fb}
+.cell.mine .v{font:500 calc(var(--S,560px) * .085)/1 var(--f-led);color:var(--led);text-shadow:0 0 10px rgba(255,181,71,.55);padding-top:calc(var(--S,560px) * .012)}
+.cell.peer{background:#13244b}
+.cell.same{background:#3a2a12}
+.cell.sel{background:#4a3a10;box-shadow:inset 0 0 0 3px var(--gold)}
+.cell.wrong .v{color:#ff6b5e;text-shadow:0 0 10px rgba(255,90,74,.6)}
+.cell.wrong{background:#3a0f16}
+.cell.wrong.sel{background:#5a1820}
+.cell.flash{animation:flash .7s ease}
+@keyframes flash{30%{background:#1d6b3a}}
+.notes{position:absolute;inset:3px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr)}
+.notes i{display:grid;place-items:center;font:700 calc(var(--S,560px) * .022)/1 var(--f-body);font-style:normal;color:#8fa3cc}
+.notes i.hit{color:var(--gold)}
+.paused{position:absolute;inset:0;display:grid;place-items:center;border-radius:14px;background:rgba(5,12,28,.94);font:400 34px/1 var(--f-display);color:var(--gold);text-align:center}
+.paused small{display:block;margin-top:10px;font:700 14px var(--f-body);color:var(--muted)}
+.side{flex:0 1 330px;min-width:250px;display:flex;flex-direction:column;gap:16px;align-items:stretch}
+.side .k-jumbo{justify-content:center}
+.lvl{text-align:center;font:400 20px/1 var(--f-display)}
+.lvl small{display:block;margin-bottom:6px}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.num{position:relative;height:64px;border:0;border-radius:12px;background:var(--btn);color:var(--ink);cursor:pointer;font:400 30px/1 var(--f-display);
+  box-shadow:0 4px 0 var(--btn-deep),0 6px 12px rgba(0,0,0,.3);transition:transform .07s,box-shadow .07s,filter .12s}
+.num small{position:absolute;right:8px;bottom:6px;font:800 10px/1 var(--f-body);color:var(--muted)}
+.num:hover{filter:brightness(1.15)}
+.num:active{transform:translateY(3px);box-shadow:0 1px 0 var(--btn-deep)}
+.num:disabled{opacity:.3;cursor:default;filter:none;transform:none}
+.notesOn .num{background:#3b2a6b;box-shadow:0 4px 0 #1d1240,0 6px 12px rgba(0,0,0,.3);font-size:22px}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tools .k-dk{min-width:0;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.tools .k-dk.on{background:#3b2a6b;border-color:#8b6dff}
+.tools .k-dk .st{font-size:9px;color:var(--gold)}
+.side .k-say{position:relative;left:auto;bottom:auto;max-width:100%;min-height:74px}
+.keyhelp{margin:0;font:600 12px/1.45 var(--f-body);color:var(--dim);text-align:center}
+.keyhelp b{color:var(--muted)}
+@media (max-width:900px){
+  .k-stage{flex-direction:column;justify-content:flex-start;gap:16px;padding:14px 12px;overflow:auto}
+  .side{flex:none;width:min(100%,560px);min-width:0}
+  .num{height:52px}
+  .keyhelp{display:none}
+}
+</style>
+<script src="../assets/roasts.js"></script>
+<script src="../assets/kit.js"></script>
+</head>
+<body class="k">
+
+<section class="k-splash" id="splash">
+  <div class="k-splash-in">
+    <a class="k-home" href="../">← All games</a>
+    <div class="k-face" aria-hidden="true"></div>
+    <div class="k-eyebrow">BDB Entertainment presents</div>
+    <h2>Charleston <span>Sudoku</span></h2>
+    <p>Nine rows, nine columns, nine boxes, and 1 to 9 once in each. BDB says he can do it in his head. He can't.</p>
+    <div class="k-seg" id="levels" role="group" aria-label="Level">
+      <button type="button" data-l="rookie">Rookie</button>
+      <button type="button" data-l="starter">Starter</button>
+      <button type="button" data-l="pro">Pro</button>
+      <button type="button" data-l="hof">Hall of Fame</button>
+    </div>
+    <ul class="k-how">
+      <li><b>Click a square</b> and type a number, or use the number pad.</li>
+      <li><b>N</b> switches notes on and off. <b>Shift + number</b> writes a note too.</li>
+      <li><b>Wrong numbers</b> turn red and count as a mistake. Hints fill one square.</li>
+      <li><b>Leave any time.</b> Your game is still here when you come back.</li>
+    </ul>
+    <div class="k-row"><button type="button" class="k-btn primary big" id="play">New puzzle</button><button type="button" class="k-btn" id="resume" hidden>Keep going</button></div>
+  </div>
+</section>
+
+<div class="k-app">
+  <header class="k-top">
+    <a class="k-home" href="../" aria-label="All games">←<span> All games</span></a>
+    <div class="k-brand"><span class="pre">Charleston </span><span>Sudoku</span></div>
+    <div class="k-spacer"></div>
+    <span class="k-pill">Best <span class="k-led" id="best">-</span></span>
+    <button type="button" class="k-pill" id="newTop">New puzzle</button>
+    <button type="button" class="k-pill" id="mute" aria-label="Sound">Sound on</button>
+  </header>
+  <main class="k-stage" id="stage">
+    <div class="wrapB" id="wrapB">
+      <div class="board" id="board" role="grid" aria-label="Sudoku board"></div>
+      <div class="paused" id="paused" hidden><div>Paused<small>Click to keep going</small></div></div>
+    </div>
+    <div class="side" id="side">
+      <div class="lvl"><small class="k-label">Level</small><span id="lvlName">Rookie</span></div>
+      <div class="k-jumbo">
+        <div class="cell"><small>Time</small><b id="hTime">0:00</b></div>
+        <div class="cell"><small>Mistakes</small><b id="hMist">0</b></div>
+        <div class="cell"><small>Hints</small><b id="hHint">0</b></div>
+      </div>
+      <div class="pad" id="pad"></div>
+      <div class="tools">
+        <button type="button" class="k-dk" id="undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Undo</button>
+        <button type="button" class="k-dk" id="erase"><svg viewBox="0 0 24 24"><path d="M20 20H8l-5-5 10-10 8 8-7 7"/><path d="m7 10 7 7"/></svg>Erase</button>
+        <button type="button" class="k-dk" id="notes"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Notes <span class="st" id="notesSt">Off</span></button>
+        <button type="button" class="k-dk" id="hint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2Z"/></svg>Hint</button>
+      </div>
+      <div class="k-say quiet" id="say" aria-live="polite"><span class="av" aria-hidden="true"></span><div class="bub"><span class="tag"></span><span class="txt"></span></div></div>
+      <p class="keyhelp"><b>1-9</b> fill, <b>arrows</b> move, <b>N</b> notes, <b>Backspace</b> erase, <b>Ctrl+Z</b> undo, <b>H</b> hint, <b>P</b> pause</p>
+    </div>
+  </main>
+</div>
+
+<div class="k-modal" id="end" hidden>
+  <div class="k-box">
+    <div class="bigav"></div>
+    <div class="k-eyebrow" id="endEyebrow">Solved</div>
+    <h3 id="endTitle"></h3>
+    <p id="endLine"></p>
+    <div class="k-jumbo k-stats" id="endStats"></div>
+    <div id="endScoresWrap" style="width:100%"><div class="k-label" style="margin-bottom:8px">Best times on this device</div><ol class="k-scores" id="endScores"></ol></div>
+    <div class="k-row"><button type="button" class="k-btn primary" id="again">New puzzle</button><button type="button" class="k-btn" id="lvlBtn">Change level</button><a class="k-btn" href="../" style="text-decoration:none">All games</a></div>
+  </div>
+</div>
+
+<script>
+const LEVELS = {rookie:{name:'Rookie', clues:40}, starter:{name:'Starter', clues:33}, pro:{name:'Pro', clues:28}, hof:{name:'Hall of Fame', clues:0}};
+const MISTAKE = ["Wrong number. Trust me, I know wrong numbers. I averaged 2.0.", "Nope. Like the scout's number, it's not the one.", "Red. That's the colour of my shooting chart.",
+  "That's a brick. Count the row again.", "Even my stat line adds up better than that.", "Wrong. And I'd know, I've been wrong about going pro for years."];
+const HINT = ["Here, take one. Don't tell anyone I helped.", "Free number. Put it on my tab.", "I'll spot you that one. I'm generous like that.", "A hint. Like the ones I kept giving coach about playing me."];
+const UNIT = ["Row done. That's more rows than my scoring column ever had.", "Box cleared. Clean as my clock-in record.", "Column done. Keep it moving.", "That's a full line. Nice touch."];
+const WIN = ["Solved. I did that one in my head, I just didn't write it down.", "Every number in its place. Like my lanyard on a Monday.", "Clean sheet. Florida could never.", "That's the whole board. Respect, I guess."];
+const EXTRA = ["BDB says sudoku is basically basketball. Nine positions, all of them ones he never played.", "He filled in a sudoku once. Every square was a 2.",
+  "BDB calls a sudoku notes \"film study\". He's never watched film either."];
+
+const $ = id => document.getElementById(id);
+const clock = ms => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
+const rowOf = i => Math.floor(i / 9), colOf = i => i % 9, boxOf = i => Math.floor(rowOf(i) / 3) * 3 + Math.floor(colOf(i) / 3);
+const PEERS = Array.from({length:81}, (_, i) => { const s = []; for (let j = 0; j < 81; j++) if (j !== i && (rowOf(j) === rowOf(i) || colOf(j) === colOf(i) || boxOf(j) === boxOf(i))) s.push(j); return s; });
+
+/* ===== puzzle maker: fill a grid at random, then take numbers away in pairs while the answer stays unique ===== */
+function solve(g, limit, random){
+  const rows = new Int32Array(9), cols = new Int32Array(9), boxes = new Int32Array(9);
+  for (let i = 0; i < 81; i++) if (g[i]){ const b = 1 << g[i]; if ((rows[rowOf(i)] | cols[colOf(i)] | boxes[boxOf(i)]) & b) return 0; rows[rowOf(i)] |= b; cols[colOf(i)] |= b; boxes[boxOf(i)] |= b; }
+  let count = 0;
+  (function go(){
+    let best = -1, bestMask = 0, bestN = 10;
+    for (let i = 0; i < 81; i++) if (!g[i]){
+      const m = ~(rows[rowOf(i)] | cols[colOf(i)] | boxes[boxOf(i)]) & 0x3fe; let n = 0, x = m; while (x){ x &= x - 1; n++; }
+      if (n < bestN){ best = i; bestMask = m; bestN = n; if (n <= 1) break; }
+    }
+    if (best < 0){ count++; return; }
+    const ds = []; for (let d = 1; d <= 9; d++) if (bestMask & (1 << d)) ds.push(d);
+    if (random) for (let k = ds.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [ds[k], ds[j]] = [ds[j], ds[k]]; }
+    const r = rowOf(best), c = colOf(best), bx = boxOf(best);
+    for (const d of ds){
+      const b = 1 << d; g[best] = d; rows[r] |= b; cols[c] |= b; boxes[bx] |= b;
+      go(); if (count >= limit) return;
+      g[best] = 0; rows[r] &= ~b; cols[c] &= ~b; boxes[bx] &= ~b;
+    }
+  })();
+  return count;
+}
+function makePuzzle(level){
+  const full = new Array(81).fill(0); solve(full, 1, true);
+  const g = full.slice(), target = LEVELS[level].clues;
+  const order = []; for (let i = 0; i <= 40; i++) order.push(i);
+  for (let k = order.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [order[k], order[j]] = [order[j], order[k]]; }
+  let left = 81;
+  for (const i of order){
+    if (left <= target) break;
+    const j = 80 - i, a = g[i], b = g[j];
+    g[i] = 0; g[j] = 0;
+    if (solve(g.slice(), 2, false) !== 1){ g[i] = a; g[j] = b; } else left -= i === j ? 1 : 2;
+  }
+  // then single squares, for the levels that want fewer clues than the matching pairs allow
+  const singles = []; for (let i = 0; i < 81; i++) if (g[i]) singles.push(i);
+  for (let k = singles.length - 1; k > 0; k--){ const j = Math.floor(Math.random() * (k + 1)); [singles[k], singles[j]] = [singles[j], singles[k]]; }
+  for (const i of singles){
+    if (left <= target) break;
+    const a = g[i]; g[i] = 0;
+    if (solve(g.slice(), 2, false) !== 1) g[i] = a; else left--;
+  }
+  return {puzzle:g, solution:full, clues:left};
+}
+function makeFor(level){
+  if (level !== 'hof') return makePuzzle(level);
+  let best = null;                                  // Hall of Fame: the leanest of a few tries
+  for (let k = 0; k < 4; k++){ const m = makePuzzle(level); if (!best || m.clues < best.clues) best = m; }
+  return best;
+}
+
+/* ===== state ===== */
+let level = BDB.store.get('bdb-sudoku-level') || 'rookie'; if (!LEVELS[level]) level = 'rookie';
+let G = null;            // {level, puzzle, solution, cur, notes, ms, mistakes, hints, done}
+let sel = 40, notesMode = false, paused = false, undoStack = [], state = 'menu', lastTick = performance.now();
+const SAVE = 'bdb-sudoku-game';
+
+function setLevel(l){ level = l; BDB.store.set('bdb-sudoku-level', l); document.querySelectorAll('#levels button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === l)); }
+document.querySelectorAll('#levels button').forEach(b => b.onclick = () => { setLevel(b.dataset.l); BDB.sfx.tick(); });
+setLevel(level);
+
+function saved(){ try { const g = JSON.parse(BDB.store.get(SAVE)); return g && !g.done && Array.isArray(g.cur) && g.cur.length === 81 ? g : null; } catch(e){ return null; } }
+function save(){ if (G) BDB.store.set(SAVE, JSON.stringify(G)); }
+if (saved()){ $('resume').hidden = false; const s = saved(); $('resume').textContent = `Keep going (${LEVELS[s.level].name}, ${BDB.fmtTime(s.ms)})`; }
+
+/* ===== board markup ===== */
+const cells = [];
+for (let b = 0; b < 9; b++){
+  const box = document.createElement('div'); box.className = 'box';
+  for (let k = 0; k < 9; k++){
+    const r = Math.floor(b / 3) * 3 + Math.floor(k / 3), c = (b % 3) * 3 + k % 3, i = r * 9 + c;
+    const d = document.createElement('div'); d.className = 'cell'; d.setAttribute('role', 'gridcell');
+    d.innerHTML = '<span class="v"></span><div class="notes">' + '<i></i>'.repeat(9) + '</div>';
+    d.addEventListener('pointerdown', () => { if (state !== 'play') return; if (paused) return togglePause(); sel = i; render(); });
+    cells[i] = d; box.appendChild(d);
+  }
+  $('board').appendChild(box);
+}
+for (let d = 1; d <= 9; d++){
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'num'; b.dataset.d = d; b.innerHTML = d + '<small></small>';
+  b.onclick = () => input(d, notesMode); $('pad').appendChild(b);
+}
+
+function fit(){
+  const st = $('stage').getBoundingClientRect(), narrow = innerWidth <= 900;
+  const S = narrow ? Math.min(st.width - 24, 560) : Math.min(st.height - 44, st.width - $('side').offsetWidth - 90, 720);
+  document.documentElement.style.setProperty('--S', Math.max(260, Math.floor(S)) + 'px');
+}
+new ResizeObserver(fit).observe($('stage')); fit();
+
+function render(){
+  if (!G) return;
+  const v = G.cur[sel];
+  for (let i = 0; i < 81; i++){
+    const c = cells[i], val = G.cur[i], given = !!G.puzzle[i];
+    c.querySelector('.v').textContent = val || '';
+    c.className = 'cell' + (given ? '' : ' mine') + (val && !given && val !== G.solution[i] ? ' wrong' : '')
+      + (i === sel ? ' sel' : PEERS[sel].includes(i) ? ' peer' : '') + (v && val === v && i !== sel ? ' same' : '');
+    const ns = c.querySelectorAll('.notes i'), m = val ? 0 : G.notes[i];
+    for (let d = 1; d <= 9; d++){ ns[d - 1].textContent = m & (1 << d) ? d : ''; ns[d - 1].className = v && d === v ? 'hit' : ''; }
+    c.setAttribute('aria-label', `Row ${rowOf(i) + 1}, column ${colOf(i) + 1}, ${val || 'empty'}`);
+  }
+  const counts = new Array(10).fill(0); G.cur.forEach((x, i) => { if (x && x === G.solution[i]) counts[x]++; });
+  document.querySelectorAll('.num').forEach(b => { const d = +b.dataset.d; b.querySelector('small').textContent = 9 - counts[d] || ''; b.disabled = counts[d] >= 9; });
+  $('side').classList.toggle('notesOn', notesMode); $('notesSt').textContent = notesMode ? 'On' : 'Off'; $('notes').classList.toggle('on', notesMode);
+  $('hMist').textContent = G.mistakes; $('hHint').textContent = G.hints; $('undo').disabled = !undoStack.length;
+  $('lvlName').textContent = LEVELS[G.level].name;
+}
+function showBest(){ const l = BDB.scores(); $('best').textContent = l[0] ? BDB.fmtTime(l[0].s) : '-'; }
+
+/* ===== play ===== */
+function begin(g){
+  G = g; sel = G.cur.findIndex((x, i) => !x) ; if (sel < 0) sel = 40; undoStack = []; notesMode = false; paused = false; state = 'play';
+  BDB.init({game:'sudokutime-' + G.level, extra:EXTRA}); showBest();
+  $('paused').hidden = true; BDB.hideSplash(); BDB.hideEnd(); render(); save(); lastTick = performance.now();
+}
+function newGame(){
+  const p = makeFor(level);
+  begin({level, puzzle:p.puzzle, solution:p.solution, cur:p.puzzle.slice(), notes:new Array(81).fill(0), ms:0, mistakes:0, hints:0, done:false});
+  BDB.roast();
+}
+function snapshot(){ undoStack.push({cur:G.cur.slice(), notes:G.notes.slice()}); if (undoStack.length > 300) undoStack.shift(); }
+function unitDone(i){
+  const units = [[...Array(9)].map((_, k) => rowOf(i) * 9 + k), [...Array(9)].map((_, k) => k * 9 + colOf(i)),
+    [...Array(9)].map((_, k) => (Math.floor(boxOf(i) / 3) * 3 + Math.floor(k / 3)) * 9 + (boxOf(i) % 3) * 3 + k % 3)];
+  let any = false;
+  for (const u of units) if (u.every(j => G.cur[j] === G.solution[j])){ any = true; u.forEach((j, n) => setTimeout(() => { cells[j].classList.remove('flash'); void cells[j].offsetWidth; cells[j].classList.add('flash'); }, n * 35)); }
+  return any;
+}
+function input(d, asNote){
+  if (state !== 'play' || paused || G.puzzle[sel]) return;
+  if (asNote){
+    if (G.cur[sel]) return;
+    snapshot(); G.notes[sel] ^= 1 << d; BDB.sfx.tick(); render(); save(); return;
+  }
+  if (G.cur[sel] === d) return;
+  snapshot(); G.cur[sel] = d;
+  if (d !== G.solution[sel]){ G.mistakes++; BDB.sfx.bad(); BDB.line(MISTAKE); $('hMist').classList.remove('tick'); void $('hMist').offsetWidth; $('hMist').classList.add('tick'); }
+  else {
+    for (const j of PEERS[sel]) G.notes[j] &= ~(1 << d);         // the number can't go anywhere else in its row, column or box
+    if (unitDone(sel)){ BDB.sfx.good(); if (Math.random() < .35) BDB.line(UNIT); } else BDB.sfx.pop();
+  }
+  render(); save(); checkWin();
+}
+function erase(){
+  if (state !== 'play' || paused || G.puzzle[sel] || (!G.cur[sel] && !G.notes[sel])) return;
+  snapshot(); G.cur[sel] = 0; G.notes[sel] = 0; BDB.sfx.tick(); render(); save();
+}
+function undo(){
+  if (state !== 'play' || paused || !undoStack.length) return;
+  const s = undoStack.pop(); G.cur = s.cur; G.notes = s.notes; BDB.sfx.tick(); render(); save();
+}
+function hint(){
+  if (state !== 'play' || paused) return;
+  let i = sel;
+  if (G.puzzle[i] || G.cur[i] === G.solution[i]){
+    // nothing to fix here: pick the empty square with the fewest options left
+    let best = -1, bn = 10;
+    for (let j = 0; j < 81; j++) if (G.cur[j] !== G.solution[j]){
+      let n = 0; for (let d = 1; d <= 9; d++) if (!PEERS[j].some(p => G.cur[p] === d)) n++;
+      if (n < bn){ bn = n; best = j; }
+    }
+    if (best < 0) return; i = best;
+  }
+  snapshot(); sel = i; G.cur[i] = G.solution[i]; G.hints++;
+  for (const j of PEERS[i]) G.notes[j] &= ~(1 << G.cur[i]);
+  BDB.sfx.good(); BDB.line(HINT); unitDone(i); render(); save(); checkWin();
+}
+function checkWin(){
+  if (!G.cur.every((x, i) => x === G.solution[i])) return;
+  state = 'over'; G.done = true; save();
+  const res = BDB.addScore(Math.round(G.ms), {lower:true}); showBest();
+  BDB.sfx.big(); BDB.shout('SOLVED');
+  setTimeout(() => BDB.showEnd({eyebrow:'Solved', title: res.isBest ? 'New best time' : BDB.fmtTime(G.ms),
+    line:BDB.pick(WIN), stats:[['Time', BDB.fmtTime(G.ms)], ['Mistakes', G.mistakes], ['Hints', G.hints]], scores:res, format:BDB.fmtTime}), 900);
+}
+function togglePause(){
+  if (state !== 'play') return;
+  paused = !paused; $('paused').hidden = !paused; lastTick = performance.now();
+}
+function toggleNotes(){ notesMode = !notesMode; BDB.sfx.tick(); render(); }
+function move(dr, dc){ sel = ((rowOf(sel) + dr + 9) % 9) * 9 + (colOf(sel) + dc + 9) % 9; render(); }
+
+$('play').onclick = newGame;
+$('resume').onclick = () => { const s = saved(); if (s){ setLevel(s.level); begin(s); } };
+$('again').onclick = newGame;
+$('lvlBtn').onclick = () => { BDB.hideEnd(); state = 'menu'; $('resume').hidden = true; BDB.showSplash(); };
+$('newTop').onclick = () => { state = 'menu'; const s = saved(); $('resume').hidden = !s; if (s) $('resume').textContent = `Keep going (${LEVELS[s.level].name}, ${BDB.fmtTime(s.ms)})`; BDB.showSplash(); };
+$('undo').onclick = undo; $('erase').onclick = erase; $('notes').onclick = toggleNotes; $('hint').onclick = hint;
+$('paused').onclick = togglePause;
+$('mute').onclick = () => { $('mute').textContent = BDB.sfx.toggle() ? 'Sound off' : 'Sound on'; };
+$('mute').textContent = BDB.sfx.muted ? 'Sound off' : 'Sound on';
+
+addEventListener('keydown', e => {
+  if (state === 'menu' && e.key === 'Enter' && !$('splash').hidden){ e.preventDefault(); newGame(); return; }
+  if (state !== 'play') return;
+  const k = e.key;
+  if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z'){ e.preventDefault(); undo(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const dm = /^Digit([1-9])$/.exec(e.code) || /^Numpad([1-9])$/.exec(e.code);
+  if (dm){ e.preventDefault(); input(+dm[1], notesMode !== e.shiftKey); return; }
+  const lk = k.toLowerCase();
+  if (k === 'ArrowUp'){ e.preventDefault(); move(-1, 0); } else if (k === 'ArrowDown'){ e.preventDefault(); move(1, 0); }
+  else if (k === 'ArrowLeft'){ e.preventDefault(); move(0, -1); } else if (k === 'ArrowRight'){ e.preventDefault(); move(0, 1); }
+  else if (k === 'Backspace' || k === 'Delete' || k === '0'){ e.preventDefault(); erase(); }
+  else if (lk === 'n' || k === ' '){ e.preventDefault(); toggleNotes(); }
+  else if (lk === 'u'){ undo(); } else if (lk === 'h'){ hint(); } else if (lk === 'p' || k === 'Escape'){ togglePause(); }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play' && !paused) togglePause(); });
+
+setInterval(() => {
+  const t = performance.now();
+  if (state === 'play' && !paused && G){ G.ms += t - lastTick; $('hTime').textContent = clock(G.ms); }
+  lastTick = t;
+}, 250);
+setInterval(() => { if (state === 'play') save(); }, 5000);
+addEventListener('pagehide', save);
+
+window.__game = { get state(){ return state; }, get G(){ return G; }, input, hint, newGame, makePuzzle, makeFor, solve, select(i){ sel = i; render(); } };
+</script>
+</body>
+</html>
