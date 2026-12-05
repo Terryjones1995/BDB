@@ -135,7 +135,7 @@ const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${
 function lotOf(i){ const c = cellOf(i), o = OUT[c.s] || [0, 0], d = C / 2 + .36; return {x:c.x - o[0] * d, z:c.z - o[1] * d, s:c.s, yaw:c.s === 'b' ? 0 : c.s === 'l' ? -Math.PI / 2 : c.s === 't' ? Math.PI : Math.PI / 2}; }
 
 /* The whole playing surface as one texture. */
-function drawBoard(cv, {S, GR, icons, face, jackpot}){
+function drawBoard(cv, {S, GR, icons, face, jackpot, go = 200, go2 = 400}){
   const x = cv.getContext('2d'), N = cv.width, u = N / (HALF * 2), c = u * C, gap = Math.max(1, N / 1100);
   const INK = '#1a1f2e';
   x.fillStyle = '#5a3d16'; x.fillRect(0, 0, N, N);
@@ -223,7 +223,7 @@ function drawBoard(cv, {S, GR, icons, face, jackpot}){
       paper(W, W, '#ffd596', '#f39a3d');
       drawIcon(x, icons.clock, 0, -.36 * W, .34 * W, INK, 1.9);
       lines(['CLOCK IN'], '400', F_DISP, .185 * W, .9 * W, -.06 * W, INK);
-      lines(['COLLECT $200', 'LAND ON IT: $400'], '800', F_BODY, .085 * W, .86 * W, .15 * W, '#5b3206', 1.15);
+      lines([`COLLECT $${go}`, `LAND ON IT: $${go2}`], '800', F_BODY, .085 * W, .86 * W, .15 * W, '#5b3206', 1.15);
       x.strokeStyle = '#b3260f'; x.fillStyle = '#b3260f'; x.lineWidth = .05 * W; x.lineCap = 'round';
       x.beginPath(); x.moveTo(.3 * W, .32 * W); x.lineTo(-.2 * W, .32 * W); x.stroke();
       x.beginPath(); x.moveTo(-.34 * W, .32 * W); x.lineTo(-.18 * W, .23 * W); x.lineTo(-.18 * W, .41 * W); x.closePath(); x.fill();
@@ -334,7 +334,7 @@ export function createBoard3D(o){
   const faceTex = keep(new THREE.Texture(face || undefined)); faceTex.colorSpace = THREE.SRGBColorSpace;
   function paintBoard(){
     if (dead) return;
-    drawBoard(boardCv, {S, GR, icons, face, jackpot:jackOn()});
+    drawBoard(boardCv, {S, GR, icons, face, jackpot:jackOn(), go:D.GO, go2:D.GO2});
     boardTex.needsUpdate = true;
     if (face && face.complete && face.naturalWidth){ faceTex.image = face; faceTex.needsUpdate = true; }
     invalidate();

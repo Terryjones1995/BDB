@@ -507,6 +507,7 @@
 .wrap.v3d .actions .gr{justify-content:flex-start}
 .wrap.v3d .actions .gm .k-btn.roll{margin:0}
 .wrap.v3d .view3d .paused-tag{top:78px;bottom:auto}
+body.nosay .k-app .k-say{display:none!important}
 /* prompt line inside the active player's card; no turn bar on wide screens */
 .pl .pp{display:none}
 .wrap.v3d:not(.stack) .pl .pp{display:block;grid-column:1/-1;font:600 12.5px/1.35 var(--f-body);color:#c4d0ea;margin-top:2px}
@@ -602,8 +603,8 @@
 </style>
 <script src="../assets/roasts.js"></script>
 <script src="../assets/kit.js"></script>
-<script src="data.js?v=1213"></script>
-<script src="engine.js?v=1204"></script>
+<script src="data.js?v=1218"></script>
+<script src="engine.js?v=1218"></script>
 <script src="bots.js?v=1204"></script>
 <script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js"}}</script>
 </head>
@@ -634,7 +635,7 @@
       </div>
       <div class="setnote" id="setNote"></div>
       <dl class="lob-facts">
-        <div><dt>$400</dt><dd>for landing right on Clock In</dd></div>
+        <div><dt id="factGo">$400</dt><dd>for landing right on Clock In</dd></div>
         <div><dt>Jackpot</dt><dd>every tax and fine piles up in the Break Room</dd></div>
         <div><dt>Hold</dt><dd>the roll button for a harder throw</dd></div>
       </dl>
@@ -750,6 +751,6 @@
 </div>
 <div class="toasts" id="toasts"></div>
 
-<script type="module" src="game.js?v=1217"></script>
+<script type="module" src="game.js?v=1218"></script>
 </body>
 </html>

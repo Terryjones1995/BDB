@@ -187,9 +187,9 @@ function validTrade(s, from, to, give, get){
 }
 
 /* ---------- movement and landing ---------- */
-/* passing Clock In pays GO_PAY, landing right on it pays double */
+/* passing Clock In pays the board's GO amount, landing right on it pays its exact amount (classic $200 and $400) */
 function passGo(s, pid, ev, exact){
-  const amt = exact ? GO_PAY * 2 : GO_PAY;
+  const amt = exact ? D.GO2 : D.GO;
   s.players[pid].cash += amt; ev.push({t:'go', pid, amt, exact:!!exact});
   log(s, exact ? `${nm(s, pid)} lands right on Clock In. Double pay: $${amt}.` : `${nm(s, pid)} clocks in and collects $${amt}.`);
 }
@@ -264,7 +264,7 @@ function cardTarget(c){
 }
 function cardText(deck, id){
   const c = D.cards[deck] && D.cards[deck][id]; if (!c) return '';
-  return c.x.replace('{sp}', () => c.k === 'goto' ? S[cardTarget(c)].name : '').replace('{go2}', GO_PAY * 2).replace('{go}', GO_PAY);
+  return c.x.replace('{sp}', () => c.k === 'goto' ? S[cardTarget(c)].name : '').replace('{go2}', D.GO2).replace('{go}', D.GO);
 }
 function drawCard(s, pid, deck, ev){
   const p = s.players[pid];

@@ -81,7 +81,7 @@ const can3D = () => glOK && !b3Bad && !FORCE_FLAT;
 const want3D = () => can3D() && boardPref === '3d';
 function loadB3(){
   if (B3mod || !want3D()) return Promise.resolve(B3mod);
-  return b3Wait || (b3Wait = import('./board3d.js?v=1216').then(m => { B3mod = m; return m; }).catch(e => { console.warn('3D board unavailable, using the flat one', e); b3Bad = true; return null; }));
+  return b3Wait || (b3Wait = import('./board3d.js?v=1218').then(m => { B3mod = m; return m; }).catch(e => { console.warn('3D board unavailable, using the flat one', e); b3Bad = true; return null; }));
 }
 
 /* extra sounds for the table (the kit has beeps; these are the wooden ones). Follows the kit's mute. */
@@ -226,6 +226,7 @@ function renderSetup(){
   const bd = boardFromSetup(), info = D.BOARDS.find(b => b.n === bd.n), cust = /custom/.test(bd.name);
   $('boardNote').textContent = (cust ? 'Your custom streets. ' : '') + info.blurb;
   $('boardTab').textContent = info.name + (cust ? ' *' : '');
+  $('factGo').textContent = money(bd.goExact);
   $('optSpeed').value = String(speed);
   const sv = loadSave();
   $('resume').hidden = !sv;
@@ -283,7 +284,7 @@ function buildBoard(){
     } else if (i % D.SIDE === 0){
       const ic = mk('div', 'ic'); ic.innerHTML = svg(spIcon(sp));
       inn.append(ic, mk('div', 'nm', sp.name));
-      if (sp.k === 'go') inn.append(mk('div', 'sub', 'Collect $200'));
+      if (sp.k === 'go') inn.append(mk('div', 'sub', `Collect ${money(D.GO)}`));
       if (sp.k === 'jail'){ inn.innerHTML = ''; const cell = mk('div', 'cell'); cell.append(ic, mk('div', 'nm', sp.name)); d.insertBefore(cell, inn); inn.append(mk('div', 'sub', 'Just visiting')); }
       if (sp.k === 'free') inn.append((e.pr = mk('div', 'sub', 'Rest stop')));
       if (sp.k === 'gojail') inn.append(mk('div', 'sub', 'Go to Benched'));
@@ -939,7 +940,10 @@ async function playEvents(s, ev){
 /* ---------- BDB on the mic ---------- */
 let lastSay = 0, turnsQuiet = 0;
 const lastPick = {};
+let talk = BDB.store.get('ty-talk') === 'on';                // BDB's commentary bubble: off unless switched on in the menu
+document.body.classList.toggle('nosay', !talk);
 function say(key, vars, tag){
+  if (!talk) return;
   const arr = D.lines[key]; if (!arr) return;
   let k; do { k = Math.floor(Math.random() * arr.length); } while (arr.length > 1 && k === lastPick[key]);
   lastPick[key] = k;
@@ -982,7 +986,7 @@ function react(ev, s){
   const now = performance.now();
   if (best && best.shout) BDB.shout(best.shout, best.bad);
   if (best && (best.crit || now - lastSay > 4500)) say(best.key, best.vars);
-  else if (!best && turnsQuiet >= 8 && now - lastSay > 6000){ BDB.roast(); lastSay = now; turnsQuiet = 0; }
+  else if (talk && !best && turnsQuiet >= 8 && now - lastSay > 6000){ BDB.roast(); lastSay = now; turnsQuiet = 0; }
 }
 
 /* ---------- acting ---------- */
@@ -1084,10 +1088,10 @@ function deedCard(s, i){
     d.appendChild(tb);
     const f = mk('div', 'df'); f.append(mk('b', null, `Price ${money(sp.price)}`), document.createTextNode(`. Mortgage ${money(E.mortVal(i))}, unmortgage ${money(E.unmortCost(i))}.`)); d.appendChild(f);
   } else {
-    const txt = {go:`Collect $200 every time you pass. Land right on it and collect double: $400. BDB says this is the only lap he finishes.`,
+    const txt = {go:`Collect ${money(D.GO)} every time you pass. Land right on it and collect ${money(D.GO2)}. BDB says this is the only lap he finishes.`,
       jail:'Just visiting, or Benched. Get out by rolling doubles (3 tries), paying $50, or using a get-off-the-bench card. On the third miss you pay $50 and move.',
       free: s && s.opts.jackpot ? `Land here to take the Break Room jackpot. Right now: ${money(s.jackpot)}.` : 'Free rest stop. Nothing happens. BDB naps here.',
-      gojail:'Go straight to Benched. Do not pass Clock In, do not collect $200.',
+      gojail:`Go straight to Benched. Do not pass Clock In, do not collect ${money(D.GO)}.`,
       tax:`Pay ${money(sp.amt || 0)}${!s || s.opts.jackpot ? ' into the Break Room jackpot' : ''}.`,
       card:`Draw a ${D.deckName[sp.deck]} card and do what it says.`}[sp.k];
     const f = mk('div', 'df', txt); d.appendChild(f);
@@ -1314,7 +1318,7 @@ function sheetBoard(box){
   const seg = mk('div', 'k-seg');
   D.BOARDS.forEach(b => { const x = mk('button', null, b.name); x.type = 'button'; x.setAttribute('aria-pressed', b.n === n); x.onclick = () => { setup.board = String(b.n); saveSetup(); renderSetup(); drawSheet(true); }; seg.appendChild(x); });
   body.append(seg, mk('p', 'note', D.BOARDS.find(b => b.n === n).blurb + ' Rent follows the price you set, the same way it does on the classic board.'));
-  const commit = () => { const keep = {}; for (const k of ['names', 'prices', 'groups']) if (Object.keys(cu[k]).length) keep[k] = cu[k]; if (Object.keys(keep).length) custom[n] = keep; else delete custom[n]; saveCustom(); renderSetup(); };
+  const commit = () => { const keep = {}; for (const k of ['names', 'prices', 'groups']) if (Object.keys(cu[k]).length) keep[k] = cu[k]; for (const k of ['go', 'goExact']) if (cu[k] != null) keep[k] = cu[k]; if (Object.keys(keep).length) custom[n] = keep; else delete custom[n]; saveCustom(); renderSetup(); };
   const nameIn = (val, max, label, onset) => { const i = mk('input', 'inp'); i.value = val; i.maxLength = max; i.setAttribute('aria-label', label); i.onchange = () => { onset(D.cleanName(i.value, max)); commit(); }; return i; };
   def.groups.forEach((g, gi) => {
     const sec = mk('div', 'bgrp'); sec.style.setProperty('--gc', g.color);
@@ -1333,6 +1337,14 @@ function sheetBoard(box){
     });
     body.appendChild(sec);
   });
+  const gob = mk('div', 'bgrp'); gob.style.setProperty('--gc', '#ff8a2b');
+  gob.appendChild(mk('div', 'k-label', 'Clock In pay'));
+  for (const [key, label, def0] of [['go', 'Passing it', def.go], ['goExact', 'Landing right on it', def.goExact]]){
+    const r = mk('div', 'brow one'), inp = mk('input', 'inp pr'); inp.inputMode = 'numeric'; inp.value = String(cu[key] != null ? cu[key] : def0); inp.setAttribute('aria-label', label);
+    inp.onchange = () => { let v = parseInt(inp.value.replace(/\D/g, ''), 10); if (!Number.isInteger(v)) v = def0; v = Math.max(0, Math.min(key === 'go' ? 5000 : 10000, Math.round(v / 10) * 10)); inp.value = String(v); if (v !== def0) cu[key] = v; else delete cu[key]; commit(); };
+    r.append(mk('span', 'brent', label), inp); gob.appendChild(r);
+  }
+  body.appendChild(gob);
   const other = mk('div', 'bgrp'); other.style.setProperty('--gc', '#cfd6e6');
   other.appendChild(mk('div', 'k-label', 'Transit and machines'));
   def.spaces.forEach((sp, i) => {
@@ -1364,12 +1376,19 @@ function sheetMenu(box){
     b.onclick = () => { camFollow = v; BDB.store.set('ty-cam', v ? 'follow' : 'stay'); if (B3) B3.setFollow(v); drawSheet(true); };
     cs.appendChild(b);
   }
+  const ts = mk('div', 'k-seg');
+  for (const [v, label] of [[false, 'Off'], [true, 'On']]){
+    const b = mk('button', null, label); b.type = 'button'; b.setAttribute('aria-pressed', talk === v);
+    b.onclick = () => { talk = v; BDB.store.set('ty-talk', v ? 'on' : 'off'); document.body.classList.toggle('nosay', !v); drawSheet(true); };
+    ts.appendChild(b);
+  }
+  body.append(mk('div', 'k-label', 'BDB commentary'), ts);
   body.append(mk('div', 'k-label', 'Camera'), cs, mk('p', 'note', 'Turn or zoom the table yourself and it stays there either way. The reset button puts it back.'));
   body.append(mk('div', 'k-label', 'Board'), bd, mk('p', 'note', FORCE_FLAT ? 'This link forces the flat board.' : !can3D() ? "The 3D table needs WebGL, which this browser isn't offering. You get the flat board." :
     'Drag the table to turn it, pinch or scroll to zoom. Flat is easier on older phones. Remembered on this device.'));
   const rules = mk('ul', 'k-how');
   const o = state ? state.opts : optsFromSetup();
-  for (const t of [`${state ? D.boardName : D.BOARDS.find(b => b.n === +setup.board).name} board. Start with ${money(o.cash)}. Pass Clock In for $200, land right on it for $400.`,
+  for (const t of [`${state ? D.boardName : D.BOARDS.find(b => b.n === +setup.board).name} board. Start with ${money(o.cash)}. Pass Clock In for ${money(state ? D.GO : boardFromSetup().go)}, land right on it for ${money(state ? D.GO2 : boardFromSetup().goExact)}.`,
     `Auctions ${o.auctions ? 'on' : 'off'}. Break Room jackpot ${o.jackpot ? 'on: taxes, fines and fees pile up there for whoever lands on it' : 'off'}.`,
     o.limitMin ? `${o.limitMin} minute game, highest net worth wins.` : o.limitRounds ? `${o.limitRounds} rounds, highest net worth wins.` : 'No time limit: last one solvent wins.',
     'Full set doubles rent on empty streets. Build evenly. 32 houses, 12 hotels.', 'Mortgage for half the price, unmortgage for that plus 10%.', 'Benched: doubles, $50 or a card. Three doubles in a row gets you Benched.',

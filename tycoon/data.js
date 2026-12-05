@@ -148,8 +148,13 @@ function makeBoard(n, custom){
     if (s.k === 'prop' && Number.isInteger(p) && p >= 20 && p <= 1000 && p !== s.price){ s.price = p; s.rent = rentsFor(p); changed = true; }
   });
   b.groups.forEach((g, i) => { const nm = cleanName(gnames[i], 18); if (nm && nm !== g.name){ g.name = nm; changed = true; } });
-  const board = {n, name:(BOARDS.find(x => x.n === n).name) + (changed ? ' (custom)' : ''), spaces:b.spaces, groups:b.groups};
-  board.key = n + ':' + hash(JSON.stringify([b.spaces, b.groups]));
+  // Clock In pay: passing it, and landing right on it. Mega pays more because laps are longer and prices climb higher
+  let go = n === 56 ? 500 : 200, goExact = n === 56 ? 800 : 400;
+  const cg = Number(cu.go), cx = Number(cu.goExact);
+  if (Number.isInteger(cg) && cg >= 0 && cg <= 5000 && cg !== go){ go = cg; changed = true; }
+  if (Number.isInteger(cx) && cx >= 0 && cx <= 10000 && cx !== goExact){ goExact = cx; changed = true; }
+  const board = {n, name:(BOARDS.find(x => x.n === n).name) + (changed ? ' (custom)' : ''), spaces:b.spaces, groups:b.groups, go, goExact};
+  board.key = n + ':' + hash(JSON.stringify([b.spaces, b.groups, go, goExact]));
   return board;
 }
 function hash(str){ let h = 2166136261; for (let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
@@ -165,7 +170,8 @@ function useBoard(b){
   b.groups.forEach(g => groups.push({name:g.name, color:g.color, hc:g.hc, sp:[]}));
   b.spaces.forEach((s, i) => { const x = Object.assign({}, s, {i}); if (x.rent) x.rent = x.rent.slice(); spaces.push(x); if (x.k === 'prop') groups[x.g].sp.push(i); });
   const n = spaces.length;
-  Object.assign(TY.data, {N:n, SIDE:n / 4, JAIL:n / 4, FREE:n / 2, GOJAIL:n * 3 / 4, boardName:b.name || 'Classic'});
+  const GO = Number.isInteger(b.go) ? b.go : 200, GO2 = Number.isInteger(b.goExact) ? b.goExact : GO * 2;
+  Object.assign(TY.data, {N:n, SIDE:n / 4, JAIL:n / 4, FREE:n / 2, GOJAIL:n * 3 / 4, boardName:b.name || 'Classic', GO, GO2});
   live.key = b.key || ('raw' + Math.random());
   return true;
 }
