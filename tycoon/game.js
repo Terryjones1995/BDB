@@ -1608,6 +1608,16 @@ function showOver(){
 $('again').onclick = rematch;
 $('endBoard').onclick = () => { BDB.hideEnd(); if (B3) B3.orbit(12000); };
 $('play').onclick = startFromSetup;
+$('hostRoom').onclick = hostRoom;
+function joinByCode(v){
+  const code = String(v || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!okCode(code)){ toast('Room codes are 4 letters or numbers.', true); return; }
+  joinTable(code, null);
+}
+for (const [inp, b] of [['joinCode', 'joinBtn'], ['joinCode2', 'joinBtn2']]){
+  $(b).onclick = () => joinByCode($(inp).value);
+  $(inp).addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); joinByCode($(inp).value); } });
+}
 $('resume').onclick = resumeGame;
 $('menuBtn').onclick = () => { if (mode === 'menu') return; openSheet('menu'); };
 $('mute').onclick = () => { $('mute').textContent = BDB.sfx.toggle() ? 'Sound off' : 'Sound on'; };
@@ -1656,10 +1666,10 @@ function renderTables(list){
   const st = $('netStatus');
   st.textContent = !NET ? 'Off' : NET.failed ? 'Unavailable in this browser' : NET.selfId ? `${list.length} open` : 'Connecting…';
   const open = list.filter(t => !t.started && t.code !== tableCode);
-  if (!open.length){ box.appendChild(mk('div', 'tempty', NET && NET.failed ? "Online play couldn't start here." : 'No open tables right now. Set a seat to Open and host one.')); return; }
+  if (!open.length){ box.appendChild(mk('div', 'tempty', NET && NET.failed ? "Online play couldn't start here." : 'No open rooms right now. Hit Host a room, or type a code above.')); return; }
   for (const t of open){
     const r = mk('div', 'trow'), m = mk('div', 'tm');
-    m.append(mk('b', null, `${t.name}'s table`), mk('small', null, `${t.n} of ${t.max} seats taken`));
+    m.append(mk('b', null, `${t.name}'s room`), mk('small', null, `Code ${t.code.toUpperCase()} · ${t.n} of ${t.max} seats taken`));
     r.append(m, btn('Join', 'primary', () => joinTable(t.code, t.peer), t.n >= t.max));
     box.appendChild(r);
   }
@@ -1679,7 +1689,7 @@ async function hostTable(cfg){
   $('play').disabled = true;
   const ok = await NET.ready; $('play').disabled = false;
   if (!ok){ toast("Online play couldn't start in this browser.", true); return; }
-  role = 'host'; tableCode = rid(6); started = false; roomOpts = optsFromSetup(); roomBoard = boardFromSetup();
+  role = 'host'; tableCode = rid(4); started = false; roomOpts = optsFromSetup(); roomBoard = boardFromSetup();
   seats = cfg.map(x => x.kind === 'open' ? {...x, name:'Open seat'} : x);
   mySeat = seats.findIndex(x => x.kind === 'you');
   room = NET.room(tableCode);
@@ -1688,6 +1698,28 @@ async function hostTable(cfg){
   room.onMessage((t, d, from) => { try { hostMsg(t, d && typeof d === 'object' ? d : {}, from); } catch(e){ console.warn('host msg', e); } });
   announce();
   openSheet('room');
+}
+/* Host a room: everyone in the room grabs their phone, scans the code (or types it) and gets a seat. Seats appear as people arrive. */
+function hostRoom(){
+  const cfg = seatsFromSetup().filter(x => x.kind !== 'open');
+  if (!cfg.some(x => x.kind === 'you')) cfg.unshift({kind:'you', level:0, name:myName, token:D.tokens[0].id, color:D.colors[0]});
+  hostTable(cfg.slice(0, 6));
+}
+const freeLook = () => {
+  const color = D.colors.find(c => !seats.some(x => x.color === c)) || D.colors[seats.length % 6];
+  const token = (D.tokens.find(t => !seats.some(x => x.token === t.id)) || D.tokens[seats.length % 6]).id;
+  return {color, token};
+};
+// seat numbers moved (someone left or a bot was removed before the start): tell every guest their new seat
+function reseat(){ mySeat = seats.findIndex(x => x.kind === 'you'); seats.forEach((x, i) => { if (x.kind === 'remote' && x.peer && room) room.send('welcome', {seat:i, token:x.tok, code:tableCode}, x.peer); }); }
+function addRoomBot(){
+  if (role !== 'host' || started || seats.length >= 6) return;
+  const used = new Set(seats.map(x => x.name)), name = D.botNames.find(n => !used.has(n)) || 'BDB ' + (seats.length + 1);
+  seats.push({kind:'bot', level:2, name, ...freeLook()}); broadcastTable(); announce();
+}
+function dropRoomSeat(i){
+  if (role !== 'host' || started || !seats[i] || seats[i].kind === 'you' || seats[i].kind === 'remote') return;
+  seats.splice(i, 1); reseat(); broadcastTable(); announce();
 }
 function announce(){
   if (role !== 'host') return;
@@ -1724,6 +1756,7 @@ function hostMsg(t, d, from){
       hostSys(`${x.name} is back and takes their seat from the bot.`);
     } else if (pid < 0 && !started){
       pid = seats.findIndex(x => x.kind === 'open');
+      if (pid < 0 && seats.length < 6){ seats.push({kind:'open', name:'Open seat', level:0, ...freeLook()}); pid = seats.length - 1; }
       if (pid >= 0){
         let nm = name, k = 2;
         while (seats.some(y => y.kind !== 'open' && y.name === nm)) nm = `${name.slice(0, 17)} ${k++}`;
@@ -1764,6 +1797,12 @@ function hostMsg(t, d, from){
     toast(`${name} wants to run it back.`, false, {label:'Run it back', fn:rematch});
     return;
   }
+  if (t === 'name'){
+    const pid = seats.findIndex(x => x.peer === from && x.kind === 'remote'), v = clean(d.name, 20);
+    if (pid < 0 || started || !v || seats.some((y, j) => j !== pid && y.name === v)) return;
+    seats[pid].name = v; broadcastTable();
+    return;
+  }
   if (t === 'bye') hostPeerLeft(from);
 }
 function hostPeerLeft(id){
@@ -1771,13 +1810,16 @@ function hostPeerLeft(id){
   const pid = seats.findIndex(x => x.peer === id);
   if (pid < 0) return;
   const x = seats[pid];
-  if (!started){ seats[pid] = {kind:'open', name:'Open seat', color:x.color, token:x.token, level:0}; addFeed(`${x.name} left.`, 'sys'); broadcastTable(); announce(); return; }
+  if (!started){ seats.splice(pid, 1); reseat(); addFeed(`${x.name} left.`, 'sys'); broadcastTable(); announce(); return; }
   x.away = true; x.peer = null;
   hostSys(`${x.name} dropped out. A BDB bot is holding the seat until they're back.`);
   broadcastState([]); render();
 }
 function startOnline(){
   if (role !== 'host' || started) return;
+  seats = seats.filter(x => x.kind !== 'open' || seats.filter(y => y.kind !== 'open').length < 2);
+  if (seats.length < 2) addRoomBot();
+  reseat();
   let b = 0;
   seats = seats.map((x, i) => x.kind === 'open' ? {kind:'bot', level:2, name:D.botNames.find(n => !seats.some(y => y.name === n)) || 'BDB ' + (++b), token:x.token, color:x.color} : x);
   state = E.newGame({players: seats.map(x => ({name:x.name, token:x.token, color:x.color})), opts: roomOpts, seed:newSeed(), board: roomBoard});
@@ -1786,30 +1828,61 @@ function startOnline(){
   beginPlay();
   broadcastState([]);
 }
+let qrLib = null;
+function loadQR(){ return qrLib || (qrLib = new Promise(res => { const s = document.createElement('script'); s.src = 'vendor/qrcode.js'; s.onload = () => res(window.qrcode || null); s.onerror = () => res(null); document.head.appendChild(s); })); }
+function qrInto(el, text){
+  loadQR().then(lib => {
+    if (!lib || !el.isConnected) return;
+    try {
+      const q = lib(0, 'M'); q.addData(text); q.make();
+      const n = q.getModuleCount(); let d = '';
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+      el.innerHTML = `<svg viewBox="-2 -2 ${n + 4} ${n + 4}" role="img" aria-label="QR code for the room link" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#0b1430"/></svg>`;
+    } catch(e){}
+  });
+}
+const siteAddress = () => (location.host + location.pathname).replace(/index\.html$/, '');
 function sheetRoom(box){
   const host = role === 'host';
   const info = host ? seatInfo() : guestSeats;
-  box.appendChild(head(host ? 'Your table' : 'Table', host ? `Code ${tableCode}` : (hostPeer ? 'Waiting for the host to start' : 'Connecting to the host…')));
+  const code = (tableCode || '').toUpperCase();
+  box.appendChild(head(host ? 'Your room' : 'Room ' + code, host ? 'Everyone in the room: scan this or type the code' : (hostPeer ? (mySeat >= 0 ? "You're in. Waiting for the host to start" : 'Waiting for the host') : 'Finding the room…')));
   const body = mk('div', 'sh-body'); box.appendChild(body);
   if (host){
-    body.appendChild(mk('p', 'note', 'Send this link. Anyone on this page can also see your table in the lobby.'));
-    const lr = mk('div', 'linkrow'), inp = mk('input'); inp.readOnly = true; inp.value = inviteUrl(); inp.id = 'inviteLink';
-    const cp = btn('Copy', 'primary', async () => { try { await navigator.clipboard.writeText(inp.value); cp.textContent = 'Copied'; } catch(e){ inp.focus(); inp.select(); cp.textContent = 'Ctrl+C'; } setTimeout(() => cp.textContent = 'Copy', 1600); });
-    lr.append(inp, cp); body.appendChild(lr);
+    const inv = mk('div', 'invite');
+    const qr = mk('div', 'qr'); qr.appendChild(mk('span', 'note', 'Loading…'));
+    const side = mk('div', 'inv-side');
+    side.append(mk('small', 'k-label', 'Room code'), mk('div', 'rcode', code),
+      mk('p', 'note', `Point a phone camera at the code. Or open ${siteAddress()} and type ${code}.`));
+    const row = mk('div', 'inv-btns');
+    const url = inviteUrl();
+    const cp = btn('Copy link', '', async () => { try { await navigator.clipboard.writeText(url); cp.textContent = 'Copied'; } catch(e){ cp.textContent = 'Copy failed'; } setTimeout(() => cp.textContent = 'Copy link', 1600); });
+    row.appendChild(cp);
+    if (navigator.share) row.appendChild(btn('Share', '', () => { navigator.share({title:'BDB Tycoon', text:`Join my BDB Tycoon room: ${code}`, url}).catch(() => {}); }));
+    side.appendChild(row);
+    inv.append(qr, side); body.appendChild(inv);
+    qrInto(qr, url);
+  } else if (hostPeer){
+    const nr = mk('div', 'namerow'), lab = mk('label', null, 'Your name'), inp = mk('input', 'inp');
+    lab.htmlFor = 'guestName'; inp.id = 'guestName'; inp.maxLength = 20; inp.value = myName; inp.autocomplete = 'off';
+    inp.onchange = () => { const v = clean(inp.value, 20); if (!v) return; myName = v; BDB.store.set('ty-name', v); if (room && hostPeer) room.send('name', {name:v}, hostPeer); };
+    nr.append(lab, inp); body.appendChild(nr);
   }
   const rs = mk('div', 'rseats');
   info.forEach((x, i) => {
-    const r = mk('div', 'rseat' + (x.kind === 'open' ? ' wait' : '') + ((host ? i === mySeat : i === mySeat) ? ' me' : ''));
+    const r = mk('div', 'rseat' + (x.kind === 'open' ? ' wait' : '') + (i === mySeat ? ' me' : ''));
     const tk = mk('span', 'ptok'); tk.style.setProperty('--pc', x.color); tk.innerHTML = tokIcon(x.token);
-    const lbl = {open:'Waiting…', guest:'Online', host:'Host', local:'This device', bot:'BDB bot', away:'Away', you:'Host', human:'This device', remote:'Online'}[x.kind] || '';
-    r.append(tk, document.createTextNode(x.kind === 'open' ? 'Open seat' : x.name), mk('small', null, (i === mySeat ? 'You · ' : '') + lbl));
+    const lbl = {open:'Joining…', guest:'Phone', host:'Host', local:'This device', bot:'BDB bot', away:'Away', you:'Host', human:'This device', remote:'Phone'}[x.kind] || '';
+    r.append(tk, document.createTextNode(x.kind === 'open' ? 'Someone is joining' : x.name), mk('small', null, (i === mySeat ? 'You · ' : '') + lbl));
+    if (host && !started && (x.kind === 'bot' || x.kind === 'local')){ const xb = mk('button', 'x2', '×'); xb.type = 'button'; xb.setAttribute('aria-label', `Remove ${x.name}`); xb.onclick = () => dropRoomSeat(i); r.appendChild(xb); }
     rs.appendChild(r);
   });
   body.appendChild(rs);
-  if (host) body.appendChild(mk('p', 'note', 'Start whenever you like. Empty seats get BDB bots. If you leave, the table closes for everyone.'));
-  else if (hostPeer && mySeat < 0) body.appendChild(mk('p', 'note', 'The table is full, so you are watching.'));
+  if (host && !started && info.length < 6) body.appendChild(btn('Add a BDB bot', 'lob-add', addRoomBot));
+  if (host) body.appendChild(mk('p', 'note', info.length < 2 ? 'Waiting for someone to join. You can also add a bot.' : 'Start whenever everyone is in. If you leave, the room closes for everyone.'));
+  else if (hostPeer && mySeat < 0) body.appendChild(mk('p', 'note', 'The room is full, so you are watching.'));
   const foot = mk('div', 'sh-foot');
-  if (host) foot.append(btn('Start game', 'primary', startOnline), btn('Close table', '', () => leaveTable()));
+  if (host) foot.append(btn(`Start game${info.length > 1 ? ` · ${info.length} players` : ''}`, 'primary', startOnline, info.filter(x => x.kind !== 'open').length < 1), btn('Close room', '', () => leaveTable()));
   else foot.append(btn('Leave', '', () => leaveTable()));
   box.appendChild(foot);
 }
@@ -1840,7 +1913,7 @@ async function joinTable(code, hostId){
   room.onLeave(id => { if (id === hostPeer) hostGone(); });
   room.onMessage((t, d, from) => { try { guestMsg(t, d && typeof d === 'object' ? d : {}, from); } catch(e){ console.warn('guest msg', e); } });
   room.peers().forEach(hello);
-  joinTimer = setTimeout(() => { if (!hostPeer){ toast("Couldn't find that table. It only works while the host has the game open.", true); leaveTable(); } }, 30000);
+  joinTimer = setTimeout(() => { if (!hostPeer){ toast(`Couldn't find room ${code.toUpperCase()}. Check the code with whoever is hosting. The room only exists while their game is open.`, true); leaveTable(); } }, 25000);
   openSheet('room');
 }
 function okHex(c){ return typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : '#8fa3cc'; }

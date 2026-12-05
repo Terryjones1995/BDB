@@ -43,6 +43,27 @@
 .lob-how summary::before{content:"+";display:inline-block;width:18px;font-size:15px}
 .lob-how[open] summary::before{content:"−"}
 .lob-how .k-how{margin-top:8px}
+/* rooms: host or join by code */
+.lob-room{display:flex;flex-wrap:wrap;align-items:center;gap:10px;width:100%;max-width:560px}
+.lob-room>.k-btn{min-height:48px}
+.lob-room .or{font:700 12px/1 var(--f-body);color:var(--dim);text-transform:uppercase;letter-spacing:.14em}
+.joinrow{display:flex;gap:8px;flex:1 1 220px;margin:0}
+.joinrow .inp{text-transform:uppercase;letter-spacing:.3em;font:500 24px/1 var(--f-led);color:var(--led);height:48px;text-align:center;min-width:0}
+.joinrow .inp::placeholder{letter-spacing:.06em;font:700 13px/1 var(--f-body);color:var(--dim);text-transform:none}
+.joinrow .k-btn{min-height:48px;flex:none}
+.lob-roomnote{margin:0!important;font-size:12.5px!important;color:var(--dim)!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.invite{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;align-items:center}
+.qr{width:200px;height:200px;border-radius:14px;overflow:hidden;background:#fff;display:grid;place-items:center}
+.qr svg{width:100%;height:100%;display:block}
+.inv-side{display:grid;gap:8px;min-width:0}
+.rcode{font:500 76px/.9 var(--f-led);letter-spacing:.14em;color:var(--led);text-shadow:0 0 18px rgba(255,181,71,.45)}
+.inv-btns{display:flex;gap:8px;flex-wrap:wrap}
+.inv-btns .k-btn{min-height:44px}
+.rseat .x2{margin-left:8px;width:32px;height:32px;border:0;border-radius:9px;background:transparent;color:var(--dim);font-size:18px;cursor:pointer}
+.rseat .x2:hover{background:rgba(255,255,255,.08);color:var(--ink)}
+.sheet .lob-add{width:100%}
+@media (max-width:520px){ .invite{grid-template-columns:1fr;justify-items:center;text-align:center} .inv-btns{justify-content:center} .rcode{font-size:64px} }
 /* the setup card */
 .lob-card{min-width:0;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(16,34,74,.92),rgba(8,18,39,.94));border:1px solid rgba(242,193,78,.32);border-radius:22px;box-shadow:0 30px 80px rgba(0,0,0,.55);overflow:hidden;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .lob-tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line);background:rgba(3,8,20,.45)}
@@ -585,6 +606,12 @@
         <button type="button" class="k-btn primary big" id="play">Start game</button>
         <button type="button" class="k-btn big" id="resume" hidden>Resume</button>
       </div>
+      <div class="lob-room">
+        <button type="button" class="k-btn" id="hostRoom">Host a room</button>
+        <span class="or">or</span>
+        <form class="joinrow" onsubmit="return false"><label class="sr" for="joinCode">Room code</label><input class="inp" id="joinCode" maxlength="6" placeholder="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" class="k-btn" id="joinBtn">Join</button></form>
+      </div>
+      <p class="lob-roomnote">Playing in the same room? One person hosts, everyone else scans the code with their phone.</p>
       <div class="setnote" id="setNote"></div>
       <dl class="lob-facts">
         <div><dt>$400</dt><dd>for landing right on Clock In</dd></div>
@@ -630,8 +657,9 @@
       </div>
       <div class="lob-pane" data-pane="online" role="tabpanel" hidden>
         <div class="namerow"><label for="myName">Your name</label><input class="inp" id="myName" maxlength="20" autocomplete="off"></div>
+        <form class="joinrow" onsubmit="return false"><label class="sr" for="joinCode2">Room code</label><input class="inp" id="joinCode2" maxlength="6" placeholder="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" class="k-btn primary" id="joinBtn2">Join</button></form>
         <div class="tables" id="tables"></div>
-        <p class="lob-hint">To host, set a seat to Open on the Players tab and start. You get a link to send.</p>
+        <p class="lob-hint">Host a room from the left and everyone joins with the code or the QR. Your bots from the Players tab come along.</p>
       </div>
     </div>
   </div>
@@ -702,6 +730,6 @@
 </div>
 <div class="toasts" id="toasts"></div>
 
-<script type="module" src="game.js?v=1208"></script>
+<script type="module" src="game.js?v=1209"></script>
 </body>
 </html>
