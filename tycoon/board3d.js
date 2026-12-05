@@ -390,19 +390,41 @@ export function createBoard3D(o){
   { const h = HALF + FR + .12; for (const x of [-h, h]) for (const z of [-h, h]) FIT.push(new THREE.Vector3(x, -.3, z), new THREE.Vector3(x, .1, z));
     for (const x of [-K, K]) for (const z of [-K, K]) FIT.push(new THREE.Vector3(x, .95, z)); }
   const fitCam = new THREE.PerspectiveCamera();
+  /* HUD insets: the parts of the screen covered by the game's overlays (px). The camera frames the board inside what is left. */
+  const ins = {t:0, b:0, l:0, r:0};
+  let fitExtra = 0;                 // extra vertical shift (px) that lets the board sit a little higher or lower and so come closer
+  function applyOffset(cam, extra = fitExtra){
+    const w = host.clientWidth || 1, h = host.clientHeight || 1, y = -(ins.t - ins.b) / 2 + extra;
+    if (ins.l || ins.r || y) cam.setViewOffset(w, h, -(ins.l - ins.r) / 2, y, w, h); else cam.clearViewOffset();
+  }
+  // closest camera distance along dir that still shows the whole board inside the open part of the screen; tries a few vertical shifts
   function fitDistance(dir){
-    fitCam.fov = camera.fov; fitCam.aspect = camera.aspect; fitCam.near = 1; fitCam.far = 200; fitCam.updateProjectionMatrix();
+    const h = host.clientHeight || 1;
+    if (!(ins.t || ins.b)) return fitDistanceAt(dir, 0);
+    let best = Infinity, bx = 0;
+    for (let k = -4; k <= 4; k++){ const ex = k * .035 * h, d = fitDistanceAt(dir, ex); if (d < best - .01){ best = d; bx = ex; } }
+    fitExtra = bx; applyOffset(camera); camera.updateProjectionMatrix();
+    return best;
+  }
+  function fitDistanceAt(dir, extra){
+    fitCam.fov = camera.fov; fitCam.aspect = camera.aspect; fitCam.near = 1; fitCam.far = 200; applyOffset(fitCam, extra); fitCam.updateProjectionMatrix();
+    const w = host.clientWidth || 1, h = host.clientHeight || 1, x0 = -1 + 2 * ins.l / w + .035, x1 = 1 - 2 * ins.r / w - .035, y1 = 1 - 2 * ins.t / h - .05, y0 = -1 + 2 * ins.b / h + .045;
     let lo = 6, hi = 90;
     for (let i = 0; i < 24; i++){
       const d = (lo + hi) / 2;
       fitCam.position.copy(dir).multiplyScalar(d); fitCam.lookAt(0, 0, 0); fitCam.updateMatrixWorld(); fitCam.matrixWorldInverse.copy(fitCam.matrixWorld).invert();
-      const ok = FIT.every(c => { const p = tmpV.copy(c).project(fitCam); return Math.abs(p.x) < .965 && p.y < .95 && p.y > -.955; });
+      const ok = FIT.every(c => { const p = tmpV.copy(c).project(fitCam); return p.x > x0 && p.x < x1 && p.y < y1 && p.y > y0; });
       if (ok) hi = d; else lo = d;
     }
     return hi;
   }
   // wide stages look across the board; tall or square ones look more from above so the board fills the width
-  function viewDir(){ const t = clamp((camera.aspect - .82) / .5, 0, 1); return new THREE.Vector3(0, 1, lerp(.36, .7, t)).normalize(); }
+  // wide screens look across the board from the Clock In corner, like a real table game; tall ones look from straight in front and higher up
+  function viewDir(){
+    const w = host.clientWidth || 1, h = Math.max(1, (host.clientHeight || 1) - ins.t - ins.b), a = w / h;
+    const t = clamp((a - .9) / .55, 0, 1), yaw = lerp(0, Math.PI / 4, t);
+    return new THREE.Vector3(Math.sin(yaw), lerp(1.75, .64, t), Math.cos(yaw)).normalize();
+  }
   function viewHome(){ const d = viewDir(); return d.multiplyScalar(fitDistance(d)); }
   function setLimits(){ const f = fitDistance(viewDir()); controls.minDistance = f * .4; controls.maxDistance = f * 1.5; }
   // throw away whatever spin the damping still has queued, without moving the camera
@@ -423,6 +445,28 @@ export function createBoard3D(o){
     invalidate();
   }
   function relax(ms = 900){ clearTimeout(relaxT); relaxT = setTimeout(() => focusOn(null), ms); }
+  /* close-up: the camera drops to table height just outside a space and looks in across it (a buy decision, a big landing) */
+  let cine = null, cineI = -1, cineId = 0;
+  function closeUp(i){
+    if (calm || dead || lost || i == null || i < 0 || cineI === i) return;
+    const c = cellOf(i), o = outOf(i), side = [-o[1], o[0]], wide = camera.aspect > 1.05;
+    const t = new THREE.Vector3(c.x - o[0] * 2.2 + side[0] * (wide ? -1.6 : 0), 0, c.z - o[1] * 2.2 + side[1] * (wide ? -1.6 : 0));
+    const p = new THREE.Vector3(c.x + o[0] * 5.6 + side[0] * (wide ? 2.6 : .8), wide ? 3.7 : 5.4, c.z + o[1] * 5.6 + side[1] * (wide ? 2.6 : .8));
+    sign.visible = post.visible = false;                 // the deed card on screen says it already
+    const from = cine ? {p:cine.p.clone(), t:cine.t.clone()} : {p:camera.position.clone().sub(disp), t:controls.target.clone()};
+    cineI = i; const id = ++cineId;
+    cine = {p:from.p.clone(), t:from.t.clone()}; controls.enabled = false; fGoal.set(0, 0, 0); zGoal = 0; clearTimeout(relaxT);
+    tween(1.05, e => { if (cineId !== id) return; cine.p.lerpVectors(from.p, p, e); cine.t.lerpVectors(from.t, t, e); }, ease.io);
+  }
+  function release(){
+    if (!cine || dead) return;
+    const id = ++cineId, from = {p:cine.p.clone(), t:cine.t.clone()}; cineI = -1;
+    custom = false; const to = viewHome();
+    if (calm || lost){ cine = null; controls.enabled = true; controls.target.set(0, 0, 0); setHome(to); invalidate(); return; }
+    tween(.85, e => { if (cineId !== id) return; cine.p.lerpVectors(from.p, to, e); cine.t.lerpVectors(from.t, new THREE.Vector3(), e); }, ease.io).then(() => {
+      if (cineId !== id || dead) return; cine = null; controls.enabled = true; controls.target.set(0, 0, 0); setHome(to); killSpin(); invalidate();
+    });
+  }
   function shake(a = .12, d = .35){ if (calm || dead) return; shakeAmt = Math.max(shakeAmt, a); shakeDecay = a / d; invalidate(); }
   controls.addEventListener('change', invalidate);
   controls.addEventListener('start', () => { custom = true; controls.autoRotate = false; });
@@ -434,7 +478,7 @@ export function createBoard3D(o){
     if (!w || !h) return;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
-    camera.aspect = w / h; camera.fov = w < 520 ? 44 : 38; camera.updateProjectionMatrix();
+    camera.aspect = w / h; camera.fov = w < 520 ? 44 : 38; applyOffset(camera); camera.updateProjectionMatrix();
     setLimits();
     if (!custom && !flying) setHome(viewHome());
     layoutCardEl();
@@ -451,12 +495,13 @@ export function createBoard3D(o){
     camera.position.sub(disp); disp.set(0, 0, 0);
     if (controls.autoRotate && t > autoUntil) controls.autoRotate = false;
     let moved = false;
-    if (flying){ camera.position.copy(homePos); camera.lookAt(0, 0, 0); } else { moved = controls.update(real); homePos.copy(camera.position); }
+    if (cine){ camera.position.copy(cine.p); camera.lookAt(cine.t); }
+    else if (flying){ camera.position.copy(homePos); camera.lookAt(0, 0, 0); } else { moved = controls.update(real); homePos.copy(camera.position); }
     const k = 1 - Math.exp(-real * 3.4);
     fCur.lerp(fGoal, k); zCur += (zGoal - zCur) * k;
     let camBusy = fCur.distanceToSquared(fGoal) > 2e-5 || Math.abs(zGoal - zCur) > 1e-3;
     if (!camBusy){ fCur.copy(fGoal); zCur = zGoal; }
-    if (zCur || fCur.lengthSq()){ camera.updateMatrixWorld(); camera.getWorldDirection(tmpV); disp.addScaledVector(tmpV, zCur * homePos.length()).add(fCur); }
+    if (!cine && (zCur || fCur.lengthSq())){ camera.updateMatrixWorld(); camera.getWorldDirection(tmpV); disp.addScaledVector(tmpV, zCur * homePos.length()).add(fCur); }
     if (shakeAmt > 0){ disp.x += (Math.random() - .5) * shakeAmt; disp.y += (Math.random() - .5) * shakeAmt; shakeAmt = Math.max(0, shakeAmt - shakeDecay * real); camBusy = true; }
     camera.position.add(disp); camera.updateMatrixWorld();
     if (cardS.on) poseCard(cardS.k);
@@ -979,7 +1024,7 @@ export function createBoard3D(o){
   cardMesh.visible = false; cardMesh.castShadow = true; scene.add(cardMesh);
   const cardS = {on:false, k:0, deck:'scout', skip:null, turbo:0};
   const qDeck = new THREE.Quaternion(), qShow = new THREE.Quaternion(), qAlign = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
-  function cardFrac(){ const w = host.clientWidth || 600; return clamp(400 / w, .36, .82); }
+  function cardFrac(){ const w = host.clientWidth || 600; return clamp(560 / w, .4, .88); }
   function layoutCardEl(){
     if (!cardEl) return;
     const w = host.clientWidth || 600, cw = Math.round(cardFrac() * w);
@@ -1004,15 +1049,17 @@ export function createBoard3D(o){
       if (lines.length * px * 1.25 <= 230 || px < 18){ lines.forEach((l, k) => y.fillText(l, 28, 112 + k * px * 1.25)); break; } px -= 2; }
     dk.frontTex.needsUpdate = true;
   }
-  async function card(deck, title, text, m = 1, chip = null){
+  async function card(deck, title, text, m = 1, chip = null, who = ''){
     if (dead || !DECK[deck]) return;
     if (!m || lost || document.hidden){ hideCard(); return; }
     const dk = DECK[deck], hold = clamp(1.2 + text.length * .028, 1.7, 4.4) * Math.max(m, .28) * 1000;
     if (cardEl){
       cardEl.className = 'v3-card ' + deck; cardEl.innerHTML = '';
       const a = document.createElement('small'), b = document.createElement('p'); a.textContent = title; b.textContent = text; cardEl.append(a, b);
+      if (who){ const w = document.createElement('div'); w.className = 'who'; w.textContent = who + ' drew a card'; cardEl.appendChild(w); }
       const ci = document.createElement('span'); ci.className = 'ci'; ci.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[dk.icon] || ''}</svg>`; cardEl.appendChild(ci);
       if (chip){ const c = document.createElement('span'); c.className = 'chip' + (chip.bad ? ' bad' : chip.good ? ' good' : ''); c.textContent = chip.t; cardEl.appendChild(c); }
+      const hint = document.createElement('div'); hint.className = 'hint'; hint.textContent = 'Tap anywhere to keep playing'; cardEl.appendChild(hint);
       layoutCardEl();
     }
     try { paintFront(dk, title, text); } catch(e){}
@@ -1311,7 +1358,7 @@ export function createBoard3D(o){
     epoch++; flush(); endParty(); hideCard(); clearTimeout(relaxT);
     for (const tk of toks){ if (!tk) continue; scene.remove(tk.root); if (tk.own) tk.own.forEach(m => m.dispose()); }
     toks.length = 0; tpos.length = 0; tjail.length = 0;
-    fGoal.set(0, 0, 0); fCur.set(0, 0, 0); zGoal = zCur = 0; shakeAmt = 0;
+    fGoal.set(0, 0, 0); fCur.set(0, 0, 0); zGoal = zCur = 0; shakeAmt = 0; cine = null; cineI = -1; cineId++; controls.enabled = true; controls.target.set(0, 0, 0);
     s.players.forEach((p, i) => { toks[i] = makeToken(p, i); toks[i].color = new THREE.Color(p.color); tpos[i] = vp ? vp[i] : p.pos; tjail[i] = vj ? !!vj[i] : !!p.jail; if (p.out){ toks[i].gone = true; toks[i].root.visible = false; } });
     custom = false; flying = false; controls.enabled = true;
     resize();
@@ -1405,7 +1452,9 @@ export function createBoard3D(o){
     get dead(){ return dead; }, get lost(){ return lost; }, small,
     resize, dispose, reset, sync, place, setDice, roll, charge, move, toJail, leaveJail, card, hideCard,
     coins, passGo, glowGroup, bankrupt, celebrate, shake, burstSpace, floatTok, floatSp, tokPos, spPos,
-    focus:focusOn, relax, resetView:() => { focusOn(null); controls.target.set(0, 0, 0); setLimits(); return flyHome(); },
+    focus:focusOn, relax, closeUp, release, get closeUpOn(){ return cineI; },
+    setInsets(v){ const n = {t:Math.round(v.t || 0), b:Math.round(v.b || 0), l:Math.round(v.l || 0), r:Math.round(v.r || 0)}; if (Math.abs(n.t - ins.t) + Math.abs(n.b - ins.b) + Math.abs(n.l - ins.l) + Math.abs(n.r - ins.r) < 6) return; Object.assign(ins, n); resize(); },
+    resetView:() => { if (cine){ release(); return Promise.resolve(); } focusOn(null); controls.target.set(0, 0, 0); setLimits(); return flyHome(); },
     orbit:(ms = 12000) => { if (calm || dead) return; controls.autoRotate = true; autoUntil = performance.now() + ms; invalidate(); },
     /* test hooks */
     diceFaces, stat, slow:k => { slowmo = k > 0 ? k : 1; },

@@ -440,6 +440,117 @@
   .pl{padding:9px 12px}
 }
 
+/* =========================================================
+   3D HUD (mockup A): the table fills the stage, everything else floats over it
+   ========================================================= */
+.wrap.v3d{display:block;padding:0!important}
+.wrap.v3d .view3d{position:absolute;inset:0;width:auto!important;height:auto!important;border-radius:0;box-shadow:none}
+.wrap.v3d .panel{position:absolute;inset:0;width:auto!important;height:auto!important;z-index:5;pointer-events:none;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:10px;padding:0 20px 18px}
+.wrap.v3d .panel>*,.wrap.v3d .pl{pointer-events:auto}
+.hud-glass,.wrap.v3d .pl,.wrap.v3d .turnbar,.wrap.v3d .actions .k-btn:not(.primary),.wrap.v3d .v3-tools button,.wrap.v3d .v3-info,.wrap.v3d .market,.wrap.v3d .view3d .k-say .bub{
+  background:rgba(8,16,36,.72);border:1px solid rgba(160,190,255,.16);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 18px 40px rgba(0,0,0,.45)}
+/* players in the corners */
+.wrap.v3d .players{display:contents}
+.wrap.v3d .pl{position:absolute;width:232px;grid-template-columns:auto minmax(0,1fr);border-radius:18px;padding:12px 14px;border-left-width:1px;color:var(--ink)}
+.wrap.v3d .pl .pc{grid-column:1/-1;font-size:34px;margin-top:2px}
+.wrap.v3d .pl.on{width:262px;border-color:rgba(242,193,78,.75);box-shadow:0 0 0 1px rgba(242,193,78,.35),0 0 30px rgba(242,193,78,.25),0 18px 40px rgba(0,0,0,.45)}
+.wrap.v3d .pl.on .pc{font-size:44px}
+.wrap.v3d .pl .ptok{width:38px;height:38px}
+.wrap.v3d .pl:nth-child(1){left:20px;top:72px}
+.wrap.v3d .pl:nth-child(2){right:20px;top:72px}
+.wrap.v3d .pl:nth-child(3){left:20px;bottom:20px}
+.wrap.v3d .pl:nth-child(4){right:20px;bottom:20px}
+.wrap.v3d .pl:nth-child(5){left:20px;top:calc(50% - 40px)}
+.wrap.v3d .pl:nth-child(6){right:20px;top:calc(50% - 40px)}
+.wrap.v3d:not(.stack) .actions{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);width:min(1000px,calc(100% - 560px));min-width:640px}
+.wrap.v3d .actions .grp{display:flex;align-items:center;gap:12px}
+.wrap.v3d .actions .gl{justify-content:flex-end}
+.wrap.v3d .actions .gr{justify-content:flex-start}
+.wrap.v3d .actions .gm .k-btn.roll{margin:0}
+.wrap.v3d .view3d .paused-tag{top:78px;bottom:auto}
+/* prompt line inside the active player's card; no turn bar on wide screens */
+.pl .pp{display:none}
+.wrap.v3d:not(.stack) .pl .pp{display:block;grid-column:1/-1;font:600 12.5px/1.35 var(--f-body);color:#c4d0ea;margin-top:2px}
+.wrap.v3d:not(.stack) .pl .pp:empty{display:none}
+.wrap.v3d:not(.stack) .turnbar{display:none}
+/* prompt + dock at the bottom centre */
+.wrap.v3d .turnbar{border-radius:16px;padding:8px 14px 8px 10px;min-height:0;max-width:min(560px,calc(100% - 560px));min-width:300px}
+.wrap.v3d .turnbar .tm{display:none}
+.wrap.v3d .turnbar .mtok{width:28px;height:28px}
+.wrap.v3d .actions{flex-wrap:nowrap;align-items:center;gap:12px;justify-content:center}
+.wrap.v3d .actions .k-btn{flex:none;min-height:54px;padding:0 20px;border-radius:16px;font-size:13px;letter-spacing:.12em}
+.wrap.v3d .actions .k-btn.sm{background:rgba(8,16,36,.72)}
+.wrap.v3d .actions .k-btn.sm.hot{background:var(--gold);color:#1f1004}
+.wrap.v3d .actions .k-btn.roll{order:2;width:132px;height:132px;min-width:0;min-height:0;padding:0;border-radius:50%;background:radial-gradient(circle at 50% 35%,#ffb066,#ff8a2b 55%,#c75a0c);color:#1f1004;
+  box-shadow:0 0 0 6px rgba(8,16,36,.8),0 0 40px rgba(255,138,43,.55),0 20px 40px rgba(0,0,0,.5);margin:0 6px}
+.wrap.v3d .actions .k-btn.roll:disabled{filter:saturate(.35) brightness(.7)}
+.wrap.v3d .actions .k-btn.roll .rl{font:400 24px/1 var(--f-display);letter-spacing:0}
+.wrap.v3d .actions .k-btn.roll .rh{font-size:9.5px;margin-top:4px}
+.wrap.v3d .actions .k-btn.roll::before{inset:0;border-radius:50%;transform:none;opacity:0;background:conic-gradient(#fff4c2 calc(var(--pow,0) * 360deg),transparent 0);
+  -webkit-mask:radial-gradient(circle,transparent 58px,#000 59px);mask:radial-gradient(circle,transparent 58px,#000 59px)}
+.wrap.v3d .actions .k-btn.roll.charging::before{opacity:1}
+.wrap.v3d .actions .k-btn.roll.charging{transform:scale(1.06)}
+.wrap.v3d .actions>.k-btn{order:2}
+.wrap.v3d .actions>.k-btn.l{order:1}
+.wrap.v3d .actions>.k-btn.r{order:3}
+/* top row: info pill, BDB in the middle, tools on the right */
+.wrap.v3d .v3-info{left:20px;top:14px;bottom:auto;border-radius:999px;padding:9px 14px;font-size:10px;text-shadow:none;z-index:6;pointer-events:none}
+.wrap.v3d .view3d .k-say{left:50%;top:12px;transform:translateX(-50%);max-width:min(560px,calc(100% - 640px));min-width:320px;z-index:6}
+.wrap.v3d .view3d .k-say.quiet{transform:translateX(-50%) translateY(-4px)}
+.wrap.v3d .view3d .k-say .bub{color:var(--ink)}
+.wrap.v3d .v3-tools{flex-direction:row;top:12px;right:20px;z-index:7}
+.wrap.v3d #v3log,.wrap.v3d #v3sets{display:grid}
+.wrap.v3d .v3-logbox{left:auto;right:20px;top:66px;bottom:auto;width:min(400px,calc(100% - 40px));height:min(56%,460px);z-index:8;flex-direction:column;gap:8px}
+.wrap.v3d .v3-logbox .chatform{display:flex}
+.wrap.v3d .market{position:absolute;right:20px;top:66px;z-index:8;display:none}
+.wrap.v3d .market.pop{display:grid!important}
+.wrap.v3d .loghome{display:none!important}
+/* buy decision: the deed slides in on the right (mockup B) */
+.deedpop{position:absolute;right:28px;top:118px;width:340px;z-index:7;display:grid;gap:10px;animation:deedIn .45s cubic-bezier(.2,.9,.25,1.15)}
+.deedpop[hidden]{display:none}
+.deedpop .deed{transform:rotate(2deg);box-shadow:0 40px 80px rgba(0,0,0,.6)}
+.deedpop .row{display:flex;gap:10px}
+.deedpop .row .k-btn{flex:1;min-height:60px;font-size:14px}
+.deedpop .note{text-align:center;font-size:12px}
+@keyframes deedIn{from{opacity:0;transform:translateX(60px) rotate(6deg)}}
+/* card moment (mockup C) */
+.v3-dim{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;transition:opacity .25s;background:radial-gradient(circle at 50% 46%,rgba(255,138,43,.28),rgba(3,8,20,.6) 60%);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.view3d:has(.v3-card.on) .v3-dim{opacity:1}
+.v3-card{border-radius:1.1em;padding:1.6em 1.6em 1.3em;transform:translate(-50%,-50%) perspective(1600px) rotateY(-8deg) rotateX(4deg) scale(.95)!important;z-index:6}
+.v3-card.on{transform:translate(-50%,-50%) perspective(1600px) rotateY(-8deg) rotateX(4deg)!important}
+.v3-card::before{height:.7em;background:linear-gradient(90deg,var(--orange),var(--gold))}
+.v3-card p{font-size:1.25em;line-height:1.28}
+.v3-card .who{position:absolute;left:0;right:0;top:-2.4em;text-align:center;font:800 .62em/1 var(--f-body);letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+.v3-card::before{border-radius:1.1em 1.1em 0 0}
+.v3-card .hint{margin-top:1.1em;font:700 .6em/1 var(--f-body);color:#8a8f9e;letter-spacing:.04em}
+.v3-card{overflow:visible}
+/* phone HUD (mockup D) */
+.wrap.v3d.stack .players{display:grid;position:absolute;left:8px;right:8px;top:8px;grid-template-columns:repeat(var(--np,4),minmax(0,1fr));gap:6px}
+.wrap.v3d.stack .pl,.wrap.v3d.stack .pl.on{position:static;width:auto;padding:7px 8px;border-radius:12px;grid-template-columns:minmax(0,1fr);gap:2px}
+.wrap.v3d.stack .pl .ptok,.wrap.v3d.stack .pl .chips,.wrap.v3d.stack .pl .pn small{display:none}
+.wrap.v3d.stack .pl .pn b{font-size:11px}
+.wrap.v3d.stack .pl .pc,.wrap.v3d.stack .pl.on .pc{font-size:21px;grid-column:auto}
+.wrap.v3d.stack .view3d .k-say{top:var(--hudTop,72px);left:8px;right:8px;transform:none;max-width:none;min-width:0}
+.wrap.v3d.stack .view3d .k-say.quiet{transform:translateY(-4px)}
+.wrap.v3d.stack .view3d .k-say .av{width:34px;height:34px}
+.wrap.v3d.stack .view3d .k-say .bub{font-size:12.5px;padding:7px 10px;min-height:0}
+.wrap.v3d.stack .v3-tools{flex-direction:column;top:calc(var(--hudTop,72px) + 64px);right:8px}
+.wrap.v3d.stack .v3-info{display:none}
+.wrap.v3d.stack .panel{padding:0 10px calc(12px + env(safe-area-inset-bottom,0px));gap:8px}
+.wrap.v3d.stack .turnbar{max-width:100%;min-width:0;width:100%}
+.wrap.v3d.stack .actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:8px}
+.wrap.v3d.stack .actions .k-btn{min-height:48px;padding:0 6px;font-size:11.5px;letter-spacing:.08em}
+.wrap.v3d.stack .actions .k-btn.roll{grid-column:1/-1;justify-self:center;order:-1;width:118px;height:118px;margin:0}
+.wrap.v3d.stack .actions .k-btn.roll::before{-webkit-mask:radial-gradient(circle,transparent 52px,#000 53px);mask:radial-gradient(circle,transparent 52px,#000 53px)}
+.wrap.v3d.stack .actions .k-btn.primary:not(.roll){grid-column:1/-1}
+.wrap.v3d.stack .v3-logbox{left:8px;right:8px;width:auto;top:auto;bottom:8px;height:min(62%,320px)}
+.wrap.v3d.stack .market{left:8px;right:8px;top:calc(var(--hudTop,72px) + 64px)}
+.wrap.v3d.stack .deedpop{left:10px;right:10px;width:auto;top:auto;bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.wrap.v3d.stack .deedpop{z-index:9}
+.wrap.v3d.stack .deedpop .deed tr:nth-child(n+3):not(:last-child),.wrap.v3d.stack .deedpop .deed .df{display:none}
+.wrap.v3d.stack .deedpop .deed td{padding:5px 12px}
+.wrap.v3d.stack .deedpop .deed .db b{font-size:19px}
+
 @media (max-width:640px){
   #roundPill{display:none}
   .sh-head h3{font-size:18px}
@@ -541,10 +652,12 @@
       <div class="view3d" id="view3d">
         <div class="v3-gl" id="v3gl"></div>
         <div class="v3-fl" id="v3fl" aria-hidden="true"></div>
+        <div class="v3-dim" aria-hidden="true"></div>
         <div class="v3-card" id="v3card" hidden></div>
         <div class="v3-tools">
           <button type="button" id="v3reset" aria-label="Reset view" title="Reset view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 3.5v5h5"/></svg></button>
           <button type="button" id="v3log" aria-label="Game log" aria-expanded="false">Log</button>
+          <button type="button" id="v3sets" aria-label="Who owns what" aria-expanded="false">Sets</button>
         </div>
         <div class="v3-info" id="v3info"></div>
         <div class="v3-logbox" id="v3logbox" hidden></div>
@@ -564,6 +677,7 @@
         <div class="actions" id="actions"></div>
         <div class="players" id="players"></div>
         <div class="market" id="market" aria-label="Who owns what"></div>
+        <div class="deedpop" id="deedPop" hidden></div>
         <div class="loghome" id="logHome"></div>
         <form class="chatform" id="chatForm" hidden><input id="chatIn" maxlength="140" placeholder="Say something to the table" autocomplete="off"><button type="submit">Send</button></form>
       </aside>
@@ -588,6 +702,6 @@
 </div>
 <div class="toasts" id="toasts"></div>
 
-<script type="module" src="game.js?v=1206"></script>
+<script type="module" src="game.js?v=1208"></script>
 </body>
 </html>

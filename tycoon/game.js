@@ -72,7 +72,7 @@ const can3D = () => glOK && !b3Bad && !FORCE_FLAT;
 const want3D = () => can3D() && boardPref === '3d';
 function loadB3(){
   if (B3mod || !want3D()) return Promise.resolve(B3mod);
-  return b3Wait || (b3Wait = import('./board3d.js?v=1205').then(m => { B3mod = m; return m; }).catch(e => { console.warn('3D board unavailable, using the flat one', e); b3Bad = true; return null; }));
+  return b3Wait || (b3Wait = import('./board3d.js?v=1208').then(m => { B3mod = m; return m; }).catch(e => { console.warn('3D board unavailable, using the flat one', e); b3Bad = true; return null; }));
 }
 
 /* extra sounds for the table (the kit has beeps; these are the wooden ones). Follows the kit's mute. */
@@ -327,33 +327,39 @@ function fitMarket(side, ph, n){ const rows = GR.length + 2; $('market').hidden 
    The speech bubble floats over the table; the log lives in the panel when there is room, behind the Log button when there is not. */
 function layout3D(W, H, side){
   const v = $('view3d'), n = state ? state.players.length : 4, log = $('log');
-  if (side){
-    const pw = Math.round(Math.max(300, Math.min(440, W * .3)));
-    v.style.width = Math.floor(W - pw - 34) + 'px'; v.style.height = Math.floor(H - 20) + 'px';
-    panel.style.width = pw + 'px'; panel.style.height = Math.floor(H - 20) + 'px';
-  } else {
-    const need = 58 + 112 + Math.ceil(n / 2) * 58 + 26;                     // turn bar, two rows of buttons, the player cards
-    const vh = Math.round(Math.max(Math.min(W, 250), Math.min(W * 1.12, H - need)));
-    v.style.width = Math.floor(W) + 'px'; v.style.height = vh + 'px';
-    panel.style.width = Math.min(W - 12, 640) + 'px'; panel.style.height = Math.max(150, H - vh - 16) + 'px';
-  }
+  v.style.width = v.style.height = ''; panel.style.width = panel.style.height = '';
   $('players').classList.remove('one');
-  fitMarket(side, H - 20, n);
-  const home = side ? $('logHome') : $('v3logbox');
-  if (log.parentNode !== home){ home.appendChild(log); log.scrollTop = log.scrollHeight; }
-  if (side) setLogOpen(false);
-  if (B3) B3.resize();
+  $('players').style.setProperty('--np', n > 4 ? 3 : n);
+  $('market').hidden = false;
+  if (log.parentNode !== $('v3logbox')){ $('v3logbox').appendChild(log); log.scrollTop = log.scrollHeight; }
+  if ($('chatForm').parentNode !== $('v3logbox')) $('v3logbox').appendChild($('chatForm'));
+  requestAnimationFrame(hudInsets);
+}
+/* tell the camera which parts of the screen the HUD covers, so the whole board sits in the open part */
+function hudInsets(){
+  if (!B3 || !wrap.classList.contains('v3d')) return;
+  const st = $('stage').getBoundingClientRect(), phone = wrap.classList.contains('stack');
+  let t = 64, b = phone ? 230 : 150;
+  if (phone){
+    const pr = $('players').getBoundingClientRect();
+    if (pr.height){ const top = Math.round(pr.bottom - st.top + 8); $('view3d').style.setProperty('--hudTop', top + 'px'); t = top + 58; }
+  }
+  B3.setInsets({t, b, l:0, r:0});
 }
 function setLogOpen(on){
   const box = $('v3logbox'); box.hidden = !on; $('v3log').setAttribute('aria-expanded', on ? 'true' : 'false');
   if (on){ const log = $('log'); log.scrollTop = log.scrollHeight; }
 }
-$('v3log').onclick = () => setLogOpen($('v3logbox').hidden);
+$('v3log').onclick = () => { const on = $('v3logbox').hidden; setLogOpen(on); if (on) setSetsOpen(false); };
+function setSetsOpen(on){ $('market').classList.toggle('pop', on); $('v3sets').setAttribute('aria-expanded', on ? 'true' : 'false'); if (on){ marketKey = ''; if (shown) renderMarket(shown); } }
+$('v3sets').onclick = () => { const on = !$('market').classList.contains('pop'); setSetsOpen(on); if (on) setLogOpen(false); };
 $('v3reset').onclick = () => { if (B3) B3.resetView(); };
 // put the bubble and the log where the current board wants them
 function mountHud(v3){
   const say = $('say'), log = $('log'), centre = $('center');
   if (v3){ if (say.parentNode !== $('view3d')) $('view3d').appendChild(say); return; }
+  $('market').classList.remove('pop'); $('v3sets').setAttribute('aria-expanded', 'false'); $('deedPop').hidden = true;
+  if ($('chatForm').parentNode !== panel) panel.appendChild($('chatForm'));
   if (say.parentNode !== centre) centre.insertBefore(say, centre.querySelector('.cmid'));
   if (log.parentNode !== centre){ centre.appendChild(log); log.scrollTop = log.scrollHeight; }
   setLogOpen(false);
@@ -437,7 +443,7 @@ function render(){
   const s = shown;
   if (!s) return;
   try {
-    renderBoard(s); renderPlayers(s); renderTurn(s); renderCentre(s); renderMarket(s); placeTokens();
+    renderBoard(s); renderPlayers(s); renderTurn(s); renderDeedPop(s); renderCentre(s); renderMarket(s); placeTokens();
     $('roundN').textContent = s.round;
     if (sheet) drawSheet(false);
     drawAuction();
@@ -486,9 +492,9 @@ function renderPlayers(s){
       const tk = mk('span', 'ptok'); tk.innerHTML = tokIcon(p.token);
       const pn = mk('span', 'pn'); pn.append(mk('b'), mk('small'));
       const pc = mk('span', 'pc');
-      const ch = mk('span', 'chips');
-      b.append(tk, pn, pc, ch); b.onclick = () => openSheet('player', i);
-      box.appendChild(b); plEls[i] = {b, pn, pc, ch, key:''};
+      const ch = mk('span', 'chips'), pp = mk('span', 'pp');
+      b.append(tk, pn, pc, pp, ch); b.onclick = () => openSheet('player', i);
+      box.appendChild(b); plEls[i] = {b, pn, pc, ch, pp, key:''};
     });
   }
   s.players.forEach((p, i) => {
@@ -555,6 +561,9 @@ function renderTurn(s){
   else if (s.opts.limitRounds){ tm.append(mk('b', null, `${s.round}/${s.opts.limitRounds}`), document.createElement('br'), document.createTextNode('rounds')); }
   else { tm.append(mk('b', null, String(s.round)), document.createElement('br'), document.createTextNode('round')); }
   tb.append(tk, tt, tm);
+  // the 3D HUD has no turn bar on wide screens: the prompt sits in the card of whoever the game is waiting on
+  const line = s.phase === 'over' ? '' : !mine && isBotSeat(who) ? (paused ? 'Bots paused. P resumes.' : 'Thinking…') : prompt;
+  plEls.forEach((e, i) => { if (e && e.pp) e.pp.textContent = i === who ? line : ''; });
 
   if (s.phase === 'over'){
     ac.append(btn(role === 'guest' ? 'Ask for a rematch' : 'Run it back', 'primary', rematch), btn('Results', '', showOver), btn('New game', '', backToSetup));
@@ -569,7 +578,7 @@ function renderTurn(s){
     }
   } else if (s.phase === 'buy' && controls(s.cur)){
     const pr = S[s.buy].price;
-    ac.append(btn(`Buy ${money(pr)}`, 'primary', () => act(s.cur, {t:'buy'}), wait || cur.cash < pr),
+    if (!hud()) ac.append(btn(`Buy ${money(pr)}`, 'primary', () => act(s.cur, {t:'buy'}), wait || cur.cash < pr),
       btn(s.opts.auctions ? 'Auction it' : 'Pass', '', () => act(s.cur, {t:'decline'}), wait));
   } else if (s.phase === 'end' && controls(s.cur)){
     ac.append(btn('End turn', 'primary', () => act(s.cur, {t:'end'}), wait));
@@ -582,11 +591,37 @@ function renderTurn(s){
   }
   if (me >= 0){
     const inc = s.trades.filter(t => controls(t.to)), out = s.trades.filter(t => controls(t.from));
-    if (inc.length) ac.append(btn(inc.length > 1 ? `Offers (${inc.length})` : 'See offer', 'sm hot', () => inc.length > 1 || out.length ? openSheet('offers') : openSheet('offer', inc[0].id)));
-    else if (out.length) ac.append(btn(out.length > 1 ? `Your offers (${out.length})` : 'Your offer', 'sm', () => openSheet('offers')));
-    ac.append(btn('Trade', 'sm', () => openTrade(me), s.phase === 'auction'));
-    ac.append(btn(controls(s.cur) && s.cur !== me ? 'Properties' : 'My properties', 'sm', () => openSheet('player', me)));
+    if (inc.length) ac.append(btn(inc.length > 1 ? `Offers (${inc.length})` : 'See offer', 'sm hot r', () => inc.length > 1 || out.length ? openSheet('offers') : openSheet('offer', inc[0].id)));
+    else if (out.length) ac.append(btn(out.length > 1 ? `Your offers (${out.length})` : 'Your offer', 'sm r', () => openSheet('offers')));
+    ac.append(btn('Trade', 'sm l', () => openTrade(me), s.phase === 'auction'));
+    ac.append(btn(hud() ? 'Properties' : controls(s.cur) && s.cur !== me ? 'Properties' : 'My properties', 'sm l', () => openSheet('player', me)));
   }
+  // 3D HUD on wide screens: the main action sits dead centre, helpers either side of it
+  if (hud() && !wrap.classList.contains('stack')){
+    const L = mk('div', 'grp gl'), M = mk('div', 'grp gm'), Rt = mk('div', 'grp gr');
+    for (const b of [...ac.children]) (b.classList.contains('l') ? L : b.classList.contains('r') || b.classList.contains('sm') ? Rt : M).appendChild(b);
+    ac.append(L, M, Rt);
+  }
+}
+
+/* ---------- buy decision in the 3D HUD: the deed slides in, the camera drops down beside the space (mockups B) ---------- */
+const hud = () => wrap.classList.contains('v3d');
+let deedKey = '';
+function renderDeedPop(s){
+  const box = $('deedPop'), on = hud() && mode === 'play' && s.phase === 'buy' && controls(s.cur) && S[s.buy];
+  if (!on){ box.hidden = true; deedKey = ''; if (B3 && B3.closeUpOn >= 0 && !(s.phase === 'buy')) B3.release(); return; }
+  const wait = busy || Q.length > 0, cur = s.players[s.cur], pr = S[s.buy].price, key = s.buy + '|' + wait + '|' + (cur.cash >= pr);
+  if (B3 && !wait) B3.closeUp(s.buy);
+  if (key === deedKey && !box.hidden) return;
+  deedKey = key; box.innerHTML = ''; box.hidden = false;
+  box.appendChild(deedCard(s, s.buy));
+  const row = mk('div', 'row');
+  row.append(btn(`Buy ${money(pr)}`, 'primary', () => act(s.cur, {t:'buy'}), wait || cur.cash < pr), btn(s.opts.auctions ? 'Auction' : 'Pass', '', () => act(s.cur, {t:'decline'}), wait));
+  box.appendChild(row);
+  const g = S[s.buy].k === 'prop' ? S[s.buy].g : -1;
+  let tip = cur.cash < pr ? `You need ${money(pr - cur.cash)} more. Mortgage something or send it to auction.` : 'B buys, A sends it to auction.';
+  if (g >= 0){ const owners = new Set(GR[g].sp.filter(i => i !== s.buy).map(i => s.own[i]).filter(o => o >= 0 && o !== s.cur)); if (owners.size === 1 && GR[g].sp.filter(i => i !== s.buy).every(i => s.own[i] >= 0 && s.own[i] !== s.cur)) tip = `${s.players[[...owners][0]].name} owns the rest of this set. Buying it blocks them. ` + tip; else if (GR[g].sp.filter(i => i !== s.buy).every(i => s.own[i] === s.cur)) tip = 'This finishes your set. ' + tip; }
+  box.appendChild(mk('p', 'note', tip));
 }
 
 /* ---------- hold to roll: the longer you hold, the harder the throw. The meter swings up and down, so timing counts ---------- */
@@ -632,7 +667,7 @@ addEventListener('blur', () => releaseCharge(true));
 /* ---------- who owns what, set by set (desktop panel) ---------- */
 let marketKey = '';
 function renderMarket(s){
-  const box = $('market'); if (!box || box.offsetParent === null) { marketKey = ''; return; }
+  const box = $('market'); if (!box || (box.offsetParent === null && !box.classList.contains('pop'))) { marketKey = ''; return; }
   const key = D.boardKey() + '|' + s.own.join(',') + '|' + s.bld.join('') + '|' + s.mort.map(m => m ? 1 : 0).join('') + '|' + s.players.map(p => p.color + (p.out ? 'x' : '')).join('');
   if (key === marketKey) return; marketKey = key;
   box.innerHTML = '';
@@ -827,7 +862,7 @@ async function playEvents3D(V, s, ev){
       case 'card': {
         const c = D.cards[e.deck][e.id]; viaCard = true;
         BDB.sfx.pop();
-        await V.card(e.deck, D.deckName[e.deck], E.cardText(e.deck, e.id), m, cardChip(c));
+        await V.card(e.deck, D.deckName[e.deck], E.cardText(e.deck, e.id), m, cardChip(c), (s.players[e.pid] || {}).name || '');
         if (c.k === 'money'){ V.floatTok(e.pid, (c.amt > 0 ? '+' : '-') + money(Math.abs(c.amt)), c.amt > 0 ? GREEN : RED); if (c.amt > 0) V.coins(BANK_AT, V.tokPos(e.pid), 5, m); else V.coins(V.tokPos(e.pid), s.opts.jackpot ? V.spPos(D.FREE, .2) : BANK_AT, 4, m); }
         break;
       }
