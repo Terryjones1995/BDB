@@ -1721,7 +1721,7 @@ async function hostTable(cfg){
   seats = cfg.map(x => x.kind === 'open' ? {...x, name:'Open seat'} : x);
   mySeat = seats.findIndex(x => x.kind === 'you');
   room = NET.room(tableCode);
-  room.onJoin(() => {});
+  room.onJoin(id => { if (room) room.send('hi', {code:tableCode}, id); });
   room.onLeave(id => hostPeerLeft(id));
   room.onMessage((t, d, from) => { try { hostMsg(t, d && typeof d === 'object' ? d : {}, from); } catch(e){ console.warn('host msg', e); } });
   announce();
@@ -1887,7 +1887,7 @@ function startOnline(){
   beginPlay();
   broadcastState([]);
 }
-let qrLib = null, roomDraft = null;
+let qrLib = null, roomDraft = null, joinStarted = 0;
 function loadQR(){ return qrLib || (qrLib = new Promise(res => { const s = document.createElement('script'); s.src = 'vendor/qrcode.js'; s.onload = () => res(window.qrcode || null); s.onerror = () => res(null); document.head.appendChild(s); })); }
 function qrInto(el, text){
   loadQR().then(lib => {
@@ -1907,6 +1907,11 @@ function sheetRoom(box){
   const code = (tableCode || '').toUpperCase();
   box.appendChild(head(host ? 'Your room' : 'Room ' + code, host ? 'Everyone in the room: scan this or type the code' : (hostPeer ? (mySeat >= 0 ? "You're in. Waiting for the host to start" : 'Waiting for the host') : 'Finding the room…')));
   const body = mk('div', 'sh-body'); box.appendChild(body);
+  if (!host && !hostPeer){
+    const secs = Math.round((Date.now() - joinStarted) / 1000);
+    body.appendChild(mk('p', 'note', secs < 8 ? 'Connecting to the host. This usually takes a few seconds.' :
+      `Still looking (${secs}s). Check the code with the host and keep their game open on the room screen. Phones on the same Wi-Fi connect fastest.`));
+  }
   if (host){
     const inv = mk('div', 'invite');
     const qr = mk('div', 'qr'); qr.appendChild(mk('span', 'note', 'Loading…'));
@@ -1986,6 +1991,9 @@ async function joinTable(code, hostId){
   room.onLeave(id => { if (id === hostPeer) hostGone(); });
   room.onMessage((t, d, from) => { try { guestMsg(t, d && typeof d === 'object' ? d : {}, from); } catch(e){ console.warn('guest msg', e); } });
   room.peers().forEach(hello);
+  // keep knocking until the host answers: the first hello can go out before the connection is fully up
+  const knock = setInterval(() => { if (!room || hostPeer || role !== 'guest'){ clearInterval(knock); return; } room.peers().forEach(hello); if (sheet && sheet.kind === 'room') drawSheet(true); }, 2000);
+  joinStarted = Date.now();
   joinTimer = setTimeout(() => { if (!hostPeer){ toast(`Couldn't find room ${code.toUpperCase()}. Check the code with whoever is hosting. The room only exists while their game is open.`, true); leaveTable(); } }, 25000);
   openSheet('room');
 }
@@ -2056,6 +2064,7 @@ function guestMsg(t, d, from){
     if (sheet && sheet.kind === 'room') drawSheet(true);
     return;
   }
+  if (t === 'hi' && !hostPeer){ if (!expectHost || from === expectHost) room.send('join', {name:myName, tokens:myTokens(tableCode), pick:BDB.store.get('ty-tok') || ''}, from); return; }
   if (from !== hostPeer) return;
   if (t === 'table'){
     guestSeats = readSeats(d.seats);

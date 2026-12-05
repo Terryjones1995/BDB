@@ -1,4 +1,4 @@
-import { openTransport } from '../chess/net.js';
+import { openTransport } from '../chess/net.js?v=r2';
 
 /* =========================================================
    Online tables for BDB Tycoon, on top of the shared chess transport.

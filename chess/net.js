@@ -4,6 +4,11 @@
    Both expose the same tiny room API: send / onMessage / onJoin / onLeave / peers / leave. */
 
 const APP_ID = 'bdb-games-charleston-chess-v1';
+/* Relays used only to find each other (the game itself goes peer to peer). The five Trystero picked by default for this
+   app id stay in the list so older copies of the page still meet newer ones; the big public relays are added because
+   small relays come and go, and if both players' relays are down nobody ever finds anybody. */
+const RELAYS = ['wss://nostr.rblb.it', 'wss://relay.degmods.com', 'wss://nostr.red5d.dev', 'wss://nostr.chaima.info', 'wss://nostr.stakey.net',
+  'wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom', 'wss://offchain.pub'];
 
 export async function openTransport(local){
   if (local) return localTransport();
@@ -11,7 +16,7 @@ export async function openTransport(local){
   return {
     selfId: T.selfId,
     join(roomId, onError){
-      const room = T.joinRoom({appId: APP_ID}, roomId, {onJoinError: d => { if (onError) onError(d); }});
+      const room = T.joinRoom({appId: APP_ID, relayConfig:{urls:RELAYS, redundancy:RELAYS.length, warnOnRelayFailure:false}}, roomId, {onJoinError: d => { if (onError) onError(d); }});
       const act = room.makeAction('m');
       let onMsg = null;
       act.onMessage = (data, meta) => {
