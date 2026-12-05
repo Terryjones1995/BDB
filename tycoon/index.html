@@ -220,6 +220,8 @@
 .die i.on{visibility:visible}
 .die.roll{animation:tumble .5s cubic-bezier(.3,.7,.4,1)}
 .die.roll:nth-child(2){animation-delay:.05s}
+.die.roll:nth-child(3){animation-delay:.1s}
+.die.gold{background:linear-gradient(160deg,#ffe9a8,#f2c14e)}
 @keyframes tumble{0%{transform:translateY(-14px) rotate(-200deg) scale(.8)}60%{transform:translateY(3px) rotate(18deg) scale(1.06)}100%{transform:none}}
 .die.blank i{visibility:hidden}
 .cardslot{flex:1;min-width:0;max-width:calc(var(--u)*4.6);display:flex;align-items:center}
@@ -409,6 +411,10 @@
 .au-row .nmx{flex:1 0 100%;font:800 11px/1 var(--f-body);letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
 .au-row .k-btn{flex:1 1 60px;min-height:46px;padding:10px 6px 9px}
 .au-row .k-btn.cashb{flex:1 0 100%;min-height:40px}
+.au-own{flex:1 0 100%;display:flex;align-items:center;gap:6px;margin:0}
+.au-own .cur{font:500 26px/1 var(--f-led);color:var(--gold,#f2c14e)}
+.au-own .inp{flex:1;min-width:0;height:46px;font-size:16px}
+.au-own .k-btn{flex:0 0 96px}
 #sheetWrap{z-index:26}
 /* table room */
 .linkrow{display:flex;gap:8px}
@@ -606,8 +612,8 @@ body.nosay .k-app .k-say{display:none!important}
 </style>
 <script src="../assets/roasts.js"></script>
 <script src="../assets/kit.js"></script>
-<script src="data.js?v=1220"></script>
-<script src="engine.js?v=1218"></script>
+<script src="data.js?v=1221"></script>
+<script src="engine.js?v=1221"></script>
 <script src="bots.js?v=1204"></script>
 <script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js"}}</script>
 </head>
@@ -720,7 +726,7 @@ body.nosay .k-app .k-say{display:none!important}
           <div class="cwm" aria-hidden="true"></div>
           <div class="ctop"><div class="logo">BDB <span>Tycoon</span></div><div class="cinfo" id="cinfo"></div></div>
           <div class="k-float k-say quiet" id="say" aria-live="polite"><span class="av" aria-hidden="true"></span><div class="bub"><span class="tag"></span><span class="txt"></span></div></div>
-          <div class="cmid"><div class="dice" id="dice"><div class="die" id="d0"></div><div class="die" id="d1"></div></div><div class="cardslot" id="cardslot"></div></div>
+          <div class="cmid"><div class="dice" id="dice"><div class="die" id="d0"></div><div class="die" id="d1"></div><div class="die gold" id="d2" hidden></div></div><div class="cardslot" id="cardslot"></div></div>
           <ol class="log" id="log" aria-label="Game log"></ol>
         </div>
         <div class="tokens" id="tokens"></div>
@@ -755,6 +761,6 @@ body.nosay .k-app .k-say{display:none!important}
 </div>
 <div class="toasts" id="toasts"></div>
 
-<script type="module" src="game.js?v=1220"></script>
+<script type="module" src="game.js?v=1221"></script>
 </body>
 </html>

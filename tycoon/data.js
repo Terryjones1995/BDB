@@ -75,7 +75,7 @@ const LAYOUTS = {
 const BOARDS = [
   {n:40, name:'Classic', blurb:'40 spaces, 8 sets. The original.'},
   {n:48, name:'Big League', blurb:'48 spaces, 10 sets. Longer laps, more to buy.'},
-  {n:56, name:'Mega', blurb:'56 spaces, 12 sets, a third machine and a third fee.'}
+  {n:56, name:'Mega', blurb:'56 spaces, 12 sets, three dice. Clock In pays $500, or $800 if you land on it. Doubles still means the two white dice match.'}
 ];
 const TAXES = {2:[['Union Dues', 'Union Dues', 200], ['Jersey Dry Cleaning', 'Dry Cleaning', 100]],
   3:[['Union Dues', 'Union Dues', 200], ['Tournament Entry Fee', 'Entry Fee', 150], ['Jersey Dry Cleaning', 'Dry Cleaning', 100]]};
@@ -172,7 +172,8 @@ function useBoard(b){
   const n = spaces.length;
   // boards saved before GO pay was stored: Mega pays 500 (800 on the corner), the rest 200 (400)
   const GO = Number.isInteger(b.go) ? b.go : n === 56 ? 500 : 200, GO2 = Number.isInteger(b.goExact) ? b.goExact : n === 56 ? 800 : GO * 2;
-  Object.assign(TY.data, {N:n, SIDE:n / 4, JAIL:n / 4, FREE:n / 2, GOJAIL:n * 3 / 4, boardName:b.name || 'Classic', GO, GO2});
+  // Mega rolls three dice: the gold third die only adds distance, doubles still means the two white dice match
+  Object.assign(TY.data, {N:n, SIDE:n / 4, JAIL:n / 4, FREE:n / 2, GOJAIL:n * 3 / 4, boardName:b.name || 'Classic', GO, GO2, DICE:n === 56 ? 3 : 2});
   live.key = b.key || ('raw' + Math.random());
   return true;
 }

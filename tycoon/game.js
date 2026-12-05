@@ -81,7 +81,7 @@ const can3D = () => glOK && !b3Bad && !FORCE_FLAT;
 const want3D = () => can3D() && boardPref === '3d';
 function loadB3(){
   if (B3mod || !want3D()) return Promise.resolve(B3mod);
-  return b3Wait || (b3Wait = import('./board3d.js?v=1218').then(m => { B3mod = m; return m; }).catch(e => { console.warn('3D board unavailable, using the flat one', e); b3Bad = true; return null; }));
+  return b3Wait || (b3Wait = import('./board3d.js?v=1221').then(m => { B3mod = m; return m; }).catch(e => { console.warn('3D board unavailable, using the flat one', e); b3Bad = true; return null; }));
 }
 
 /* extra sounds for the table (the kit has beeps; these are the wooden ones). Follows the kit's mute. */
@@ -771,15 +771,18 @@ function syncLog(s){
 
 /* ---------- dice ---------- */
 const PIPS = {1:[4], 2:[0, 8], 3:[0, 4, 8], 4:[0, 2, 6, 8], 5:[0, 2, 4, 6, 8], 6:[0, 2, 3, 5, 6, 8]};
-for (const d of [$('d0'), $('d1')]) for (let k = 0; k < 9; k++) d.appendChild(mk('i'));
+const dieEls = [$('d0'), $('d1'), $('d2')];
+for (const d of dieEls) for (let k = 0; k < 9; k++) d.appendChild(mk('i'));
 function face(el, n){ [...el.children].forEach((p, k) => p.classList.toggle('on', !!n && PIPS[n].includes(k))); }
-function setDice(d){ face($('d0'), d[0]); face($('d1'), d[1]); }
+// the third (gold) die only shows on boards that roll three
+function setDice(d){ $('d2').hidden = (D.DICE || 2) < 3; dieEls.forEach((el, k) => face(el, d[k] || 0)); }
 async function rollDice(d, m, pow){
   if (!m){ setDice(d); return; }
-  const a = $('d0'), b = $('d1');
-  a.classList.remove('roll'); b.classList.remove('roll'); void a.offsetWidth; a.classList.add('roll'); b.classList.add('roll');
+  $('d2').hidden = d.length < 3;
+  const els = dieEls.slice(0, d.length);
+  els.forEach(el => el.classList.remove('roll')); void els[0].offsetWidth; els.forEach(el => el.classList.add('roll'));
   const end = performance.now() + 480 * m * (pow == null ? 1 : .75 + pow * .7);
-  while (performance.now() < end){ face(a, 1 + (Math.random() * 6 | 0)); face(b, 1 + (Math.random() * 6 | 0)); BDB.sfx.tick(); await wait(60); }
+  while (performance.now() < end){ els.forEach(el => face(el, 1 + (Math.random() * 6 | 0))); BDB.sfx.tick(); await wait(60); }
   setDice(d);
 }
 
@@ -1452,6 +1455,12 @@ function drawAuction(){
         b.dataset.inc = inc; row.appendChild(b); r.bids.push(b);
       }
       r.pass = btn('Pass', '', () => act(pid, {t:'pass'})); row.appendChild(r.pass);
+      // or type your own number
+      const own = mk('form', 'au-own'); own.onsubmit = e => { e.preventDefault(); const au = state && state.auction; const v = Math.floor(+String(r.inp.value).replace(/[^0-9]/g, ''));
+        if (!au || !v) return; if (v <= au.high){ toast(`Bid more than ${money(au.high)}`, true); return; } act(pid, {t:'bid', amt:v}); r.inp.value = ''; r.inp.blur(); };
+      r.inp = mk('input', 'inp'); r.inp.type = 'text'; r.inp.inputMode = 'numeric'; r.inp.autocomplete = 'off'; r.inp.setAttribute('aria-label', 'Your bid in dollars');
+      r.own = btn('Bid', 'primary'); r.own.type = 'submit';
+      own.append(mk('span', 'cur', '$'), r.inp, r.own); row.appendChild(own);
       if (s.own.some(o => o === pid)){ r.cash = btn('Raise cash', 'cashb', () => openSheet('player', pid)); r.cash.title = 'Mortgage or sell buildings without leaving the auction'; row.appendChild(r.cash); }
       meBox.appendChild(row); d.rows.push(r);
     }
@@ -1468,6 +1477,7 @@ function drawAuction(){
     if (r.cash){ r.cash.textContent = `Raise cash · ${money(p.cash)} on hand`; r.cash.disabled = !inIt && a.by !== r.pid; }
     for (const b of r.bids){ const amt = a.high + +b.dataset.inc; b.dataset.amt = amt; b.textContent = money(amt); b.disabled = !inIt || a.by === r.pid || amt > p.cash; }
     r.pass.disabled = !inIt || a.by === r.pid;
+    if (r.inp){ const off = !inIt || a.by === r.pid; r.inp.disabled = off; r.own.disabled = off; r.inp.placeholder = `${a.high + 1} or more`; r.inp.max = p.cash; }
   }
   updateAucBar();
 }
@@ -2140,7 +2150,7 @@ function validState(s){
     E.bind(s);
     for (const k of ['own', 'bld', 'mort']) if (!Array.isArray(s[k]) || s[k].length !== S.length) return false;
     if (!s.own.every(o => Number.isInteger(o) && o >= -1 && o < s.players.length) || !s.bld.every(b => Number.isInteger(b) && b >= 0 && b <= 5)) return false;
-    if (typeof s.phase !== 'string' || !Number.isInteger(s.cur) || s.cur < 0 || s.cur >= s.players.length || !Array.isArray(s.log) || !Array.isArray(s.dice)) return false;
+    if (typeof s.phase !== 'string' || !Number.isInteger(s.cur) || s.cur < 0 || s.cur >= s.players.length || !Array.isArray(s.log) || !Array.isArray(s.dice) || s.dice.length < 2 || s.dice.length > 3 || !s.dice.every(v => okInt(v, 0, 6))) return false;
     if (!s.opts || !s.bank || !s.decks || !Array.isArray(s.debts)) return false;
     if (s.phase === 'auction' && (!s.auction || !Array.isArray(s.auction.active) || !S[s.auction.sp])) return false;
     if (s.phase === 'buy' && !E.isOwnable(s.buy)) return false;
@@ -2156,7 +2166,7 @@ function validState(s){
 function cleanEvents(ev){
   if (!Array.isArray(ev)) return [];
   return ev.slice(0, 200).filter(e => e && typeof e.t === 'string' && (e.pid == null || Number.isInteger(e.pid)) && (e.sp == null || (Number.isInteger(e.sp) && S[e.sp])) &&
-    (e.g == null || GR[e.g]) && (e.t !== 'roll' || (Array.isArray(e.d) && e.d.every(n => Number.isInteger(n) && n >= 1 && n <= 6))) &&
+    (e.g == null || GR[e.g]) && (e.t !== 'roll' || (Array.isArray(e.d) && e.d.length >= 2 && e.d.length <= 3 && e.d.every(n => Number.isInteger(n) && n >= 1 && n <= 6))) &&
     (e.t !== 'move' || (Number.isInteger(e.from) && Number.isInteger(e.n) && Math.abs(e.n) < S.length && Number.isInteger(e.to))) &&
     (e.t !== 'roll' || e.pow == null || (typeof e.pow === 'number' && e.pow >= 0 && e.pow <= 1)) &&
     (e.t !== 'card' || (D.cards[e.deck] && D.cards[e.deck][e.id])));

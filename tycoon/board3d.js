@@ -1025,21 +1025,29 @@ export function createBoard3D(o){
   const FACE = [2, 5, 1, 6, 3, 4];                // BoxGeometry material order: +x -x +y -y +z -z
   const NORM = {1:new THREE.Vector3(0, 1, 0), 6:new THREE.Vector3(0, -1, 0), 2:new THREE.Vector3(1, 0, 0), 5:new THREE.Vector3(-1, 0, 0), 3:new THREE.Vector3(0, 0, 1), 4:new THREE.Vector3(0, 0, -1)};
   const PIP = {1:[4], 2:[0, 8], 3:[0, 4, 8], 4:[0, 2, 6, 8], 5:[0, 2, 4, 6, 8], 6:[0, 2, 3, 5, 6, 8]};
-  const dieMats = FACE.map(v => { const c = canvas(128, 128), x = c.getContext('2d'); const g = x.createRadialGradient(64, 50, 10, 64, 64, 96); g.addColorStop(0, '#fffdf6'); g.addColorStop(1, '#ebe3d2'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  const dieFaces = (a, b) => FACE.map(v => { const c = canvas(128, 128), x = c.getContext('2d'); const g = x.createRadialGradient(64, 50, 10, 64, 64, 96); g.addColorStop(0, a); g.addColorStop(1, b); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
     for (const k of PIP[v]){ x.fillStyle = v === 1 ? '#e2541b' : '#1a1f2e'; x.beginPath(); x.arc(30 + (k % 3) * 34, 30 + Math.floor(k / 3) * 34, v === 1 ? 17 : 12.5, 0, TAU); x.fill(); }
     return keep(std(0xffffff, .28, 0, {map:ctex(c), envMapIntensity:.7, emissive:new THREE.Color(0xffc24a), emissiveIntensity:0})); });
+  const dieMatsW = dieFaces('#fffdf6', '#ebe3d2'), dieMatsG = dieFaces('#ffeeb8', '#efbe4c');   // white pair, plus a gold third die on Mega
+  const dieMats = dieMatsW.concat(dieMatsG);
   const dieG = keep(roundedBox(DIE, DIE, DIE, .075, 8));
-  const dice = [0, 1].map(k => { const d = new THREE.Mesh(dieG, dieMats); d.castShadow = true; d.visible = false; d.userData.rest = new THREE.Vector3(k ? .5 : -.5, DIE / 2, k ? 3.02 : 2.76); scene.add(d); return d; });
+  const REST = {2:[[-.5, 2.76], [.5, 3.02]], 3:[[-.85, 2.78], [.05, 3.05], [.92, 2.74]]};
+  const dice = [0, 1, 2].map(k => { const d = new THREE.Mesh(dieG, k < 2 ? dieMatsW : dieMatsG); d.castShadow = true; d.visible = false; d.userData.rest = new THREE.Vector3(); scene.add(d); return d; });
+  let nDice = 0;
+  function diceCount(n){ n = n === 3 ? 3 : 2; if (n === nDice) return; nDice = n; dice.forEach((d, k) => { if (k < n) d.userData.rest.set(REST[n][k][0], DIE / 2, REST[n][k][1]); else d.visible = false; }); }
+  diceCount(D.DICE);
+  const live = () => dice.slice(0, nDice);
   const UP = new THREE.Vector3(0, 1, 0), qA = new THREE.Quaternion(), qB = new THREE.Quaternion();
   let diceVal = [0, 0], rolling = false;
   function dieQuat(v, yaw, out){ out.setFromUnitVectors(NORM[v], UP); qB.setFromAxisAngle(UP, yaw); return out.premultiply(qB); }
   function faceUp(d){ let best = 0, by = -2; for (const v of [1, 2, 3, 4, 5, 6]){ const y = tmpV2.copy(NORM[v]).applyQuaternion(d.quaternion).y; if (y > by){ by = y; best = v; } } return best; }
   function setDice(d, force){
     if (dead || rolling) return;
-    if (!d || !d[0] || !d[1]){ if (diceVal[0] || !dice[0].visible){ diceVal = [0, 0]; dice.forEach((x, k) => { x.visible = true; x.position.copy(x.userData.rest); dieQuat(k ? 2 : 5, k ? -.5 : .35, x.quaternion); }); invalidate(); } return; }   // nobody has rolled yet: the dice just sit in the tray
-    if (!force && d[0] === diceVal[0] && d[1] === diceVal[1] && dice[0].visible) return;
-    diceVal = [d[0], d[1]];
-    dice.forEach((x, k) => { x.visible = true; x.position.copy(x.userData.rest); dieQuat(d[k], k ? -.5 : .35, x.quaternion); });
+    const was = nDice; diceCount(d && d.length === 3 ? 3 : D.DICE);
+    if (!d || !d[0] || !d[1]){ if (diceVal[0] || !dice[0].visible || was !== nDice){ diceVal = [0, 0]; live().forEach((x, k) => { x.visible = true; x.position.copy(x.userData.rest); dieQuat([5, 2, 3][k], [.35, -.5, .2][k], x.quaternion); }); invalidate(); } return; }   // nobody has rolled yet: the dice just sit in the tray
+    if (!force && was === nDice && d.every((v, k) => v === diceVal[k]) && dice[0].visible) return;
+    diceVal = d.slice(0, nDice);
+    live().forEach((x, k) => { x.visible = true; x.position.copy(x.userData.rest); dieQuat(d[k] || 1, [.35, -.5, .2][k], x.quaternion); });
     invalidate();
   }
   // hold to roll: the dice lift out of the tray and shiver harder the more power is charged
@@ -1049,7 +1057,7 @@ export function createBoard3D(o){
     if (p == null){ if (charging != null){ charging = null; dieMats.forEach(mt => { mt.emissiveIntensity = 0; }); setDice(diceVal[0] ? diceVal : null, true); } return; }
     charging = p;
     const t = performance.now() / 1000;
-    dice.forEach((x, k) => {
+    live().forEach((x, k) => {
       x.visible = true; const r = x.userData.rest;
       x.position.set(r.x + Math.sin(t * 37 + k) * .025 * p, DIE / 2 + .05 + p * .32 + Math.sin(t * 9 + k * 2) * .03, r.z + Math.cos(t * 31 + k) * .025 * p);
       x.rotation.set(Math.sin(t * 5 + k) * p * .5, t * (1 + p * 3) + k, Math.cos(t * 4 + k) * p * .4);
@@ -1069,7 +1077,8 @@ export function createBoard3D(o){
     if (dead) return;
     charging = null; dieMats.forEach(mt => { mt.emissiveIntensity = 0; });
     if (!m || lost || calm || document.hidden){ rolling = false; setDice(d, true); if (calm && m && !lost) await pause(.25 * m); return; }
-    rolling = true; diceVal = [d[0], d[1]];
+    diceCount(d.length === 3 ? 3 : 2);
+    rolling = true; diceVal = d.slice();
     // power only changes how the throw looks and feels. The numbers come from the game's own random dice before this runs
     const P = pow == null ? .5 : clamp(pow, 0, 1), far = .45 + P * 1.05, bf = .45 + P * 1.1;
     const dur = m <= .3 ? .26 : .98 * m * (.8 + P * .5), jobs = [];
@@ -1084,7 +1093,7 @@ export function createBoard3D(o){
       if (P > .8) burst({pos:pos.clone().setY(.12), count:Math.round(10 + P * 14), color:0xfff1c8, speed:1.2 + P * 1.6, up:1.4 + P, size:.08, life:.45});
     };
     try {
-      dice.forEach((die, k) => {
+      live().forEach((die, k) => {
         const rest = die.userData.rest.clone(); rest.x += (Math.random() - .5) * .34; rest.z += (Math.random() - .5) * .3;
         const start = new THREE.Vector3(rest.x + (4.6 + k * .5) * far, 0, rest.z + (3.4 - k * .9) * far), dirv = rest.clone().sub(start).setY(0).normalize();
         const axis = new THREE.Vector3(dirv.z, 0, -dirv.x).add(new THREE.Vector3((Math.random() - .5) * .5, (Math.random() - .5) * .5, (Math.random() - .5) * .5)).normalize();
@@ -1102,10 +1111,10 @@ export function createBoard3D(o){
     if (d[0] === d[1]){
       const c = dice[0].position.clone().add(dice[1].position).multiplyScalar(.5);
       flash(c, 0xffd35a, 90, .5); shock(c, 0xffd35a, 5, .55); burst({pos:c.clone().setY(.4), count:26, color:0xffd35a, speed:2.2, up:2.6, size:.13, life:.8});
-      tween(.5 * Math.max(m, .4), (e, p) => { const s = Math.sin(Math.PI * p); dieMats.forEach(mt => { mt.emissiveIntensity = s * .9; }); dice.forEach(x => { x.position.y = DIE / 2 + s * .35; }); }, ease.lin).then(() => dieMats.forEach(mt => { mt.emissiveIntensity = 0; }));
+      tween(.5 * Math.max(m, .4), (e, p) => { const s = Math.sin(Math.PI * p); dieMatsW.forEach(mt => { mt.emissiveIntensity = s * .9; }); dice.slice(0, 2).forEach(x => { x.position.y = DIE / 2 + s * .35; }); }, ease.lin).then(() => dieMats.forEach(mt => { mt.emissiveIntensity = 0; }));
     }
   }
-  const diceFaces = () => dice.map(d => d.visible ? faceUp(d) : 0);   // read back from the meshes, for tests
+  const diceFaces = () => live().map(d => d.visible ? faceUp(d) : 0);   // read back from the meshes, for tests
 
   /* ---------- decks + the drawn card ---------- */
   const DECK = {scout:{x:-2.85, col:'#ff8a2b', deep:'#a34c0c', icon:'phone', name:'SCOUT CALL'}, fridge:{x:2.85, col:'#4fb3ff', deep:'#14508a', icon:'fridge', name:'BREAK ROOM FRIDGE'}};

@@ -28,6 +28,7 @@ function rnd(s){
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 const die = s => (s.force && s.force.length) ? s.force.shift() : 1 + Math.floor(rnd(s) * 6);   // force: test hook only
+const rollAll = s => Array.from({length: D.DICE === 3 ? 3 : 2}, () => die(s));
 function shuffled(s, n){
   const a = Array.from({length:n}, (_, i) => i);
   for (let i = n - 1; i > 0; i--){ const j = Math.floor(rnd(s) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -55,7 +56,7 @@ function newGame(cfg){
       color: p.color || D.colors[i % 6], cash: opts.cash, pos: 0, jail: 0, cards: [], out: false})),
     own: Array(n).fill(-1), bld: Array(n).fill(0), mort: Array(n).fill(false),
     bank: {h: HOUSES, H: HOTELS},
-    cur: 0, phase: 'roll', dice: [0, 0], dbl: 0, again: false,
+    cur: 0, phase: 'roll', dice: Array(D.DICE || 2).fill(0), dbl: 0, again: false,
     buy: -1, auction: null, aq: [], debts: [], resume: null, trades: [], tradeN: 0,
     decks: null, card: null, jackpot: 0, round: 1, turnNo: 1, timeUp: false, over: null,
     log: [], logN: 0
@@ -114,7 +115,7 @@ function rentFor(s, i, mod){
   if (sp.k === 'prop'){ const b = s.bld[i]; return b ? sp.rent[b] : sp.rent[0] * (ownsGroup(s, o, sp.g) ? 2 : 1); }
   if (sp.k === 'transit') return 25 * (1 << (countKind(s, o, 'transit') - 1)) * (mod.near === 'transit' ? 2 : 1);
   if (sp.k === 'util'){
-    const sum = mod.dice || (s.dice[0] + s.dice[1]);
+    const sum = mod.dice || s.dice.reduce((t, v) => t + v, 0);
     return sum * (mod.near === 'util' || countKind(s, o, 'util') >= 2 ? 10 : 4);
   }
   return 0;
@@ -241,7 +242,7 @@ function land(s, pid, ev, md){
   if (o === pid) return;
   if (s.mort[i]){ ev.push({t:'mortfree', pid, sp:i}); log(s, `${sp.name} is mortgaged. No rent for ${nm(s, o)}.`); return; }
   if (sp.k === 'util' && md.near === 'util'){
-    const d = [die(s), die(s)]; md = Object.assign({}, md, {dice: d[0] + d[1]});
+    const d = rollAll(s); md = Object.assign({}, md, {dice: d.reduce((t, v) => t + v, 0)});
     ev.push({t:'roll', pid, d, util:true});
   }
   const amt = rentFor(s, i, md);
@@ -419,24 +420,24 @@ const A = {
   roll(s, pid, a, ev){
     if (s.phase !== 'roll' || pid !== s.cur) return 'Not your roll';
     const p = s.players[pid];
-    const d1 = die(s), d2 = die(s), dbl = d1 === d2;
-    s.dice = [d1, d2];
+    const d = rollAll(s), [d1, d2] = d, dbl = d1 === d2, tot = d.reduce((t, v) => t + v, 0);
+    s.dice = d;
     const pow = typeof a.pow === 'number' && a.pow >= 0 && a.pow <= 1 ? Math.round(a.pow * 100) / 100 : undefined;
-    ev.push({t:'roll', pid, d:[d1, d2], pow});
-    log(s, `${p.name} rolls ${d1} + ${d2}${dbl ? ', doubles' : ''}.`);
+    ev.push({t:'roll', pid, d, pow});
+    log(s, `${p.name} rolls ${d.join(' + ')}${d.length > 2 ? ` = ${tot}` : ''}${dbl ? ', doubles' : ''}.`);
     s.phase = 'resolve';
     if (p.jail){
-      if (dbl){ p.jail = 0; s.again = false; ev.push({t:'unjail', pid, how:'doubles'}); log(s, `${p.name} rolls out of Benched.`); moveBy(s, pid, d1 + d2, ev); }
+      if (dbl){ p.jail = 0; s.again = false; ev.push({t:'unjail', pid, how:'doubles'}); log(s, `${p.name} rolls out of Benched.`); moveBy(s, pid, tot, ev); }
       else if (p.jail >= 3){
         p.jail = 0; ev.push({t:'unjail', pid, how:'forced'}); log(s, `${p.name} has to pay $${JAIL_FEE} to leave Benched.`);
-        if (charge(s, pid, JAIL_FEE, feeTo(s), 'jail')) moveBy(s, pid, d1 + d2, ev);
-        else s.resume = {pid, n: d1 + d2};
+        if (charge(s, pid, JAIL_FEE, feeTo(s), 'jail')) moveBy(s, pid, tot, ev);
+        else s.resume = {pid, n: tot};
       } else { p.jail++; ev.push({t:'stay', pid}); }
     } else if (dbl){
       s.dbl++;
       if (s.dbl >= 3){ sendJail(s, pid, ev, 'speeding'); }
-      else { s.again = true; moveBy(s, pid, d1 + d2, ev); }
-    } else { s.again = false; moveBy(s, pid, d1 + d2, ev); }
+      else { s.again = true; moveBy(s, pid, tot, ev); }
+    } else { s.again = false; moveBy(s, pid, tot, ev); }
     advance(s, ev);
   },
   jailPay(s, pid, a, ev){
