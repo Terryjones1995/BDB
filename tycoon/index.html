@@ -71,6 +71,10 @@
 .sp.owned .pr{visibility:hidden}
 .sp.mort .in{opacity:.38;filter:grayscale(.7)}
 .sp.mort::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,rgba(20,26,43,.18) 0 4px,transparent 4px 9px);pointer-events:none}
+.sp.step{animation:spStep .45s ease-out}
+.sp.land{z-index:3;animation:spLand 1.1s ease-out}
+@keyframes spStep{0%{box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--pc) 45%,transparent)}100%{box-shadow:inset 0 0 0 999px transparent}}
+@keyframes spLand{0%{transform:scale(1);box-shadow:0 0 0 0 var(--pc),inset 0 0 0 999px color-mix(in srgb,var(--pc) 55%,transparent)}25%{transform:scale(1.12);box-shadow:0 0 26px 8px var(--pc),inset 0 0 0 999px color-mix(in srgb,var(--pc) 40%,transparent)}100%{transform:scale(1);box-shadow:0 0 0 0 transparent,inset 0 0 0 999px transparent}}
 .sp.hl{z-index:2;box-shadow:inset 0 0 0 max(2px,calc(var(--u)*.06)) var(--gold),0 0 18px rgba(242,193,78,.7)}
 .sp.c .in{width:var(--c);height:var(--c);justify-content:center;gap:calc(var(--u)*.06);padding:calc(var(--u)*.1)}
 .sp.c .ic{width:calc(var(--u)*.78);height:calc(var(--u)*.78)}
@@ -508,6 +512,6 @@
 </div>
 <div class="toasts" id="toasts"></div>
 
-<script type="module" src="game.js?v=1204"></script>
+<script type="module" src="game.js?v=1205"></script>
 </body>
 </html>

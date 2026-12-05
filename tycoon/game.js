@@ -72,7 +72,7 @@ const can3D = () => glOK && !b3Bad && !FORCE_FLAT;
 const want3D = () => can3D() && boardPref === '3d';
 function loadB3(){
   if (B3mod || !want3D()) return Promise.resolve(B3mod);
-  return b3Wait || (b3Wait = import('./board3d.js?v=1204').then(m => { B3mod = m; return m; }).catch(e => { console.warn('3D board unavailable, using the flat one', e); b3Bad = true; return null; }));
+  return b3Wait || (b3Wait = import('./board3d.js?v=1205').then(m => { B3mod = m; return m; }).catch(e => { console.warn('3D board unavailable, using the flat one', e); b3Bad = true; return null; }));
 }
 
 /* extra sounds for the table (the kit has beeps; these are the wooden ones). Follows the kit's mute. */
@@ -829,6 +829,7 @@ async function playEvents(s, ev){
         for (let k = 1; k <= n; k++){
           vpos[e.pid] = ((e.from + dir * k) % S.length + S.length) % S.length;
           placeTokens();
+          const se = spEls[vpos[e.pid]]; if (se && !BDB.reduced){ se.el.style.setProperty('--pc', s.players[e.pid].color); se.el.classList.remove('step', 'land'); void se.el.offsetWidth; se.el.classList.add(k === n ? 'land' : 'step'); }
           const t = tokEls[e.pid]; if (t){ t.classList.remove('hop'); void t.offsetWidth; t.classList.add('hop'); }
           if (k % 2) BDB.sfx.tick();
           await wait(step);

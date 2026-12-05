@@ -714,7 +714,9 @@ export function createBoard3D(o){
       if (calm){ await fadeMove(tk, pid); settleAll(false, to); if (passes && onGo) onGo(); return; }
       if (m <= .3){                                // turbo: one skim to the spot
         const s = slotOf(pid); settleAll(true, to);
+        if (tk.color) sparks(tk.root.position, tk.color, 6);
         await hop(tk, s, .2, cnt > 3 ? .7 : .35, {yawTo:restYaw(tk)}); snd('tap'); if (passes && onGo) onGo();
+        tileFlash(to, tk.color || 0xffd35a, .6, .6);
         tk.body.scale.set(1, 1, 1); tk.body.rotation.x = 0; tk.body.position.y = 0;
         return;
       }
@@ -728,11 +730,13 @@ export function createBoard3D(o){
         let target = lanePt(idx);
         if (last){ settleAll(true, to); target = slotOf(pid); }
         const d = Math.max(.05, durs[k - 1] * f) * m, tiny = d < .09 * m;
-        const arc = k === 1 && wasJail ? 1.05 : last ? .52 : tiny ? .2 : .36;
-        focusOn(target);
-        await hop(tk, target, last ? d * 1.25 : d, arc, last ? {spin:cnt > 1 && !tiny, yawTo:restYaw(tk)} : {});
+        const arc = k === 1 && wasJail ? 1.05 : last ? .62 : tiny ? .2 : .36;
+        focusOn(target, last ? .34 : .28);
+        if (tk.color && (!tiny || k % 2)) sparks(tk.root.position, tk.color, last ? 10 : 6);
+        await hop(tk, target, last ? d * 1.3 : d, arc, last ? {spin:cnt > 1 && !tiny, yawTo:restYaw(tk)} : {});
         if (!tiny || k % 2 === 0 || last) snd('tap');
         if (!tiny || last) puff(target, last ? 9 : 5);
+        if (last) landFx(idx, tk, target); else tileFlash(idx, tk.color || 0xffd35a, tiny ? .35 : .5, tiny ? .4 : .55);
         if (idx === 0 && dir > 0 && onGo) onGo();
       }
       await bounceBack(tk);
@@ -805,6 +809,32 @@ export function createBoard3D(o){
     r.rotation.x = -Math.PI / 2; r.position.set(pos.x, .03, pos.z); r.renderOrder = 4; scene.add(r);
     tween(dur, p => { r.scale.setScalar(1 + p * max); r.material.opacity = 1 - p; }, ease.out).then(() => { scene.remove(r); r.material.dispose(); });
   }
+  /* move effects: each space lights up in the player's colour as the token lands on it, sparks trail off every hop,
+     and the final space gets a light beam, a ring and a glow that lingers */
+  function tileFlash(i, color, dur = .5, peak = .6){
+    if (calm || dead || lost) return;
+    const mat = new THREE.MeshBasicMaterial({color, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending});
+    const d = decal(mat, i, .015, .05); d.renderOrder = 4; scene.add(d);
+    tween(dur, (e, p) => { mat.opacity = peak * (p < .12 ? p / .12 : Math.pow(1 - (p - .12) / .88, 1.6)); }, ease.lin).then(() => { scene.remove(d); mat.dispose(); });
+  }
+  const beamTex = (() => { const c = canvas(8, 128), x = c.getContext('2d'), g = x.createLinearGradient(0, 128, 0, 0);
+    g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(.3, 'rgba(255,255,255,.4)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 8, 128); return ctex(c, 1); })();
+  const beamG = G('beamG', () => { const g = new THREE.CylinderGeometry(.36, .46, 2.4, 32, 1, true); g.translate(0, 1.2, 0); return g; });
+  function beam(i, color, at){
+    if (calm || dead || lost) return;
+    const c = cellOf(i), mat = new THREE.MeshBasicMaterial({map:beamTex, color, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide});
+    const m = new THREE.Mesh(beamG, mat); m.position.set(at ? at.x : c.x, .01, at ? at.z : c.z); m.renderOrder = 5; scene.add(m);
+    const w = c.s === 'c' ? 1.5 : 1; m.scale.set(w, .01, w);
+    tween(1.4, (e, p) => { m.scale.y = Math.max(.01, ease.out(Math.min(1, p * 4))); mat.opacity = (p < .15 ? p / .15 : Math.pow(1 - (p - .15) / .85, 1.3)); m.rotation.y = p * 1.5; }, ease.lin).then(() => { scene.remove(m); mat.dispose(); });
+  }
+  function sparks(pos, color, n = 7){ burst({pos:new THREE.Vector3(pos.x, .16, pos.z), count:n + 4, color, speed:.6, up:1.2, gravity:.9, size:.14, life:.65, spread:1}); }
+  function landFx(i, tk, at){
+    const col = tk.color || new THREE.Color(0xffd35a);
+    tileFlash(i, col, 1.8, 1); beam(i, col, at);
+    shock(at, col, 3.2, .55); flash(at, col, 70, .5);
+    burst({pos:new THREE.Vector3(at.x, .3, at.z), count:16, colors:[col.getStyle(), '#ffffff', '#ffd35a'], speed:1.5, up:2.4, size:.11, life:.7});
+  }
+
   function flash(pos, color, intensity = 60, dur = .4){
     if (calm || dead || lost) return;
     const l = new THREE.PointLight(color, intensity, 9, 1.5); l.position.set(pos.x, 1.3, pos.z); scene.add(l);
@@ -1282,7 +1312,7 @@ export function createBoard3D(o){
     for (const tk of toks){ if (!tk) continue; scene.remove(tk.root); if (tk.own) tk.own.forEach(m => m.dispose()); }
     toks.length = 0; tpos.length = 0; tjail.length = 0;
     fGoal.set(0, 0, 0); fCur.set(0, 0, 0); zGoal = zCur = 0; shakeAmt = 0;
-    s.players.forEach((p, i) => { toks[i] = makeToken(p, i); tpos[i] = vp ? vp[i] : p.pos; tjail[i] = vj ? !!vj[i] : !!p.jail; if (p.out){ toks[i].gone = true; toks[i].root.visible = false; } });
+    s.players.forEach((p, i) => { toks[i] = makeToken(p, i); toks[i].color = new THREE.Color(p.color); tpos[i] = vp ? vp[i] : p.pos; tjail[i] = vj ? !!vj[i] : !!p.jail; if (p.out){ toks[i].gone = true; toks[i].root.visible = false; } });
     custom = false; flying = false; controls.enabled = true;
     resize();
     setHome(viewHome());
