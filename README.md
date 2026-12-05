@@ -29,6 +29,16 @@ Mahjong solitaire with cats instead of BDB, on a 3D table: one self-contained pa
 - BDB trash talks every capture and calls out forced mates ("Mate in 4. Trash can.")
 - Undo, hints, promotion picker, and the full rules (castling, en passant, draws)
 
+## Charleston Checkers (`/checkers`)
+3D checkers against BDB on the same court as the chess board, built from the chess page (same arena, dock, trash talk rail and settings).
+- American checkers rules (`checkers/rules.js`): Orange moves first, jumps are forced, a jump has to be finished,
+  a man that reaches the far row is kinged and his move ends there. Draw on a third repetition or 40 moves each without a jump or a man moving
+- Play BDB: five levels. Rec League, JV and Varsity search a fixed depth and play loose on purpose; D1 and Pro think for 0.8 s and 2 s
+  (`checkers/ai.js`, alpha-beta in a Web Worker)
+- Play friends online through the chess lobby code, in its own `checkers` room: challenges, invite links, clocks, chat, draw offers, rematches
+- Orange pieces are basketballs, Ivory pieces say 2.0 PPG, and every king gets a gold crown with BDB's face. Single jumps, double jumps,
+  triple jumps and kings all get their own banner and effect
+
 ## More games
 Each lives in its own folder and saves a top 5 on the device.
 - `freethrow/` Free Throw Frenzy: 60-second arcade hoops with real ball physics

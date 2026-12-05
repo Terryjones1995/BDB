@@ -26,6 +26,7 @@ export function initOnline(G){
   const params = new URLSearchParams(location.search);
   const local = params.get('net') === 'local';
   const invPrefix = (G.lobbyRoom && G.lobbyRoom !== 'lobby' ? G.lobbyRoom + '-' : '') + 'inv-';
+  const CN = G.colorNames || {w:'White', b:'Black'};   // checkers calls its sides Orange and Ivory
 
   let net = null, lobby = null, state = 'connecting';
   let myName = clean(G.store.get('cc-name'), 24) || `${pick(A)} ${pick(B)} ${10 + Math.floor(Math.random()*90)}`;
@@ -136,7 +137,7 @@ export function initOnline(G){
       if (typeof d.id !== 'string' || incoming.has(d.id)) return;
       if (status === 'pvp' && match && !G.isOver()){ room.send('ch-no', {id:d.id, why:'busy'}, from); return; }
       const tc = G.validTc(d.tc);
-      const youPlay = d.color === 'w' ? 'Black' : d.color === 'b' ? 'White' : 'Random colors';
+      const youPlay = d.color === 'w' ? CN.b : d.color === 'b' ? CN.w : 'Random colors';
       const entry = {from};
       entry.toast = toast({
         title: `${who} challenges you`, sub: `${G.tcName(tc)} · ${d.color === 'r' ? youPlay : 'You play ' + youPlay}`,
@@ -274,7 +275,7 @@ export function initOnline(G){
     }
   }
   seg($('onTc'), G.tcOptions().filter(([k]) => k !== 'off').concat([['off','No clock']]), 'tc');
-  seg($('onColor'), [['r','Random'],['w','White'],['b','Black']], 'color');
+  seg($('onColor'), [['r','Random'],['w',CN.w],['b',CN.b]], 'color');
 
   function paint(){
     const others = [...peers].filter(([, p]) => p);
@@ -308,7 +309,7 @@ export function initOnline(G){
     $('onInviteBox').hidden = !hosting;
     $('onInvite').hidden = !!hosting;
     $('onInvite').disabled = state !== 'ready' || busyMe;
-    if (hosting){ $('onLink').value = inviteUrl(invite.code); $('onInviteMeta').textContent = `${G.tcName(invite.tc)} · ${invite.color === 'r' ? 'Random colors' : invite.color === 'w' ? 'You play White' : 'You play Black'} · Waiting for your friend…`; }
+    if (hosting){ $('onLink').value = inviteUrl(invite.code); $('onInviteMeta').textContent = `${G.tcName(invite.tc)} · ${invite.color === 'r' ? 'Random colors' : invite.color === 'w' ? 'You play ' + CN.w : 'You play ' + CN.b} · Waiting for your friend…`; }
   }
   $('onInvite').onclick = createInvite;
   $('onCancelInvite').onclick = cancelInvite;
