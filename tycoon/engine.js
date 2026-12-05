@@ -5,10 +5,14 @@
 'use strict';
 const TY = G.TY = G.TY || {};
 const D = TY.data;
-const S = D.spaces, GR = D.groups;
+const S = D.spaces, GR = D.groups;     // live arrays: their contents follow the board of the game being played
+const N = () => D.N;
+const mod = i => ((i % D.N) + D.N) % D.N;
+/* point the shared board at this game's board (cheap when it already is) */
+function bind(s){ if (s && s.board) D.useBoard(s.board); }
 const BANK = -1, JACK = -2;
 const HOUSES = 32, HOTELS = 12, GO_PAY = 200, JAIL_FEE = 50;
-const isOwnable = i => S[i] && (S[i].k === 'prop' || S[i].k === 'transit' || S[i].k === 'util');
+const isOwnable = i => Number.isInteger(i) && !!S[i] && (S[i].k === 'prop' || S[i].k === 'transit' || S[i].k === 'util');
 const mortVal = i => S[i].price / 2;
 const unmortCost = i => Math.ceil(S[i].price * 11 / 20);   // mortgage value plus 10%, in whole dollars
 const interest = i => Math.ceil(S[i].price / 20);
@@ -33,27 +37,45 @@ function shuffled(s, n){
 /* ---------- new game ---------- */
 function newGame(cfg){
   const o = cfg.opts || {};
+  const board = cfg.board && Array.isArray(cfg.board.spaces) ? cfg.board : D.makeBoard(40);
+  D.useBoard(board);
+  const n = board.spaces.length;
   const opts = {
     cash: [1000, 1500, 2000, 2500].includes(o.cash) ? o.cash : 1500,
-    jackpot: !!o.jackpot,
+    jackpot: o.jackpot !== false,
     auctions: o.auctions !== false,
+    offers: [0, 1, 2].includes(o.offers) ? o.offers : 1,      // how often bots send offers to people: never, now and then, often
     limitMin: [0, 20, 30, 45, 60, 90].includes(o.limitMin) ? o.limitMin : 0,
     limitRounds: [0, 15, 20, 25, 30, 40].includes(o.limitRounds) ? o.limitRounds : 0
   };
   const s = {
-    v: 1, seq: 0, rng: (cfg.seed >>> 0) || 1,
-    opts,
+    v: 2, seq: 0, rng: (cfg.seed >>> 0) || 1, gid: String(cfg.gid || ((cfg.seed >>> 0) || 1).toString(36)).slice(0, 16),
+    opts, board,
     players: cfg.players.map((p, i) => ({name: String(p.name || 'Player ' + (i + 1)).slice(0, 24), token: p.token || D.tokens[i % 6].id,
       color: p.color || D.colors[i % 6], cash: opts.cash, pos: 0, jail: 0, cards: [], out: false})),
-    own: Array(40).fill(-1), bld: Array(40).fill(0), mort: Array(40).fill(false),
+    own: Array(n).fill(-1), bld: Array(n).fill(0), mort: Array(n).fill(false),
     bank: {h: HOUSES, H: HOTELS},
     cur: 0, phase: 'roll', dice: [0, 0], dbl: 0, again: false,
-    buy: -1, auction: null, aq: [], debts: [], resume: null, trade: null, tradeN: 0,
+    buy: -1, auction: null, aq: [], debts: [], resume: null, trades: [], tradeN: 0,
     decks: null, card: null, jackpot: 0, round: 1, turnNo: 1, timeUp: false, over: null,
     log: [], logN: 0
   };
   s.decks = {scout: shuffled(s, D.cards.scout.length), fridge: shuffled(s, D.cards.fridge.length)};
-  log(s, `Game on. ${s.players.length} players, $${opts.cash} each. ${s.players[0].name} rolls first.`);
+  log(s, `Game on. ${board.n !== 40 || /custom/.test(board.name) ? board.name + ' board, ' : ''}${s.players.length} players, $${opts.cash} each. ${s.players[0].name} rolls first.`);
+  return s;
+}
+/* older saves: one trade slot, no board, short decks */
+function migrate(s){
+  if (!s || typeof s !== 'object') return s;
+  if (!s.board) s.board = D.makeBoard(40);
+  bind(s);
+  if (!Array.isArray(s.trades)){ s.trades = s.trade ? [s.trade] : []; delete s.trade; }
+  if (!s.gid) s.gid = 'old' + (s.rng >>> 0).toString(36);
+  for (const deck of ['scout', 'fridge']){
+    const have = new Set(s.decks[deck]), held = s.players.reduce((t, p) => t + p.cards.filter(c => c === deck).length, 0);
+    const fid = freeId(deck);
+    for (let id = 0; id < D.cards[deck].length; id++) if (!have.has(id) && !(id === fid && held)) s.decks[deck].splice(Math.floor(rnd(s) * (s.decks[deck].length + 1)), 0, id);
+  }
   return s;
 }
 
@@ -70,7 +92,7 @@ function setsOf(s, pid){ return GR.map((g, i) => i).filter(g => ownsGroup(s, pid
 function worth(s, pid){
   const p = s.players[pid]; if (p.out) return 0;
   let w = p.cash;
-  for (let i = 0; i < 40; i++) if (s.own[i] === pid){
+  for (let i = 0; i < N(); i++) if (s.own[i] === pid){
     w += s.mort[i] ? mortVal(i) : S[i].price;
     if (s.bld[i]) w += s.bld[i] * GR[S[i].g].hc;
   }
@@ -79,7 +101,7 @@ function worth(s, pid){
 /* cash you could raise right now: sell every building at half, mortgage everything */
 function liquid(s, pid){
   let v = s.players[pid].cash;
-  for (let i = 0; i < 40; i++) if (s.own[i] === pid){
+  for (let i = 0; i < N(); i++) if (s.own[i] === pid){
     if (s.bld[i]) v += s.bld[i] * GR[S[i].g].hc / 2;
     if (!s.mort[i]) v += mortVal(i);
   }
@@ -143,7 +165,7 @@ function canUnmortgage(s, pid, i){
 function cleanSide(x){
   x = x && typeof x === 'object' ? x : {};
   const cash = isInt(x.cash) && x.cash > 0 ? Math.min(x.cash, 1e6) : 0;
-  const props = Array.isArray(x.props) ? [...new Set(x.props.filter(i => isInt(i) && isOwnable(i)))].sort((a, b) => a - b).slice(0, 28) : [];
+  const props = Array.isArray(x.props) ? [...new Set(x.props.filter(i => isInt(i) && isOwnable(i)))].sort((a, b) => a - b).slice(0, 44) : [];
   const cards = isInt(x.cards) && x.cards > 0 ? Math.min(x.cards, 2) : 0;
   return {cash, props, cards};
 }
@@ -165,20 +187,25 @@ function validTrade(s, from, to, give, get){
 }
 
 /* ---------- movement and landing ---------- */
-function passGo(s, pid, ev){ s.players[pid].cash += GO_PAY; ev.push({t:'go', pid, amt:GO_PAY}); log(s, `${nm(s, pid)} clocks in and collects $${GO_PAY}.`); }
-function moveBy(s, pid, n, ev, mod){
+/* passing Clock In pays GO_PAY, landing right on it pays double */
+function passGo(s, pid, ev, exact){
+  const amt = exact ? GO_PAY * 2 : GO_PAY;
+  s.players[pid].cash += amt; ev.push({t:'go', pid, amt, exact:!!exact});
+  log(s, exact ? `${nm(s, pid)} lands right on Clock In. Double pay: $${amt}.` : `${nm(s, pid)} clocks in and collects $${amt}.`);
+}
+function moveBy(s, pid, n, ev, md){
   const p = s.players[pid], from = p.pos;
-  const to = ((from + n) % 40 + 40) % 40;
+  const to = mod(from + n);
   ev.push({t:'move', pid, from, to, n});
   p.pos = to;
-  if (n > 0 && to < from) passGo(s, pid, ev);
-  land(s, pid, ev, mod || {});
+  if (n > 0 && to < from) passGo(s, pid, ev, to === 0);
+  land(s, pid, ev, md || {});
 }
-function moveTo(s, pid, to, ev, mod){ moveBy(s, pid, ((to - s.players[pid].pos) % 40 + 40) % 40, ev, mod); }
+function moveTo(s, pid, to, ev, md){ moveBy(s, pid, mod(to - s.players[pid].pos), ev, md); }
 function sendJail(s, pid, ev, why){
   const p = s.players[pid];
   ev.push({t:'jail', pid, from:p.pos, why});
-  p.pos = 10; p.jail = 1;
+  p.pos = D.JAIL; p.jail = 1;
   if (pid === s.cur){ s.again = false; s.dbl = 0; }
   log(s, `${p.name} is Benched${why === 'speeding' ? ' for rolling three doubles' : ''}.`);
 }
@@ -195,7 +222,7 @@ function pay(s, pid, amt, to){
   if (to >= 0) s.players[to].cash += amt;
   else if (to === JACK) s.jackpot += amt;
 }
-function land(s, pid, ev, mod){
+function land(s, pid, ev, md){
   const p = s.players[pid], i = p.pos, sp = S[i];
   switch (sp.k){
     case 'go': case 'jail': return;
@@ -213,14 +240,31 @@ function land(s, pid, ev, mod){
   if (o === -1){ s.phase = 'buy'; s.buy = i; ev.push({t:'offer', pid, sp:i}); return; }
   if (o === pid) return;
   if (s.mort[i]){ ev.push({t:'mortfree', pid, sp:i}); log(s, `${sp.name} is mortgaged. No rent for ${nm(s, o)}.`); return; }
-  if (sp.k === 'util' && mod.near === 'util'){
-    const d = [die(s), die(s)]; mod = Object.assign({}, mod, {dice: d[0] + d[1]});
+  if (sp.k === 'util' && md.near === 'util'){
+    const d = [die(s), die(s)]; md = Object.assign({}, md, {dice: d[0] + d[1]});
     ev.push({t:'roll', pid, d, util:true});
   }
-  const amt = rentFor(s, i, mod);
+  const amt = rentFor(s, i, md);
   ev.push({t:'rent', pid, to:o, sp:i, amt});
   log(s, `${p.name} pays ${nm(s, o)} $${amt} at ${sp.name}.`);
   charge(s, pid, amt, o, 'rent');
+}
+/* where a goto card sends you on this board */
+function cardTarget(c){
+  if (c.to === 'go') return 0;
+  if (c.to === 'top'){ let best = -1; S.forEach((x, i) => { if (x.k === 'prop' && (best < 0 || x.price >= S[best].price)) best = i; }); return best; }
+  if (c.to === 'rail1') return S.findIndex(x => x.k === 'transit');
+  const m = /^s(\d)p(\d)$/.exec(c.to || '');
+  if (m){
+    const side = +m[1], n = +m[2], props = [];
+    for (let i = side * D.SIDE + 1; i < (side + 1) * D.SIDE; i++) if (S[i].k === 'prop') props.push(i);
+    return props[Math.min(n, props.length) - 1];
+  }
+  return isInt(c.to) && S[c.to] ? c.to : 0;
+}
+function cardText(deck, id){
+  const c = D.cards[deck] && D.cards[deck][id]; if (!c) return '';
+  return c.x.replace('{sp}', () => c.k === 'goto' ? S[cardTarget(c)].name : '').replace('{go2}', GO_PAY * 2).replace('{go}', GO_PAY);
 }
 function drawCard(s, pid, deck, ev){
   const p = s.players[pid];
@@ -229,22 +273,54 @@ function drawCard(s, pid, deck, ev){
   if (c.k === 'free') p.cards.push(deck); else s.decks[deck].push(id);
   s.card = {deck, id, pid};
   ev.push({t:'card', pid, deck, id});
-  log(s, `${p.name} draws ${D.deckName[deck]}: ${c.x}`);
+  log(s, `${p.name} draws ${D.deckName[deck]}: ${cardText(deck, id)}`);
+  const others = aliveList(s).filter(o => o !== pid);
   switch (c.k){
-    case 'goto': moveTo(s, pid, c.to, ev); break;
-    case 'near': { let i = p.pos; do { i = (i + 1) % 40; } while (S[i].k !== c.w); moveTo(s, pid, i, ev, {near:c.w}); break; }
+    case 'goto': moveTo(s, pid, cardTarget(c), ev); break;
+    case 'near': { let i = p.pos; do { i = mod(i + 1); } while (S[i].k !== c.w); moveTo(s, pid, i, ev, {near:c.w}); break; }
+    case 'nearProp': {
+      let i = p.pos, k = 0;
+      do { i = mod(i + 1); k++; } while (k < N() && !(S[i].k === 'prop' && s.own[i] === -1));
+      if (k < N()) moveTo(s, pid, i, ev); else { ev.push({t:'nothing', pid}); log(s, 'Every street is taken. Nothing happens.'); }
+      break;
+    }
+    case 'fwd': moveBy(s, pid, c.n, ev); break;
     case 'back': moveBy(s, pid, -c.n, ev); break;
     case 'jail': sendJail(s, pid, ev, 'card'); break;
+    case 'again': if (pid === s.cur && !p.jail){ s.again = true; ev.push({t:'again', pid}); } break;
     case 'money': if (c.amt > 0) p.cash += c.amt; else charge(s, pid, -c.amt, feeTo(s), 'card'); break;
+    case 'perProp': {
+      const n = s.own.filter(o => o === pid).length, amt = Math.abs(c.amt) * n;
+      if (!amt) break;
+      log(s, `${p.name} owns ${n} ${n === 1 ? 'property' : 'properties'}: $${amt}.`);
+      if (c.amt > 0) p.cash += amt; else charge(s, pid, amt, feeTo(s), 'card');
+      break;
+    }
+    case 'rich': {
+      if (!others.length) break;
+      const r = others.reduce((a, b) => s.players[b].cash > s.players[a].cash ? b : a);
+      ev.push({t:'pick', pid:r, by:pid, amt:c.amt, pays:true}); log(s, `${nm(s, r)} has the most cash and pays $${c.amt}.`);
+      charge(s, r, c.amt, pid, 'card'); break;
+    }
+    case 'poor': {
+      if (!others.length) break;
+      const r = others.reduce((a, b) => s.players[b].cash < s.players[a].cash ? b : a);
+      ev.push({t:'pick', pid:r, by:pid, amt:c.amt, pays:false}); log(s, `$${c.amt} goes to ${nm(s, r)}.`);
+      charge(s, pid, c.amt, r, 'card'); break;
+    }
+    case 'pot': {
+      if (s.opts.jackpot && s.jackpot > 0){ const amt = Math.floor(s.jackpot / 2); s.jackpot -= amt; p.cash += amt; ev.push({t:'pot', pid, amt}); log(s, `${p.name} takes $${amt} from the Break Room jackpot.`); }
+      else { p.cash += 50; ev.push({t:'pot', pid, amt:50}); log(s, `The jar is empty, so the bank slips ${p.name} $50.`); }
+      break;
+    }
     case 'repair': {
       let h = 0, H = 0;
-      for (let i = 0; i < 40; i++) if (s.own[i] === pid){ if (s.bld[i] === 5) H++; else h += s.bld[i]; }
+      for (let i = 0; i < N(); i++) if (s.own[i] === pid){ if (s.bld[i] === 5) H++; else h += s.bld[i]; }
       const amt = h * c.h + H * c.H;
       if (amt){ log(s, `${p.name} owes $${amt} for repairs.`); charge(s, pid, amt, feeTo(s), 'card'); }
       break;
     }
     case 'each': {
-      const others = aliveList(s).filter(o => o !== pid);
       if (c.amt > 0){ for (const o of others) charge(s, o, c.amt, pid, 'card'); }
       else {
         const amt = -c.amt, total = amt * others.length;
@@ -283,7 +359,7 @@ function finish(s, ev, why){
   const al = aliveList(s);
   let win = al[0];
   for (const i of al) if (w[i] > w[win]) win = i;
-  s.phase = 'over'; s.auction = null; s.trade = null; s.debts = [];
+  s.phase = 'over'; s.auction = null; s.trades = []; s.debts = [];
   s.over = {winner: win, why, worth: w};
   ev.push({t:'over', pid:win, why});
   log(s, why === 'last' ? `${nm(s, win)} is the last one standing and wins.` : `${why === 'time' ? 'Time is up' : 'Last round done'}. ${nm(s, win)} wins on net worth with $${w[win]}.`);
@@ -310,7 +386,7 @@ function bankrupt(s, pid, ev){
   const d = s.debts.shift(), p = s.players[pid];
   const c0 = d.items.length === 1 ? d.items[0].to : BANK;
   const cred = c0 >= 0 && alive(s, c0) ? c0 : BANK;
-  for (let i = 0; i < 40; i++) if (s.own[i] === pid && s.bld[i]){
+  for (let i = 0; i < N(); i++) if (s.own[i] === pid && s.bld[i]){
     p.cash += s.bld[i] * GR[S[i].g].hc / 2;
     if (s.bld[i] === 5) s.bank.H++; else s.bank.h += s.bld[i];
     s.bld[i] = 0;
@@ -319,16 +395,16 @@ function bankrupt(s, pid, ev){
   if (cred >= 0){
     const c = s.players[cred];
     c.cash += p.cash;
-    for (let i = 0; i < 40; i++) if (s.own[i] === pid){ s.own[i] = cred; if (s.mort[i]){ const f = Math.min(c.cash, interest(i)); c.cash -= f; } }
+    for (let i = 0; i < N(); i++) if (s.own[i] === pid){ s.own[i] = cred; if (s.mort[i]){ const f = Math.min(c.cash, interest(i)); c.cash -= f; } }
     c.cards.push(...p.cards);
   } else {
-    for (let i = 0; i < 40; i++) if (s.own[i] === pid){ s.own[i] = -1; s.mort[i] = false; if (s.opts.auctions) s.aq.push(i); }
+    for (let i = 0; i < N(); i++) if (s.own[i] === pid){ s.own[i] = -1; s.mort[i] = false; if (s.opts.auctions) s.aq.push(i); }
     for (const deck of p.cards) s.decks[deck].push(freeId(deck));
   }
   p.cash = 0; p.cards = []; p.out = true; p.jail = 0;
   s.debts = s.debts.filter(x => x.pid !== pid);
   for (const x of s.debts) for (const it of x.items) if (it.to === pid) it.to = BANK;
-  if (s.trade && (s.trade.from === pid || s.trade.to === pid)) s.trade = null;
+  pruneTrades(s);
   if (s.resume && s.resume.pid === pid) s.resume = null;
   if (pid === s.cur) s.again = false;
   ev.push({t:'bankrupt', pid, to:cred});
@@ -345,7 +421,8 @@ const A = {
     const p = s.players[pid];
     const d1 = die(s), d2 = die(s), dbl = d1 === d2;
     s.dice = [d1, d2];
-    ev.push({t:'roll', pid, d:[d1, d2]});
+    const pow = typeof a.pow === 'number' && a.pow >= 0 && a.pow <= 1 ? Math.round(a.pow * 100) / 100 : undefined;
+    ev.push({t:'roll', pid, d:[d1, d2], pow});
     log(s, `${p.name} rolls ${d1} + ${d2}${dbl ? ', doubles' : ''}.`);
     s.phase = 'resolve';
     if (p.jail){
@@ -472,20 +549,28 @@ const A = {
   propose(s, pid, a, ev){
     if (!alive(s, pid)) return 'You are out';
     if (s.phase === 'auction') return 'Wait for the auction to finish';
-    const to = a.to, t = s.trade;
-    if (t && !(t.from === pid || (t.to === pid && to === t.from))) return 'Another trade is already on the table';
+    const to = a.to;
+    let counter = false;
+    if (isInt(a.re)){
+      const t = s.trades.find(x => x.id === a.re);
+      if (!t || t.to !== pid) return 'That offer is gone';
+      if (to !== t.from) return 'A counter goes back to whoever offered';
+      counter = true;
+    }
     const give = cleanSide(a.give), get = cleanSide(a.get);
     const e = validTrade(s, pid, to, give, get); if (e) return e;
-    const counter = !!(t && t.to === pid);
-    s.trade = {id: ++s.tradeN, from:pid, to, give, get, counter, turn:s.turnNo};
-    ev.push({t:'offer-trade', pid, to, counter});
+    // one open offer each way between two players: a new one replaces the old one, a counter replaces the offer it answers
+    s.trades = s.trades.filter(x => !(x.from === pid && x.to === to) && !(counter && x.id === a.re));
+    if (s.trades.length >= 20) return 'Too many offers on the table';
+    const t = {id: ++s.tradeN, from:pid, to, give, get, counter, turn:s.turnNo};
+    s.trades.push(t);
+    ev.push({t:'offer-trade', pid, to, counter, id:t.id});
     log(s, `${nm(s, pid)} ${counter ? 'counters' : 'offers a trade to'} ${nm(s, to)}.`);
   },
   accept(s, pid, a, ev){
-    const t = s.trade;
-    if (!t || t.to !== pid) return 'No offer for you';
-    if (isInt(a.id) && a.id !== t.id) return 'That offer changed. Take another look';
-    s.trade = null;
+    const t = s.trades.find(x => x.to === pid && (!isInt(a.id) || x.id === a.id));
+    if (!t) return isInt(a.id) && s.trades.some(x => x.to === pid) ? 'That offer changed. Take another look' : 'No offer for you';
+    s.trades = s.trades.filter(x => x !== t);
     const e = validTrade(s, t.from, t.to, t.give, t.get);
     if (e){ ev.push({t:'trade-void', pid:t.from, to:t.to}); log(s, `Trade fell through: ${e}.`); return; }
     const A_ = s.players[t.from], B = s.players[t.to];
@@ -498,16 +583,19 @@ const A = {
     ev.push({t:'trade', pid:t.from, to:t.to, give:t.give, get:t.get});
     log(s, `${A_.name} and ${B.name} make a trade.`);
     gainSets(s, t.from, bA, ev); gainSets(s, t.to, bB, ev);
+    pruneTrades(s, ev);
   },
   reject(s, pid, a, ev){
-    const t = s.trade;
-    if (!t || t.to !== pid) return 'No offer for you';
-    s.trade = null; ev.push({t:'reject', pid:t.from, to:pid}); log(s, `${nm(s, pid)} turns down ${nm(s, t.from)}'s offer.`);
+    const t = s.trades.find(x => x.to === pid && (!isInt(a.id) || x.id === a.id));
+    if (!t) return 'No offer for you';
+    s.trades = s.trades.filter(x => x !== t);
+    ev.push({t:'reject', pid:t.from, to:pid, id:t.id}); log(s, `${nm(s, pid)} turns down ${nm(s, t.from)}'s offer.`);
   },
   cancel(s, pid, a, ev){
-    const t = s.trade;
-    if (!t || t.from !== pid) return 'No offer to cancel';
-    s.trade = null; ev.push({t:'cancel-trade', pid});
+    const mine = s.trades.filter(x => x.from === pid && (!isInt(a.id) || x.id === a.id));
+    if (!mine.length) return 'No offer to cancel';
+    s.trades = s.trades.filter(x => !mine.includes(x));
+    ev.push({t:'cancel-trade', pid});
   },
   timeUp(s, pid, a, ev){
     if (pid !== -1) return 'Only the clock can do that';
@@ -520,12 +608,22 @@ function step(state, pid, act){
   if (!state || !act || typeof act !== 'object' || typeof act.t !== 'string' || !Object.prototype.hasOwnProperty.call(A, act.t)) return {err:'Unknown move'};
   if (state.phase === 'over') return {err:'The game is over'};
   if (pid !== -1 && !alive(state, pid)) return {err:'You are out of the game'};
+  bind(state);
   const s = clone(state), ev = [];
   const e = A[act.t](s, pid, act, ev);
   if (e) return {err:e};
   s.seq++;
   return {state:s, ev};
 }
+
+/* offers that can no longer happen (someone is out, a property changed hands) quietly leave the table */
+function pruneTrades(s, ev){
+  const before = s.trades.length;
+  s.trades = s.trades.filter(t => alive(s, t.from) && alive(s, t.to) && t.give.props.every(i => s.own[i] === t.from) && t.get.props.every(i => s.own[i] === t.to));
+  if (ev && s.trades.length < before) ev.push({t:'trades-pruned'});
+}
+const offersTo = (s, pid) => (s.trades || []).filter(t => t.to === pid);
+const offersFrom = (s, pid) => (s.trades || []).filter(t => t.from === pid);
 
 /* who the game is waiting on right now (for the UI and bots) */
 function waitingOn(s){
@@ -535,6 +633,6 @@ function waitingOn(s){
   return [s.cur];
 }
 
-TY.engine = {newGame, step, rentFor, canBuild, canSell, canMortgage, canUnmortgage, validTrade, cleanSide, worth, liquid, ownsGroup, groupBuilt,
+TY.engine = {newGame, migrate, bind, cardText, cardTarget, offersTo, offersFrom, GO_PAY, step, rentFor, canBuild, canSell, canMortgage, canUnmortgage, validTrade, cleanSide, worth, liquid, ownsGroup, groupBuilt,
   setsOf, countKind, waitingOn, unmortCost, mortVal, interest, isOwnable, BANK, JACK, JAIL_FEE};
 })(typeof window !== 'undefined' ? window : globalThis);

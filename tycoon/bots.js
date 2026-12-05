@@ -16,7 +16,7 @@ const LV = {
 /* biggest rent an opponent could charge right now: how much cash a bot should keep around */
 function danger(s, pid){
   let m = 0;
-  for (let i = 0; i < 40; i++){
+  for (let i = 0; i < S.length; i++){
     const o = s.own[i];
     if (o < 0 || o === pid || s.mort[i]) continue;
     const r = S[i].k === 'util' ? 70 : E.rentFor(s, i, {dice:7});
@@ -44,7 +44,8 @@ function value(s, pid, i, lv){
       if (o === pid || s.players[o].out) continue;
       if (others.filter(j => s.own[j] === o).length === others.length) v += sp.price * (lv >= 3 ? 1 : .7);
     }
-    if (sp.g >= 3 && sp.g <= 5) v *= 1.08;   // the middle of the board gets landed on the most
+    const f = sp.g / Math.max(1, GR.length - 1);
+    if (f >= .35 && f <= .72) v *= 1.08;   // the middle of the board gets landed on the most
   } else if (sp.k === 'transit'){
     v += E.countKind(s, pid, 'transit') * 55;
   } else if (sp.k === 'util'){
@@ -56,7 +57,7 @@ function value(s, pid, i, lv){
 /* position score used to judge trades */
 function position(s, own, pid){
   let v = 0;
-  for (let i = 0; i < 40; i++) if (own[i] === pid) v += S[i].price * (s.mort[i] ? .55 : 1);
+  for (let i = 0; i < S.length; i++) if (own[i] === pid) v += S[i].price * (s.mort[i] ? .55 : 1);
   GR.forEach((g, gi) => {
     const n = g.sp.filter(i => own[i] === pid).length, sum = g.sp.reduce((t, i) => t + S[i].price, 0);
     if (n === g.sp.length) v += sum * 1.6 + 200;
@@ -64,7 +65,7 @@ function position(s, own, pid){
   });
   const t = S.filter(x => x.k === 'transit' && own[x.i] === pid).length;
   v += t > 1 ? (t - 1) * 70 : 0;
-  if (S.filter(x => x.k === 'util' && own[x.i] === pid).length === 2) v += 60;
+  if (S.filter(x => x.k === 'util' && own[x.i] === pid).length >= 2) v += 60;
   return v;
 }
 function tradeGain(s, t){
@@ -83,8 +84,7 @@ function leader(s){
 }
 
 /* the bot is t.to: should it take this offer? */
-function judgeTrade(s, pid, lv){
-  const t = s.trade;
+function judgeTrade(s, pid, lv, t){
   const g = tradeGain(s, t);
   const me = g.toGain, them = g.fromGain;
   const p = s.players[pid];
@@ -101,9 +101,32 @@ function judgeTrade(s, pid, lv){
 }
 
 /* build a trade for a set we are one piece away from */
+/* offers to people are rationed so nobody gets buried in pop ups:
+   one bot offer waiting on a person at a time, a cool down after each one (longer when they said no), and a deal they turned down is never sent again */
+const sigOf = (to, give, get) => to + '|' + give.props.join(',') + '|' + get.props.join(',');
+function okTarget(s, pid, o, mem, sig){
+  const sh = mem.shared, humans = mem.humans || [];
+  const n = s.players.filter(p => !p.out).length;
+  if (sh.rejected && sh.rejected[sig] && s.turnNo - sh.rejected[sig] < n * 12) return false;
+  if (!humans.includes(o)) return true;
+  const rate = mem.offerRate == null ? 1 : mem.offerRate;
+  if (!rate) return false;
+  if (s.trades.some(t => t.to === o && !humans.includes(t.from))) return false;
+  const last = sh.lastTo && sh.lastTo[o];
+  if (last && s.turnNo - last < n * (rate === 1 ? 4 : 2)) return false;
+  const no = sh.saidNo && sh.saidNo[pid + ':' + o];
+  if (no && s.turnNo - no < n * 6) return false;
+  return true;
+}
 function proposeTrade(s, pid, lv, mem){
-  if (!LV[lv].trade || s.trade) return null;
+  if (!LV[lv].trade) return null;
   mem.tried = mem.tried || {};
+  const fire = (o, give, get) => {
+    if (E.validTrade(s, pid, o, give, get)) return null;
+    const sig = sigOf(o, give, get);
+    if (!okTarget(s, pid, o, mem, sig)) return null;
+    return {t:'propose', to:o, give, get};
+  };
   const p = s.players[pid], buf = buffer(s, pid, lv);
   for (let gi = 0; gi < GR.length; gi++){
     const g = GR[gi];
@@ -122,7 +145,7 @@ function proposeTrade(s, pid, lv, mem){
         const diff = S[miss[0]].price - S[want].price;
         const give = {cash: diff < 0 ? Math.floor(Math.min(-diff, Math.max(0, p.cash - buf))) : 0, props:[miss[0]], cards:0};
         const get = {cash: diff > 0 ? Math.floor(Math.min(diff, s.players[o].cash)) : 0, props:[want], cards:0};
-        if (!E.validTrade(s, pid, o, give, get)) return {t:'propose', to:o, give, get};
+        { const m = fire(o, give, get); if (m) return m; }
       }
     }
     // 2) cash, plus a spare street if we are short
@@ -142,7 +165,7 @@ function proposeTrade(s, pid, lv, mem){
       if (short > 0) continue;
     }
     const get = {cash:0, props:[want], cards:0};
-    if (!E.validTrade(s, pid, o, give, get)) return {t:'propose', to:o, give, get};
+    { const m = fire(o, give, get); if (m) return m; }
   }
   const nobodySet = s.players.every((x, i) => x.out || !E.setsOf(s, i).length);
   // 3) board is split up: buy a lone piece to get closer to a set
@@ -159,7 +182,7 @@ function proposeTrade(s, pid, lv, mem){
       const cash = Math.round(S[j].price * (nobodySet ? 1.45 : 1.3) / 10) * 10;
       if (p.cash - cash < buf * .7) continue;
       const give = {cash, props:[], cards:0}, get = {cash:0, props:[j], cards:0};
-      if (!E.validTrade(s, pid, o, give, get)) return {t:'propose', to:o, give, get};
+      { const m = fire(o, give, get); if (m) return m; }
     }
   }
   // 4) long stalemate: sell someone the last piece of their set at a big markup
@@ -177,7 +200,7 @@ function proposeTrade(s, pid, lv, mem){
         const cash = Math.min(Math.round(S[j].price * 2.4 / 10) * 10, Math.floor((s.players[o].cash - 40) / 10) * 10);
         if (cash < S[j].price * 1.6) continue;
         const give = {cash:0, props:[j], cards:0}, get = {cash, props:[], cards:0};
-        if (!E.validTrade(s, pid, o, give, get)) return {t:'propose', to:o, give, get};
+        { const m = fire(o, give, get); if (m) return m; }
       }
     }
   }
@@ -229,8 +252,24 @@ function develop(s, pid, lv){
   return null;
 }
 
+/* remember what happened to our offers: one that vanished without the deal going through was turned down (or cancelled) */
+function track(s, pid, mem){
+  mem.open = mem.open || {};
+  const sh = mem.shared;
+  for (const t of E.offersFrom(s, pid)) if (!mem.open[t.id]) mem.open[t.id] = {to:t.to, sig:sigOf(t.to, t.give, t.get), get:t.get.props.slice(), cancel:false};
+  for (const id of Object.keys(mem.open)){
+    if (s.trades.some(t => t.id === +id)) continue;
+    const o = mem.open[id]; delete mem.open[id];
+    const done = o.get.length && o.get.every(i => s.own[i] === pid);
+    if (!done && !o.cancel){
+      (sh.rejected = sh.rejected || {})[o.sig] = s.turnNo;
+      (sh.saidNo = sh.saidNo || {})[pid + ':' + o.to] = s.turnNo;
+    }
+  }
+}
+
 function decide(s, pid, lv, mem){
-  lv = LV[lv] ? lv : 2; mem = mem || {};
+  lv = LV[lv] ? lv : 2; mem = mem || {}; mem.shared = mem.shared || {};
   if (!s || s.phase === 'over' || !s.players[pid] || s.players[pid].out) return null;
   const p = s.players[pid];
 
@@ -243,7 +282,9 @@ function decide(s, pid, lv, mem){
     return raise(s, pid, total - p.cash) || {t:'bankrupt'};
   }
 
-  if (s.trade && s.trade.to === pid) return judgeTrade(s, pid, lv) ? {t:'accept', id:s.trade.id} : {t:'reject'};
+  track(s, pid, mem);
+  const inc = E.offersTo(s, pid)[0];
+  if (inc) return judgeTrade(s, pid, lv, inc) ? {t:'accept', id:inc.id} : {t:'reject', id:inc.id};
 
   if (s.phase === 'auction'){
     const a = s.auction;
@@ -276,13 +317,20 @@ function decide(s, pid, lv, mem){
   }
 
   if (s.phase === 'roll' || s.phase === 'end'){
-    if (s.trade && s.trade.from === pid && mem.tradeTurn !== s.turnNo) return {t:'cancel'};
+    // offers to other bots get answered at once; offers to people wait a couple of rounds, then come off the table
+    const n = s.players.filter(x => !x.out).length;
+    const stale = E.offersFrom(s, pid).find(t => (mem.humans || []).includes(t.to) ? s.turnNo - t.turn >= n * 2 : t.turn !== s.turnNo);
+    if (stale){
+      if (mem.open && mem.open[stale.id]) mem.open[stale.id].cancel = true;
+      if ((mem.humans || []).includes(stale.to)) (mem.shared.saidNo = mem.shared.saidNo || {})[pid + ':' + stale.to] = s.turnNo;
+      return {t:'cancel', id:stale.id};
+    }
     const dev = develop(s, pid, lv);
     if (dev) return dev;
-    if (s.phase === 'roll' && mem.tradeTurn !== s.turnNo && !s.trade && lv >= 2){
+    if (s.phase === 'roll' && mem.tradeTurn !== s.turnNo && lv >= 2){
       mem.tradeTurn = s.turnNo;
       const t = proposeTrade(s, pid, lv, mem);
-      if (t) return t;
+      if (t){ (mem.shared.lastTo = mem.shared.lastTo || {})[t.to] = s.turnNo; return t; }
     }
     if (s.phase === 'end') return {t:'end'};
     if (p.jail){

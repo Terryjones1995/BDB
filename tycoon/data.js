@@ -3,21 +3,27 @@
 'use strict';
 const TY = G.TY = G.TY || {};
 
-/* 8 colour groups, cheapest to priciest. hc = build cost per house */
-const groups = [
-  {name:'Bench Seats',  color:'#a08b74', hc:50},
-  {name:'Rec League',   color:'#4fc7bd', hc:50},
-  {name:'Break Room',   color:'#c08af0', hc:100},
-  {name:'Staff Lot',    color:'#7d95ff', hc:100},
-  {name:'Casino Floor', color:'#ff6b6b', hc:150},
-  {name:'Upstairs',     color:'#ffd166', hc:150},
-  {name:'The Arena',    color:'#3fbf6e', hc:200},
-  {name:'Florida Dream',color:'#ff7eb6', hc:200}
+/* Every street group a board can use, cheapest to priciest. Classic uses 8 of them, Big League 10, Mega 12.
+   st: street names, sh: the short names printed on the board */
+const MASTER = [
+  {name:'Bench Seats',    color:'#a08b74', st:['End of the Bench', 'Rec League Gym', 'Water Jug Corner'], sh:['End of Bench', 'Rec Gym', 'Water Jug']},
+  {name:'Rec League',     color:'#4fc7bd', st:['Driveway Hoop', 'Open Gym Night', 'Community Centre Court'], sh:['Driveway Hoop', 'Open Gym', 'Community Ct']},
+  {name:'Locker Room',    color:'#ff9a3c', st:['Lost and Found Bin', 'Locker 23', 'Shower Shoe Row'], sh:['Lost + Found', 'Locker 23', 'Shower Row']},
+  {name:'Break Room',     color:'#c08af0', st:['Snack Shelf', 'Microwave Line', 'The Good Chair'], sh:['Snack Shelf', 'Microwave', 'Good Chair']},
+  {name:'Staff Lot',      color:'#7d95ff', st:['Staff Parking Lot', 'Employee Entrance', 'Time Clock Hallway'], sh:['Staff Lot', 'Staff Door', 'Clock Hall']},
+  {name:'Front Office',   color:'#c9d3e3', st:['Mail Room', 'Copy Machine Corner', 'Manager\'s Office'], sh:['Mail Room', 'Copy Corner', 'Manager']},
+  {name:'Casino Floor',   color:'#ff6b6b', st:['Slot Row', 'The Buffet Line', 'Table Games Pit'], sh:['Slot Row', 'Buffet Line', 'Tables Pit']},
+  {name:'Upstairs',       color:'#ffd166', st:['High Limit Lounge', 'Show Lounge Stage', 'Penthouse Elevator'], sh:['High Limit', 'Show Lounge', 'Penthouse']},
+  {name:'Tournament Row', color:'#b5e655', st:['Bracket Board', 'Media Day Tent', 'Trophy Case'], sh:['Bracket', 'Media Tent', 'Trophy Case']},
+  {name:'The Arena',      color:'#3fbf6e', st:['Pro Arena Tunnel', 'Courtside Seats', 'Centre Court'], sh:['Arena Tunnel', 'Courtside', 'Centre Court']},
+  {name:'Broadcast Booth',color:'#b04aa8', st:['Camera Row', 'Halftime Desk', 'Jumbotron'], sh:['Camera Row', 'Halftime', 'Jumbotron']},
+  {name:'Florida Dream',  color:'#ff7eb6', st:['Recruiting Office', 'Signing Day Stage', 'Scholarship Hall'], sh:['Recruiting', 'Signing Day', 'Scholarship']}
 ];
+const GROUP_HC = (g, G) => 50 * (1 + Math.floor(g * 4 / G));   // house cost: 50, 100, 150 or 200 by quarter of the board
 
-/* k: go | prop | card | tax | transit | util | jail | free | gojail */
+/* the classic 40 space board, exactly the original game's money */
 const P = (name, sh, g, price, rent) => ({k:'prop', name, sh, g, price, rent});
-const spaces = [
+const CLASSIC = [
   {k:'go', name:'Clock In', sh:'Clock In'},
   P('End of the Bench', 'End of Bench', 0, 60, [2,10,30,90,160,250]),
   {k:'card', deck:'fridge', name:'Break Room Fridge', sh:'Fridge'},
@@ -59,15 +65,121 @@ const spaces = [
   {k:'tax', name:'Jersey Dry Cleaning', sh:'Dry Cleaning', amt:100},
   P('Scholarship Hall', 'Scholarship', 7, 400, [50,200,600,1400,1700,2000])
 ];
-spaces.forEach((s, i) => { s.i = i; if (s.k === 'prop') groups[s.g].sp = (groups[s.g].sp || []).concat(i); });
+const CLASSIC_GROUPS = [0, 1, 3, 4, 6, 7, 9, 11];
 
-/* card kinds: goto(to) | near(w) | money(amt) | free | back(n) | jail | repair(h,H) | each(amt: + collect, - pay) */
+/* bigger boards: one string per side, corners left out. 0-9 a b: street group, * card, T tax, R transit, U utility */
+const LAYOUTS = {
+  48: {groups:[0, 1, 2, 3, 4, 5, 6, 7, 9, 11], sides:['0*00TR1*1U1', '2*223R33444', '55U56R66777', '88*8*R9T9*9']},
+  56: {groups:[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], sides:['0*00T1R11*222', '3U334*R4455T5', '6*6677R7U88*8', '99*9aaRaUbTbb']}
+};
+const BOARDS = [
+  {n:40, name:'Classic', blurb:'40 spaces, 8 sets. The original.'},
+  {n:48, name:'Big League', blurb:'48 spaces, 10 sets. Longer laps, more to buy.'},
+  {n:56, name:'Mega', blurb:'56 spaces, 12 sets, a third machine and a third fee.'}
+];
+const TAXES = {2:[['Union Dues', 'Union Dues', 200], ['Jersey Dry Cleaning', 'Dry Cleaning', 100]],
+  3:[['Union Dues', 'Union Dues', 200], ['Tournament Entry Fee', 'Entry Fee', 150], ['Jersey Dry Cleaning', 'Dry Cleaning', 100]]};
+const TRANSIT = [['Night Bus', 'Night Bus'], ['Staff Shuttle', 'Shuttle'], ['Carpool Lane', 'Carpool'], ['Ride Home', 'Ride Home']];
+const UTILS = [['Coffee Machine', 'Coffee'], ['Water Cooler', 'Cooler'], ['Vending Machine', 'Vending']];
+const CORNERS = [['go', 'Clock In'], ['jail', 'Benched'], ['free', 'Break Room'], ['gojail', 'Coach Says Sit Down', 'Sit Down']];
+
+/* rent for any price, read off the classic streets so every board pays like the original */
+const RENT_TABLE = CLASSIC.filter(s => s.k === 'prop').map(s => [s.price, s.rent]).sort((a, b) => a[0] - b[0])
+  .filter((x, i, a) => !i || x[0] !== a[i - 1][0]);
+function rentsFor(price){
+  const T = RENT_TABLE; let lo = T[0], hi = T[T.length - 1];
+  for (let i = 0; i < T.length - 1; i++) if (price >= T[i][0] && price <= T[i + 1][0]){ lo = T[i]; hi = T[i + 1]; break; }
+  if (price < T[0][0]) hi = lo; else if (price > hi[0]) lo = hi;
+  const f = hi[0] === lo[0] ? price / lo[0] : (price - lo[0]) / (hi[0] - lo[0]);
+  return lo[1].map((r, k) => {
+    const v = hi[0] === lo[0] ? r * f : r + (hi[1][k] - r) * f;
+    return v < 50 ? Math.max(1, Math.round(v)) : Math.round(v / 5) * 5;
+  });
+}
+const round10 = v => Math.round(v / 10) * 10;
+
+function generate(n){
+  if (n === 40){
+    const groups = CLASSIC_GROUPS.map((m, g) => ({name:MASTER[m].name, color:MASTER[m].color, hc:GROUP_HC(g, 8)}));
+    return {spaces:CLASSIC.map(s => Object.assign({}, s, s.rent ? {rent:s.rent.slice()} : {})), groups};
+  }
+  const L = LAYOUTS[n], G = L.groups.length;
+  const groups = L.groups.map((m, g) => ({name:MASTER[m].name, color:MASTER[m].color, hc:GROUP_HC(g, G)}));
+  const spaces = [], seen = Array(G).fill(0);
+  let cards = 0, taxes = 0, rails = 0, utils = 0;
+  const nTax = L.sides.join('').split('T').length - 1, nUtil = L.sides.join('').split('U').length - 1;
+  const utilNames = nUtil === 2 ? [UTILS[0], UTILS[2]] : UTILS;
+  L.sides.forEach((side, k) => {
+    const c = CORNERS[k]; spaces.push({k:c[0], name:c[1], sh:c[2] || c[1]});
+    for (const ch of side){
+      if (ch === '*'){ const deck = cards++ % 2 ? 'scout' : 'fridge'; spaces.push({k:'card', deck, name:deck === 'scout' ? 'Scout Call' : 'Break Room Fridge', sh:deck === 'scout' ? 'Scout Call' : 'Fridge'}); }
+      else if (ch === 'T'){ const t = TAXES[nTax][taxes++]; spaces.push({k:'tax', name:t[0], sh:t[1], amt:t[2]}); }
+      else if (ch === 'R'){ const t = TRANSIT[rails++]; spaces.push({k:'transit', name:t[0], sh:t[1], price:200}); }
+      else if (ch === 'U'){ const t = utilNames[utils++]; spaces.push({k:'util', name:t[0], sh:t[1], price:150}); }
+      else {
+        const g = parseInt(ch, 16), m = MASTER[L.groups[g]], j = seen[g]++;
+        const first = g === G - 1 ? 350 : round10(60 + 290 * g / (G - 1));
+        const price = g === G - 1 ? [350, 375, 400][j] : g === 0 ? 60 : first + (j === 2 ? 20 : 0);
+        spaces.push({k:'prop', name:m.st[j], sh:m.sh[j], g, price, rent:rentsFor(price)});
+      }
+    }
+  });
+  return {spaces, groups};
+}
+
+/* custom: {names:{i:name}, prices:{i:price}, groups:{g:name}} on top of a board size. Prices move the rents with them. */
+const cleanName = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f<>\u2013\u2014]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+function shortOf(name){
+  if (name.length <= 13) return name;
+  const w = name.split(' ').filter(x => !/^(the|of|and|a)$/i.test(x));
+  let out = '';
+  for (const x of w){ if ((out + ' ' + x).trim().length > 13) break; out = (out + ' ' + x).trim(); }
+  return out || name.slice(0, 13);
+}
+function makeBoard(n, custom){
+  n = BOARDS.some(b => b.n === n) ? n : 40;
+  const b = generate(n), cu = custom && typeof custom === 'object' ? custom : {};
+  const names = cu.names || {}, prices = cu.prices || {}, gnames = cu.groups || {};
+  let changed = false;
+  b.spaces.forEach((s, i) => {
+    const nm = cleanName(names[i], 30);
+    if (nm && (s.k === 'prop' || s.k === 'transit' || s.k === 'util') && nm !== s.name){ s.name = nm; s.sh = shortOf(nm); changed = true; }
+    const p = Number(prices[i]);
+    if (s.k === 'prop' && Number.isInteger(p) && p >= 20 && p <= 1000 && p !== s.price){ s.price = p; s.rent = rentsFor(p); changed = true; }
+  });
+  b.groups.forEach((g, i) => { const nm = cleanName(gnames[i], 18); if (nm && nm !== g.name){ g.name = nm; changed = true; } });
+  const board = {n, name:(BOARDS.find(x => x.n === n).name) + (changed ? ' (custom)' : ''), spaces:b.spaces, groups:b.groups};
+  board.key = n + ':' + hash(JSON.stringify([b.spaces, b.groups]));
+  return board;
+}
+function hash(str){ let h = 2166136261; for (let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+
+/* the live board. spaces and groups stay the same arrays for the life of the page (other files hold on to them),
+   their contents are swapped when a game on another board loads */
+const spaces = [], groups = [];
+const live = {key:''};
+function useBoard(b){
+  if (!b || !Array.isArray(b.spaces)) b = makeBoard(40);
+  if (b.key && b.key === live.key) return false;
+  spaces.length = 0; groups.length = 0;
+  b.groups.forEach(g => groups.push({name:g.name, color:g.color, hc:g.hc, sp:[]}));
+  b.spaces.forEach((s, i) => { const x = Object.assign({}, s, {i}); if (x.rent) x.rent = x.rent.slice(); spaces.push(x); if (x.k === 'prop') groups[x.g].sp.push(i); });
+  const n = spaces.length;
+  Object.assign(TY.data, {N:n, SIDE:n / 4, JAIL:n / 4, FREE:n / 2, GOJAIL:n * 3 / 4, boardName:b.name || 'Classic'});
+  live.key = b.key || ('raw' + Math.random());
+  return true;
+}
+
+/* card kinds:
+   goto(to: go | top | rail1 | s<side>p<n>, the nth street on that side) | near(w) | nearProp | fwd(n) | back(n) | jail | again
+   money(amt) | free | repair(h, H) | each(amt: + collect, - pay) | perProp(amt) | rich(amt) | poor(amt) | pot
+   {sp} in the text is the target space, {go} the Clock In pay, {go2} the pay for landing on it exactly */
 const cards = {
   scout: [
-    {k:'goto', to:0, x:'A scout wants to meet at the time clock. Advance to Clock In and collect $200.'},
-    {k:'goto', to:39, x:'A recruiter swears you are a lock. Advance to Scholarship Hall.'},
-    {k:'goto', to:24, x:'Free buffet pass. Advance to Table Games Pit. Pass Clock In, collect $200.'},
-    {k:'goto', to:11, x:'Break room meeting. Advance to Snack Shelf. Pass Clock In, collect $200.'},
+    {k:'goto', to:'go', x:'A scout wants to meet at the time clock. Advance to Clock In. You land right on it, so collect ${go2}.'},
+    {k:'goto', to:'top', x:'A recruiter swears you are a lock. Advance to {sp}.'},
+    {k:'goto', to:'s2p3', x:'Free buffet pass. Advance to {sp}. Pass Clock In, collect ${go}.'},
+    {k:'goto', to:'s1p1', x:'Break room meeting. Advance to {sp}. Pass Clock In, collect ${go}.'},
     {k:'near', w:'util', x:'Running on fumes. Go to the nearest machine. If someone owns it, roll and pay 10 times the dice.'},
     {k:'near', w:'transit', x:'Missed your ride. Go to the nearest transit stop. If someone owns it, pay double.'},
     {k:'near', w:'transit', x:'Scout says the gym is across town. Go to the nearest transit stop. Owned? Pay double.'},
@@ -77,12 +189,20 @@ const cards = {
     {k:'jail', x:'Coach caught you on your phone during the huddle. Go straight to Benched. No pay.'},
     {k:'repair', h:25, H:100, x:'The gym floor needs refinishing. Pay $25 per house and $100 per hotel.'},
     {k:'money', amt:-15, x:'Late for practice. Pay a $15 fine.'},
-    {k:'goto', to:5, x:'Catch the Night Bus to tryouts. Pass Clock In, collect $200.'},
+    {k:'goto', to:'rail1', x:'Catch the {sp} to tryouts. Pass Clock In, collect ${go}.'},
     {k:'each', amt:-50, x:'You got named team captain. Wings are on you. Pay each player $50.'},
-    {k:'money', amt:150, x:'Your old rec league jersey sold online. Collect $150.'}
+    {k:'money', amt:150, x:'Your old rec league jersey sold online. Collect $150.'},
+    {k:'fwd', n:5, x:'Fast break! Sprint ahead 5 spaces.'},
+    {k:'nearProp', x:'A scout spotted an empty gym. Advance to the nearest street nobody owns. It is yours if you want it.'},
+    {k:'again', x:'Coach calls your number again. Roll one more time.'},
+    {k:'rich', amt:75, x:'Charity shootout. The richest other player pays you $75.'},
+    {k:'perProp', amt:-10, x:'League registration is due. Pay $10 for every property you own.'},
+    {k:'pot', x:'You found the Break Room tip jar. Take half of the jackpot.'},
+    {k:'money', amt:-25, x:'Technical foul for arguing with the ref. Pay $25.'},
+    {k:'goto', to:'s3p1', x:'Tryouts moved to {sp}. Advance there. Pass Clock In, collect ${go}.'}
   ],
   fridge: [
-    {k:'goto', to:0, x:'Someone set the break room clock forward. Advance to Clock In and collect $200.'},
+    {k:'goto', to:'go', x:'Someone set the break room clock forward. Advance to Clock In. Land right on it and collect ${go2}.'},
     {k:'money', amt:200, x:'Payroll error in your favour. Collect $200.'},
     {k:'money', amt:-50, x:'Your sneakers squeak in every meeting. New pair. Pay $50.'},
     {k:'money', amt:50, x:'You sold your spare lanyard. Collect $50.'},
@@ -97,7 +217,15 @@ const cards = {
     {k:'money', amt:25, x:'You coached a weekend skills camp. Collect $25.'},
     {k:'repair', h:40, H:115, x:'Parking lot pothole repairs. Pay $40 per house and $115 per hotel.'},
     {k:'money', amt:10, x:'Second place in the free throw contest. Collect $10.'},
-    {k:'money', amt:100, x:'Found $100 in your old warmup jacket. Collect $100.'}
+    {k:'money', amt:100, x:'Found $100 in your old warmup jacket. Collect $100.'},
+    {k:'fwd', n:2, x:'Somebody left the fridge door open. Slide ahead 2 spaces.'},
+    {k:'again', x:'That energy drink kicked in. Roll again.'},
+    {k:'poor', amt:50, x:'Team spirit. Give $50 to the player with the least cash.'},
+    {k:'perProp', amt:10, x:'Property inspection went great. Collect $10 for every property you own.'},
+    {k:'pot', x:'Somebody left their lunch money in the Break Room. Take half of the jackpot.'},
+    {k:'each', amt:25, x:'You won the office fantasy league. Collect $25 from each player.'},
+    {k:'money', amt:-75, x:'Your phone fell in the mop bucket. Pay $75 for a new screen.'},
+    {k:'back', n:2, x:'You left your lunch in the fridge. Go back 2 spaces.'}
   ]
 };
 const deckName = {scout:'Scout Call', fridge:'Break Room Fridge'};
@@ -150,6 +278,16 @@ const lines = {
     "{p} clocks in. ${amt}. BDB's favourite part of any job.",
     "Payday for {p}. BDB clocks in like that, minus the part after.",
     "Another lap, another ${amt}. BDB would already be on break."
+  ],
+  goExact: [
+    "{p} lands right on Clock In. Double pay, ${amt}! BDB has never been on time for anything.",
+    "Exactly on Clock In! {p} takes ${amt}. BDB punches in four minutes late, minimum."
+  ],
+  again: [
+    "{p} gets another roll. BDB asked coach for one of those. Still waiting."
+  ],
+  pot: [
+    "{p} dips into the Break Room jackpot for ${amt}. BDB checks the couch cushions daily."
   ],
   doubles: [
     "Doubles! {p} goes again. BDB has never had a second chance at anything.",
@@ -254,5 +392,6 @@ const extra = [
   "BDB's financial plan is waiting for a scout to call with a signing bonus."
 ];
 
-TY.data = {groups, spaces, cards, deckName, tokens, colors, botNames, levels, lines, extra};
+TY.data = {groups, spaces, cards, deckName, tokens, colors, botNames, levels, lines, extra, BOARDS, MASTER, makeBoard, useBoard, rentsFor, cleanName, boardKey:() => live.key};
+useBoard(makeBoard(40));
 })(typeof window !== 'undefined' ? window : globalThis);

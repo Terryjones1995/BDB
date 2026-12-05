@@ -12,11 +12,14 @@ import { RoomEnvironment } from '../chess/vendor/RoomEnvironment.js';
    space 0 (Clock In) sits at +x +z, the default camera looks from +z.
    ========================================================= */
 
-const U = 1, C = 1.6, HALF = C + 4.5 * U, BAND = .4, TOP = .07, FR = .64;
+const U = 1, C = 1.6, BAND = .4, TOP = .07, FR = .64;
+/* board size: NS spaces, L per side (corner included), M side spaces between corners. Set by setGeom when a table is built. */
+let NS = 40, L = 10, M = 9, HALF = C + M / 2, K = HALF - C / 2, JAIL = 10, MID = 5;
+function setGeom(n){ NS = n; L = n / 4; M = L - 1; HALF = C + M / 2 * U; K = HALF - C / 2; JAIL = L; MID = M / 2 + .5; }
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const mod40 = i => ((i % 40) + 40) % 40;
+const modN = i => ((i % NS) + NS) % NS;
 const angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const ease = {
   io: p => p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2,
@@ -32,31 +35,30 @@ export function webglOK(){
 }
 
 /* ---------- track geometry (pure) ---------- */
-const sideOf = i => i % 10 === 0 ? 'c' : i < 10 ? 'b' : i < 20 ? 'l' : i < 30 ? 't' : 'r';
+const sideOf = i => i % L === 0 ? 'c' : i < L ? 'b' : i < 2 * L ? 'l' : i < 3 * L ? 't' : 'r';
 const OUT = {b:[0, 1], l:[-1, 0], t:[0, -1], r:[1, 0]};
 const SIDE_ROT = {b:0, l:-Math.PI / 2, t:0, r:Math.PI / 2};      // spin of a flat decal so it matches the printed space
-const K = HALF - C / 2;
 function cellOf(i){
   const s = sideOf(i);
-  if (s === 'c') return {x: i === 0 || i === 30 ? K : -K, z: i === 0 || i === 10 ? K : -K, w:C, d:C, s};
-  if (s === 'b') return {x:5 - i, z:K, w:U, d:C, s};
-  if (s === 'l') return {x:-K, z:15 - i, w:C, d:U, s};
-  if (s === 't') return {x:i - 25, z:-K, w:U, d:C, s};
-  return {x:K, z:i - 35, w:C, d:U, s};
+  if (s === 'c') return {x: i === 0 || i === 3 * L ? K : -K, z: i === 0 || i === L ? K : -K, w:C, d:C, s};
+  if (s === 'b') return {x:MID - i, z:K, w:U, d:C, s};
+  if (s === 'l') return {x:-K, z:MID - (i - L), w:C, d:U, s};
+  if (s === 't') return {x:(i - 2 * L) - MID, z:-K, w:U, d:C, s};
+  return {x:K, z:(i - 3 * L) - MID, w:C, d:U, s};
 }
-const outOf = i => { const s = sideOf(i); return s !== 'c' ? OUT[s] : i === 0 ? [1, 1] : i === 10 ? [-1, 1] : i === 20 ? [-1, -1] : [1, -1]; };
+const outOf = i => { const s = sideOf(i); return s !== 'c' ? OUT[s] : i === 0 ? [1, 1] : i === L ? [-1, 1] : i === 2 * L ? [-1, -1] : [1, -1]; };
 // where a token touches down while passing through a space (an outer lane, clear of whoever is parked there)
-function lanePt(i){ const c = cellOf(i), o = outOf(i), k = c.s !== 'c' ? .5 : i === 10 ? .55 : .36; return {x:c.x + o[0] * k, z:c.z + o[1] * k}; }
+function lanePt(i){ const c = cellOf(i), o = outOf(i), k = c.s !== 'c' ? .5 : i === JAIL ? .55 : .36; return {x:c.x + o[0] * k, z:c.z + o[1] * k}; }
 // parking spots for n tokens on a space (jailed = inside the Benched cell)
 function slotsFor(i, n, jailed){
   const c = cellOf(i), o = outOf(i), out = [];
-  if (i === 10 && !jailed){                       // just visiting: line up along the L-shaped strip
+  if (i === JAIL && !jailed){                       // just visiting: line up along the L-shaped strip
     const sp = n <= 3 ? .62 : 2.3 / (n - 1), s = n <= 3 ? .78 : n === 4 ? .7 : .6, e = -HALF + .26, f = HALF - .26;
     for (let k = 0; k < n; k++){ const t = (k - (n - 1) / 2) * sp; out.push(t < 0 ? {x:e - t, z:f, s} : {x:e, z:f - t, s}); }
     return out;
   }
   const cols = n <= 1 ? 1 : n <= 4 ? 2 : 3, rows = Math.ceil(n / cols);
-  if (i === 10){                                  // in the cell
+  if (i === JAIL){                                // in the cell
     const cx = -HALF + C * .32 + C * .34, cz = HALF - C * .32 - C * .34, s = n <= 1 ? .85 : n <= 4 ? .72 : .58, g = n <= 4 ? .46 : .34;
     for (let k = 0; k < n; k++) out.push({x:cx + ((k % cols) - (cols - 1) / 2) * g, z:cz + (Math.floor(k / cols) - (rows - 1) / 2) * g, s});
     return out;
@@ -77,12 +79,12 @@ function slotsFor(i, n, jailed){
 // which space is under a point on the board (-1 = the middle)
 function spaceAt(x, z){
   if (Math.abs(x) > HALF || Math.abs(z) > HALF) return -1;
-  const f = v => v < -HALF + C ? 0 : v > HALF - C ? 10 : 1 + clamp(Math.floor(v + HALF - C), 0, 8);
+  const f = v => v < -HALF + C ? 0 : v > HALF - C ? L : 1 + clamp(Math.floor(v + HALF - C), 0, M - 1);
   const col = f(x), row = f(z);
-  if (row === 10) return 10 - col;
-  if (col === 0) return 20 - row;
-  if (row === 0) return 20 + col;
-  if (col === 10) return 30 + row;
+  if (row === L) return L - col;
+  if (col === 0) return 2 * L - row;
+  if (row === 0) return 2 * L + col;
+  if (col === L) return 3 * L + row;
   return -1;
 }
 
@@ -128,8 +130,12 @@ function deep(hex, sat = 1.25, lum = .86){
   return `hsl(${(h * 60).toFixed(0)},${(Math.min(1, s * sat) * 100).toFixed(0)}%,${(l * lum * 100).toFixed(0)}%)`;
 }
 
+const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+// the building lot that belongs to space i: just inside the track, facing it
+function lotOf(i){ const c = cellOf(i), o = OUT[c.s] || [0, 0], d = C / 2 + .36; return {x:c.x - o[0] * d, z:c.z - o[1] * d, s:c.s, yaw:c.s === 'b' ? 0 : c.s === 'l' ? -Math.PI / 2 : c.s === 't' ? Math.PI : Math.PI / 2}; }
+
 /* The whole playing surface as one texture. */
-function drawBoard(cv, {S, GR, icons, face}){
+function drawBoard(cv, {S, GR, icons, face, jackpot}){
   const x = cv.getContext('2d'), N = cv.width, u = N / (HALF * 2), c = u * C, gap = Math.max(1, N / 1100);
   const INK = '#1a1f2e';
   x.fillStyle = '#5a3d16'; x.fillRect(0, 0, N, N);
@@ -165,15 +171,24 @@ function drawBoard(cv, {S, GR, icons, face}){
   x.fillStyle = '#f2c14e'; x.font = `800 ${(.2 * u).toFixed(1)}px ${F_BODY}`;
   x.fillText('SAME GUY. DIFFERENT LEAGUE.', mid, mid + 1.98 * u);
   // card deck pads and the dice tray
-  for (const [dx, col, label] of [[-3, '#ff8a2b', 'SCOUT CALL'], [3, '#4fb3ff', 'BREAK ROOM FRIDGE']]){
+  for (const [dx, col, label] of [[-2.85, '#ff8a2b', 'SCOUT CALL'], [2.85, '#4fb3ff', 'BREAK ROOM FRIDGE']]){
     const px = mid + dx * u, py = mid + .1 * u, w = 2.04 * u, h = 1.44 * u;
     x.fillStyle = 'rgba(3,8,20,.4)'; rrect(x, px - w / 2, py - h / 2, w, h, .14 * u); x.fill();
     x.strokeStyle = col; x.lineWidth = u * .035; x.setLineDash([u * .12, u * .08]); rrect(x, px - w / 2, py - h / 2, w, h, .14 * u); x.stroke(); x.setLineDash([]);
     x.fillStyle = col; x.font = `800 ${(.155 * u).toFixed(1)}px ${F_BODY}`; x.fillText(label, px, py + h / 2 + .2 * u);
   }
   spaced(x, '0px');
-  x.fillStyle = 'rgba(3,8,20,.3)'; rrect(x, mid - 1.7 * u, mid + 2.4 * u, 3.4 * u, 1.5 * u, .3 * u); x.fill();
-  x.strokeStyle = 'rgba(255,255,255,.1)'; x.lineWidth = u * .03; rrect(x, mid - 1.7 * u, mid + 2.4 * u, 3.4 * u, 1.5 * u, .3 * u); x.stroke();
+  x.fillStyle = 'rgba(3,8,20,.3)'; rrect(x, mid - 1.7 * u, mid + 2.15 * u, 3.4 * u, 1.38 * u, .3 * u); x.fill();
+  x.strokeStyle = 'rgba(255,255,255,.1)'; x.lineWidth = u * .03; rrect(x, mid - 1.7 * u, mid + 2.15 * u, 3.4 * u, 1.38 * u, .3 * u); x.stroke();
+  // the city ring: a lot inside every street, where a building goes up once someone owns it
+  x.strokeStyle = 'rgba(255,255,255,.07)'; x.lineWidth = u * .02;
+  for (let i = 0; i < S.length; i++){
+    if (S[i].k !== 'prop' && S[i].k !== 'transit' && S[i].k !== 'util') continue;
+    const p = lotOf(i), w = .62 * u, d = .5 * u, tall = p.s === 'l' || p.s === 'r';
+    x.fillStyle = S[i].k === 'prop' ? hexA(GR[S[i].g].color, .16) : 'rgba(255,255,255,.06)';
+    const ww = tall ? d : w, hh = tall ? w : d;
+    rrect(x, (p.x + HALF) * u - ww / 2, (p.z + HALF) * u - hh / 2, ww, hh, .06 * u); x.fill(); x.stroke();
+  }
 
   /* spaces */
   const paper = (W, H, a, b) => { const gr = x.createLinearGradient(-W / 2, -H / 2, W / 2, H / 2); gr.addColorStop(0, a); gr.addColorStop(1, b); x.fillStyle = gr; x.fillRect(-W / 2 + gap, -H / 2 + gap, W - 2 * gap, H - 2 * gap); };
@@ -197,22 +212,22 @@ function drawBoard(cv, {S, GR, icons, face}){
     } else {
       const tint = sp.k === 'card' ? (sp.deck === 'scout' ? '#a8480a' : '#155d9e') : INK;
       lines(wrap2(sp.sh), '800', F_BODY, .22 * W, .92 * W, Y(.28 * W), INK);
-      drawIcon(x, icons[sp.k === 'card' ? (sp.deck === 'scout' ? 'phone' : 'fridge') : sp.k === 'transit' ? 'bus' : sp.k === 'util' ? (sp.i === 12 ? 'coffee' : 'vend') : 'receipt'], 0, Y(.88 * W), .58 * W, tint, 1.9);
+      drawIcon(x, icons[sp.k === 'card' ? (sp.deck === 'scout' ? 'phone' : 'fridge') : sp.k === 'transit' ? 'bus' : sp.k === 'util' ? (/coffee/i.test(sp.name) ? 'coffee' : /cooler|water/i.test(sp.name) ? 'cooler' : 'vend') : 'receipt'], 0, Y(.88 * W), .58 * W, tint, 1.9);
       const pr = sp.price ? '$' + sp.price : sp.amt ? 'PAY $' + sp.amt : 'DRAW';
       x.font = `600 ${((sp.price ? .31 : .25) * W).toFixed(1)}px ${F_LED}`; x.fillStyle = sp.price ? '#3a2a10' : tint; x.fillText(pr, 0, Y(H - .2 * W) + .02 * W);
     }
   }
   function corner(i, sp, W){
     x.textAlign = 'center'; x.textBaseline = 'middle';
-    if (i === 0){
+    if (sp.k === 'go'){
       paper(W, W, '#ffd596', '#f39a3d');
       drawIcon(x, icons.clock, 0, -.36 * W, .34 * W, INK, 1.9);
       lines(['CLOCK IN'], '400', F_DISP, .185 * W, .9 * W, -.06 * W, INK);
-      lines(['COLLECT $200'], '800', F_BODY, .095 * W, .86 * W, .12 * W, '#5b3206');
+      lines(['COLLECT $200', 'LAND ON IT: $400'], '800', F_BODY, .085 * W, .86 * W, .15 * W, '#5b3206', 1.15);
       x.strokeStyle = '#b3260f'; x.fillStyle = '#b3260f'; x.lineWidth = .05 * W; x.lineCap = 'round';
       x.beginPath(); x.moveTo(.3 * W, .32 * W); x.lineTo(-.2 * W, .32 * W); x.stroke();
       x.beginPath(); x.moveTo(-.34 * W, .32 * W); x.lineTo(-.18 * W, .23 * W); x.lineTo(-.18 * W, .41 * W); x.closePath(); x.fill();
-    } else if (i === 10){
+    } else if (sp.k === 'jail'){
       paper(W, W, '#ffe9ae', '#f0c453');
       const a = .32 * W, bx = -W / 2 + a, bs = W - a - gap;          // the cell: inner top-right
       const gr = x.createLinearGradient(bx, -W / 2, bx + bs, -W / 2 + bs); gr.addColorStop(0, '#ff9a3c'); gr.addColorStop(1, '#c4530c');
@@ -224,11 +239,11 @@ function drawBoard(cv, {S, GR, icons, face}){
       x.save(); x.translate(mx, my + .16 * W); x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = .02 * W; lines(['BENCHED'], '400', F_DISP, .12 * W, bs * .9, 0, '#fff'); x.restore();
       x.save(); x.translate(.14 * W, W / 2 - a / 2); lines(['VISITING'], '800', F_BODY, .09 * W, bs * .8, 0, '#5b4420'); x.restore();
       x.save(); x.translate(-W / 2 + a / 2, -.16 * W); x.rotate(Math.PI / 2); lines(['JUST'], '800', F_BODY, .09 * W, bs * .8, 0, '#5b4420'); x.restore();
-    } else if (i === 20){
+    } else if (sp.k === 'free'){
       paper(W, W, '#cdf4d8', '#8fd6a7');
       drawIcon(x, icons.couch, 0, -.3 * W, .4 * W, INK, 1.9);
       lines(['BREAK ROOM'], '400', F_DISP, .15 * W, .9 * W, -.02 * W, INK);
-      lines(['REST STOP'], '800', F_BODY, .095 * W, .8 * W, .27 * W, '#27563a');
+      lines([jackpot ? 'FEES PILE UP HERE' : 'REST STOP'], '800', F_BODY, .095 * W, .8 * W, .27 * W, '#27563a');
     } else {
       paper(W, W, '#ffbcb2', '#ee7b69');
       drawIcon(x, icons.whistle, 0, -.3 * W, .38 * W, INK, 1.9);
@@ -236,7 +251,7 @@ function drawBoard(cv, {S, GR, icons, face}){
       lines(['GO TO BENCHED'], '800', F_BODY, .09 * W, .86 * W, .34 * W, '#6b150b');
     }
   }
-  for (let i = 0; i < 40; i++){
+  for (let i = 0; i < NS; i++){
     const cl = cellOf(i);
     x.save(); x.translate((cl.x + HALF) * u, (cl.z + HALF) * u);
     if (cl.s === 'c') corner(i, S[i], c);
@@ -249,6 +264,8 @@ function drawBoard(cv, {S, GR, icons, face}){
 export function createBoard3D(o){
   const {host, floatLayer, cardEl, data:D, engine:E, icons, onSpace, onToken, onLost, sfx = {}, reduced = false, face = null} = o;
   const S = D.spaces, GR = D.groups;
+  setGeom(S.length);
+  const jackOn = () => !!o.jackpot;
   const small = o.small != null ? !!o.small : (Math.min(screen.width, screen.height) < 700 || (navigator.deviceMemory || 8) < 4);
   const calm = !!reduced;
   let dead = false, lost = false, lostTimer = 0;
@@ -291,7 +308,7 @@ export function createBoard3D(o){
   const key = new THREE.DirectionalLight(0xfff1dc, 2.05);
   key.position.set(5.5, 15, 8.5); key.castShadow = true;
   key.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
-  Object.assign(key.shadow.camera, {left:-10, right:10, top:10, bottom:-10, near:2, far:44});
+  { const b = HALF + 3.6; Object.assign(key.shadow.camera, {left:-b, right:b, top:b, bottom:-b, near:2, far:44 + HALF * 2}); }
   key.shadow.bias = -.0005; key.shadow.normalBias = .03; key.shadow.radius = 3;
   scene.add(key);
   const fill = new THREE.DirectionalLight(0x9fc0ff, .6); fill.position.set(-8, 7, -9); scene.add(fill);
@@ -317,7 +334,7 @@ export function createBoard3D(o){
   const faceTex = keep(new THREE.Texture(face || undefined)); faceTex.colorSpace = THREE.SRGBColorSpace;
   function paintBoard(){
     if (dead) return;
-    drawBoard(boardCv, {S, GR, icons, face});
+    drawBoard(boardCv, {S, GR, icons, face, jackpot:jackOn()});
     boardTex.needsUpdate = true;
     if (face && face.complete && face.naturalWidth){ faceTex.image = face; faceTex.needsUpdate = true; }
     invalidate();
@@ -468,7 +485,7 @@ export function createBoard3D(o){
     for (const [x, z, ry] of [[0, HALF + .15, 0], [0, -HALF - .15, 0], [HALF + .15, 0, Math.PI / 2], [-HALF - .15, 0, Math.PI / 2]]){ const b = new THREE.Mesh(ig, goldMat); b.position.set(x, TOP + .004, z); b.rotation.y = ry; scene.add(b); }
     const floor = new THREE.Mesh(keep(new THREE.CircleGeometry(70, 64)), keep(std(0x071022, .8, 0, {envMapIntensity:.25})));
     floor.rotation.x = -Math.PI / 2; floor.position.y = TOP - depth - bt * 2 - .005; floor.receiveShadow = true; scene.add(floor);
-    for (const [a, b, op] of [[9.6, 9.72, .5], [12.4, 12.46, .25]]){
+    for (const [a, b, op] of [[9.6, 9.72, .5], [12.4, 12.46, .25]].map(([a, b, op]) => [a * HALF / 6.1, b * HALF / 6.1, op])){
       const ring = new THREE.Mesh(keep(new THREE.RingGeometry(a, b, 96)), keep(new THREE.MeshBasicMaterial({color:0x2a4a86, transparent:true, opacity:op})));
       ring.rotation.x = -Math.PI / 2; ring.position.y = floor.position.y + .004; scene.add(ring);
     }
@@ -627,8 +644,8 @@ export function createBoard3D(o){
     }
     invalidate();
   }
-  function groupOf(pid){ const g = []; for (let i = 0; i < toks.length; i++) if (toks[i] && !toks[i].gone && !toks[i].win && tpos[i] === tpos[pid] && (tpos[i] !== 10 || !!tjail[i] === !!tjail[pid])) g.push(i); return g; }
-  function slotOf(pid){ const g = groupOf(pid), sl = slotsFor(tpos[pid], g.length, tpos[pid] === 10 && !!tjail[pid]); return sl[Math.max(0, g.indexOf(pid))]; }
+  function groupOf(pid){ const g = []; for (let i = 0; i < toks.length; i++) if (toks[i] && !toks[i].gone && !toks[i].win && tpos[i] === tpos[pid] && (tpos[i] !== JAIL || !!tjail[i] === !!tjail[pid])) g.push(i); return g; }
+  function slotOf(pid){ const g = groupOf(pid), sl = slotsFor(tpos[pid], g.length, tpos[pid] === JAIL && !!tjail[pid]); return sl[Math.max(0, g.indexOf(pid))]; }
   // everyone who is not mid-move shuffles to their spot
   function settleAll(anim, only){
     for (let pid = 0; pid < toks.length; pid++){
@@ -707,7 +724,7 @@ export function createBoard3D(o){
       const ep = epoch;
       for (let k = 1; k <= cnt; k++){
         if (dead || ep !== epoch) return;
-        const idx = mod40(from + dir * k), last = k === cnt;
+        const idx = modN(from + dir * k), last = k === cnt;
         let target = lanePt(idx);
         if (last){ settleAll(true, to); target = slotOf(pid); }
         const d = Math.max(.05, durs[k - 1] * f) * m, tiny = d < .09 * m;
@@ -723,12 +740,12 @@ export function createBoard3D(o){
   }
   async function toJail(pid, m = 1){
     const tk = toks[pid]; if (dead || !tk) return;
-    const from = tpos[pid]; tpos[pid] = 10; tjail[pid] = true;
+    const from = tpos[pid]; tpos[pid] = JAIL; tjail[pid] = true;
     if (!m || lost || document.hidden || tk.gone){ settleAll(false); return; }
     tk.busy = true; settleAll(true, from);
     try {
-      if (calm){ await fadeMove(tk, pid); settleAll(false, 10); return; }
-      settleAll(true, 10);
+      if (calm){ await fadeMove(tk, pid); settleAll(false, JAIL); return; }
+      settleAll(true, JAIL);
       const s = slotOf(pid), r = tk.root, b = tk.body, x0 = r.position.x, z0 = r.position.z, y0 = r.rotation.y, s0 = r.scale.x, endYaw = restYaw(tk), dist = Math.hypot(s.x - x0, s.z - z0);
       focusOn(s, .1); snd('whoosh'); tk.gid++;
       await tween(Math.max(.28, (.55 + dist * .035) * m), (e, p) => {
@@ -746,9 +763,9 @@ export function createBoard3D(o){
     const tk = toks[pid]; if (dead || !tk) return;
     tjail[pid] = false;
     if (!m || calm || lost || tk.gone){ settleAll(false); return; }
-    tk.busy = true; settleAll(true, 10);
+    tk.busy = true; settleAll(true, JAIL);
     try { await hop(tk, slotOf(pid), .34 * Math.max(m, .4), 1.05, {yawTo:restYaw(tk)}); snd('tap'); puff(slotOf(pid), 6); await bounceBack(tk); }
-    finally { tk.busy = false; settleAll(true, 10); }
+    finally { tk.busy = false; settleAll(true, JAIL); }
   }
 
   /* ---------- particles ---------- */
@@ -850,7 +867,7 @@ export function createBoard3D(o){
     for (const k of PIP[v]){ x.fillStyle = v === 1 ? '#e2541b' : '#1a1f2e'; x.beginPath(); x.arc(30 + (k % 3) * 34, 30 + Math.floor(k / 3) * 34, v === 1 ? 17 : 12.5, 0, TAU); x.fill(); }
     return keep(std(0xffffff, .28, 0, {map:ctex(c), envMapIntensity:.7, emissive:new THREE.Color(0xffc24a), emissiveIntensity:0})); });
   const dieG = keep(roundedBox(DIE, DIE, DIE, .075, 8));
-  const dice = [0, 1].map(k => { const d = new THREE.Mesh(dieG, dieMats); d.castShadow = true; d.visible = false; d.userData.rest = new THREE.Vector3(k ? .5 : -.5, DIE / 2, k ? 3.3 : 3); scene.add(d); return d; });
+  const dice = [0, 1].map(k => { const d = new THREE.Mesh(dieG, dieMats); d.castShadow = true; d.visible = false; d.userData.rest = new THREE.Vector3(k ? .5 : -.5, DIE / 2, k ? 3.02 : 2.76); scene.add(d); return d; });
   const UP = new THREE.Vector3(0, 1, 0), qA = new THREE.Quaternion(), qB = new THREE.Quaternion();
   let diceVal = [0, 0], rolling = false;
   function dieQuat(v, yaw, out){ out.setFromUnitVectors(NORM[v], UP); qB.setFromAxisAngle(UP, yaw); return out.premultiply(qB); }
@@ -863,18 +880,36 @@ export function createBoard3D(o){
     dice.forEach((x, k) => { x.visible = true; x.position.copy(x.userData.rest); dieQuat(d[k], k ? -.5 : .35, x.quaternion); });
     invalidate();
   }
+  // hold to roll: the dice lift out of the tray and shiver harder the more power is charged
+  let charging = null;
+  function charge(p){
+    if (dead || rolling) return;
+    if (p == null){ if (charging != null){ charging = null; dieMats.forEach(mt => { mt.emissiveIntensity = 0; }); setDice(diceVal[0] ? diceVal : null, true); } return; }
+    charging = p;
+    const t = performance.now() / 1000;
+    dice.forEach((x, k) => {
+      x.visible = true; const r = x.userData.rest;
+      x.position.set(r.x + Math.sin(t * 37 + k) * .025 * p, DIE / 2 + .05 + p * .32 + Math.sin(t * 9 + k * 2) * .03, r.z + Math.cos(t * 31 + k) * .025 * p);
+      x.rotation.set(Math.sin(t * 5 + k) * p * .5, t * (1 + p * 3) + k, Math.cos(t * 4 + k) * p * .4);
+    });
+    dieMats.forEach(mt => { mt.emissiveIntensity = p * .55; });
+    invalidate();
+  }
   const bounceY = p => p < .42 ? 1 - (p / .42) * (p / .42) : p < .68 ? .26 * 4 * ((p - .42) / .26) * (1 - (p - .42) / .26) : p < .85 ? .09 * 4 * ((p - .68) / .17) * (1 - (p - .68) / .17) : .02 * 4 * ((p - .85) / .15) * (1 - (p - .85) / .15);
-  async function roll(d, m = 1){
+  async function roll(d, m = 1, pow){
     if (dead) return;
+    charging = null; dieMats.forEach(mt => { mt.emissiveIntensity = 0; });
     if (!m || lost || calm || document.hidden){ rolling = false; setDice(d, true); if (calm && m && !lost) await pause(.25 * m); return; }
     rolling = true; diceVal = [d[0], d[1]];
-    const dur = m <= .3 ? .26 : .98 * m, jobs = [];
+    const P = pow == null ? .5 : clamp(pow, 0, 1), far = .55 + P * .9;
+    const dur = m <= .3 ? .26 : .98 * m * (.8 + P * .5), jobs = [];
+    if (P > .85 && m > .3) setTimeout(() => { if (!dead){ shake(.06 + (P - .85) * .5, .3); } }, dur * 420);
     try {
       dice.forEach((die, k) => {
         const rest = die.userData.rest.clone(); rest.x += (Math.random() - .5) * .34; rest.z += (Math.random() - .5) * .3;
-        const start = new THREE.Vector3(rest.x + 4.6 + k * .5, 0, rest.z + 3.4 - k * .9), dirv = rest.clone().sub(start).setY(0).normalize();
+        const start = new THREE.Vector3(rest.x + (4.6 + k * .5) * far, 0, rest.z + (3.4 - k * .9) * far), dirv = rest.clone().sub(start).setY(0).normalize();
         const axis = new THREE.Vector3(dirv.z, 0, -dirv.x).add(new THREE.Vector3((Math.random() - .5) * .5, (Math.random() - .5) * .5, (Math.random() - .5) * .5)).normalize();
-        const qT = dieQuat(d[k], (Math.random() - .5) * 1.6, new THREE.Quaternion()), turns = (4.5 + Math.random() * 2.5) * Math.PI, h0 = 2.3 + k * .3, hit = [.42, .68, .85]; let hi = 0;
+        const qT = dieQuat(d[k], (Math.random() - .5) * 1.6, new THREE.Quaternion()), turns = (2.6 + P * 4.4 + Math.random() * 2) * Math.PI, h0 = (1.3 + P * 1.9) + k * .3, hit = [.42, .68, .85]; let hi = 0;
         die.visible = true;
         jobs.push(pause(k * .05 * m).then(() => tween(dur, (e, p) => {
           const hp = 1 - Math.pow(1 - p, 2.3);
@@ -894,7 +929,7 @@ export function createBoard3D(o){
   const diceFaces = () => dice.map(d => d.visible ? faceUp(d) : 0);   // read back from the meshes, for tests
 
   /* ---------- decks + the drawn card ---------- */
-  const DECK = {scout:{x:-3, col:'#ff8a2b', deep:'#a34c0c', icon:'phone', name:'SCOUT CALL'}, fridge:{x:3, col:'#4fb3ff', deep:'#14508a', icon:'fridge', name:'BREAK ROOM FRIDGE'}};
+  const DECK = {scout:{x:-2.85, col:'#ff8a2b', deep:'#a34c0c', icon:'phone', name:'SCOUT CALL'}, fridge:{x:2.85, col:'#4fb3ff', deep:'#14508a', icon:'fridge', name:'BREAK ROOM FRIDGE'}};
   const CW = 1.86, CD = 1.26;
   const edgeM = MAT('edge', () => std(0xe9e2d2, .7));
   for (const k of ['scout', 'fridge']){
@@ -904,8 +939,8 @@ export function createBoard3D(o){
     drawIcon(x, icons[dk.icon], 192, 104, 120, '#fff', 1.7);
     x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `800 ${k === 'scout' ? 34 : 27}px ${F_BODY}`; x.fillText(dk.name, 192, 204);
     dk.back = keep(std(0xffffff, .5, 0, {map:ctex(c), envMapIntensity:.4}));
-    const f = canvas(384, 256), y = f.getContext('2d'); y.fillStyle = '#fbf8f2'; y.fillRect(0, 0, 384, 256); y.fillStyle = dk.col; y.fillRect(0, 0, 384, 26);
-    dk.front = keep(std(0xffffff, .55, 0, {map:ctex(f), envMapIntensity:.3}));
+    const f = canvas(512, 344), y = f.getContext('2d'); y.fillStyle = '#fbf8f2'; y.fillRect(0, 0, 512, 344); y.fillStyle = dk.col; y.fillRect(0, 0, 512, 30);
+    dk.frontCv = f; dk.frontTex = ctex(f); dk.front = keep(std(0xffffff, .55, 0, {map:dk.frontTex, envMapIntensity:.3}));
     const stack = new THREE.Mesh(G('deckG', () => new THREE.BoxGeometry(CW, .16, CD)), [edgeM, edgeM, dk.back, edgeM, edgeM, edgeM]);
     stack.position.set(dk.x, .081, .1); stack.rotation.y = dk.x < 0 ? .05 : -.04; stack.castShadow = stack.receiveShadow = true; scene.add(stack);
     dk.pos = new THREE.Vector3(dk.x, .175, .1); dk.yaw = stack.rotation.y;
@@ -928,14 +963,29 @@ export function createBoard3D(o){
     cardMesh.quaternion.slerpQuaternions(qDeck, qShow, ease.io(k)); cardMesh.scale.setScalar(lerp(1, sc, k));
   }
   function hideCard(){ cardS.on = false; cardS.turbo = 0; cardMesh.visible = false; if (cardEl){ cardEl.classList.remove('on'); cardEl.hidden = true; } if (cardS.skip) cardS.skip(); invalidate(); }
-  async function card(deck, title, text, m = 1){
+  // print the card's words on the 3D card face too, so the card flying out of the deck already reads right
+  function paintFront(dk, title, text){
+    const f = dk.frontCv, y = f.getContext('2d');
+    y.fillStyle = '#fbf8f2'; y.fillRect(0, 0, 512, 344); y.fillStyle = dk.col; y.fillRect(0, 0, 512, 30);
+    drawIcon(y, icons[dk.icon], 456, 78, 64, 'rgba(26,31,46,.18)', 1.7);
+    y.fillStyle = dk.deep; y.textAlign = 'left'; y.textBaseline = 'alphabetic'; y.font = `800 20px ${F_BODY}`; spaced(y, '3px'); y.fillText(title.toUpperCase(), 28, 70); spaced(y, '0px');
+    y.fillStyle = '#141a2b'; let px = 30; const words = text.split(' ');
+    for (;;){ y.font = `700 ${px}px ${F_BODY}`; const lines = []; let cur = ''; for (const w of words){ const t = cur ? cur + ' ' + w : w; if (y.measureText(t).width > 456 && cur){ lines.push(cur); cur = w; } else cur = t; } if (cur) lines.push(cur);
+      if (lines.length * px * 1.25 <= 230 || px < 18){ lines.forEach((l, k) => y.fillText(l, 28, 112 + k * px * 1.25)); break; } px -= 2; }
+    dk.frontTex.needsUpdate = true;
+  }
+  async function card(deck, title, text, m = 1, chip = null){
     if (dead || !DECK[deck]) return;
     if (!m || lost || document.hidden){ hideCard(); return; }
     const dk = DECK[deck], hold = clamp(1.2 + text.length * .028, 1.7, 4.4) * Math.max(m, .28) * 1000;
     if (cardEl){
       cardEl.className = 'v3-card ' + deck; cardEl.innerHTML = '';
-      const a = document.createElement('small'), b = document.createElement('p'); a.textContent = title; b.textContent = text; cardEl.append(a, b); layoutCardEl();
+      const a = document.createElement('small'), b = document.createElement('p'); a.textContent = title; b.textContent = text; cardEl.append(a, b);
+      const ci = document.createElement('span'); ci.className = 'ci'; ci.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[dk.icon] || ''}</svg>`; cardEl.appendChild(ci);
+      if (chip){ const c = document.createElement('span'); c.className = 'chip' + (chip.bad ? ' bad' : chip.good ? ' good' : ''); c.textContent = chip.t; cardEl.appendChild(c); }
+      layoutCardEl();
     }
+    try { paintFront(dk, title, text); } catch(e){}
     const wait = () => new Promise(res => { const t = setTimeout(done, hold); function done(){ clearTimeout(t); cardS.skip = null; res(); } cardS.skip = done; });
     if (calm){ if (cardEl){ cardEl.hidden = false; cardEl.classList.add('on'); } await wait(); hideCard(); return; }
     if (m <= .3){                                 // turbo: no flight. The card pops up, the game carries on, and it clears itself a moment later
@@ -1022,6 +1072,88 @@ export function createBoard3D(o){
     } else if (e.hotel && e.hotel.userData.on) popOut(e.hotel, anim);
   }
 
+  /* ---------- the city: every owned street gets a building on its lot inside the track, and it grows with the houses ---------- */
+  const winTex = (() => {
+    const c = canvas(64, 64), x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, 64, 64);
+    x.fillStyle = 'rgba(0,0,0,.16)'; x.fillRect(0, 56, 64, 8);
+    for (let k = 0; k < 4; k++){ x.fillStyle = '#26324d'; x.fillRect(6 + k * 14.5, 16, 9, 26); x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(6 + k * 14.5, 16, 9, 4); }
+    const t = ctex(c, 2); return t;
+  })();
+  const litTex = (() => {
+    const c = canvas(64, 64), x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 64, 64);
+    for (let k = 0; k < 4; k++){ x.fillStyle = k % 3 ? '#ffd27a' : '#ffefb8'; x.fillRect(6 + k * 14.5, 16, 9, 26); }
+    return ctex(c, 2);
+  })();
+  const FLOOR = .15, LOT_W = .54, LOT_D = .42;
+  const floorG = G('floorG', () => { const g = new THREE.BoxGeometry(LOT_W, FLOOR, LOT_D); g.translate(0, FLOOR / 2, 0); return g; });
+  const capG = G('capG', () => { const g = new THREE.BoxGeometry(LOT_W + .05, .04, LOT_D + .05); g.translate(0, .02, 0); return g; });
+  const slabG = G('slabG', () => roundedBox(.66, .04, .54, .02, 2));
+  const crownG = G('crownG', () => new THREE.CylinderGeometry(.05, .2, .32, 4));
+  const busG = G('busG', () => roundedBox(.5, .2, .24, .05, 3));
+  const kioskG = G('kioskG', () => new THREE.CylinderGeometry(.12, .14, .34, 14));
+  const wheelG = G('wheelG', () => new THREE.CylinderGeometry(.045, .045, .26, 10));
+  const greyM = MAT('cityGrey', () => std(0x6b7385, .7, 0, {map:winTex}));
+  const floorMat = col => MAT('fl' + col, () => std(new THREE.Color(col).lerp(new THREE.Color(0xffffff), .12), .55, .05, {map:winTex, emissive:new THREE.Color(0xffffff), emissiveMap:litTex, emissiveIntensity:.0}));
+  const litMat = col => MAT('fll' + col, () => std(new THREE.Color(col).lerp(new THREE.Color(0xffffff), .12), .5, .05, {map:winTex, emissive:new THREE.Color(0xffffff), emissiveMap:litTex, emissiveIntensity:.85}));
+  const ownMat = col => MAT('own' + col, () => std(new THREE.Color(col), .35, .15, {emissive:new THREE.Color(col), emissiveIntensity:.35}));
+  const city = [];
+  // floors: 1 for a lone street, 2 with the full set, +1 a house, a hotel is a 7 floor tower with a gold crown
+  const levelOf = (s, i) => { const o = s.own[i]; if (o < 0) return 0; if (S[i].k !== 'prop') return 1; const b = s.bld[i]; return b === 5 ? 7 : b ? 2 + b : E.ownsGroup(s, o, S[i].g) ? 2 : 1; };
+  function setCity(i, s, anim){
+    const o = s.own[i], lv = levelOf(s, i), m = !!s.mort[i], col = o >= 0 && s.players[o] ? s.players[o].color : '#888888', sp = S[i];
+    const key = lv + '|' + col + '|' + m;
+    let e = city[i];
+    if (!e){
+      const p = lotOf(i), root = new THREE.Group(); root.position.set(p.x, TOP * 0 + .002, p.z); root.rotation.y = p.yaw; scene.add(root);
+      e = city[i] = {root, key:'0|#888888|false', floors:[], slab:null, cap:null, crown:null, vehicle:null};
+    }
+    if (e.key === key) return;
+    const was = +e.key.split('|')[0]; e.key = key;
+    if (!e.slab){ e.slab = mesh(slabG, ownMat(col)); e.slab.receiveShadow = true; e.slab.userData.s = new THREE.Vector3(1, 1, 1); e.slab.userData.y = .02; e.slab.visible = false; e.root.add(e.slab); }
+    if (lv === 0){
+      popOut(e.slab, anim); e.floors.forEach((f, k) => popOut(f, anim, (e.floors.length - k) * .03)); if (e.cap) popOut(e.cap, anim); if (e.crown) popOut(e.crown, anim); if (e.vehicle) popOut(e.vehicle, anim);
+      return;
+    }
+    e.slab.material = ownMat(col); if (!e.slab.userData.on) popIn(e.slab, anim, 0, .2);
+    if (sp.k !== 'prop'){                                 // transit: a bus parks on the lot, machines: a kiosk
+      if (!e.vehicle){
+        const g = new THREE.Group();
+        if (sp.k === 'transit'){
+          g.add(mesh(busG, MAT('busM', () => std(0xffc83d, .4, .1, {map:winTex})), 0, .16, 0));
+          for (const x of [-.15, .15]){ const w = mesh(wheelG, inkMat, x, .06, 0); w.rotation.x = Math.PI / 2; g.add(w); }
+        } else {
+          g.add(mesh(kioskG, MAT('kioskM', () => std(0xe8eef8, .35, .3, {map:winTex})), 0, .21, 0));
+          g.add(mesh(G('kioskTop', () => new THREE.SphereGeometry(.13, 14, 8, 0, TAU, 0, Math.PI / 2)), MAT('kioskT', () => std(0x4fb3ff, .3, .2, {emissive:new THREE.Color(0x1d5fa0), emissiveIntensity:.5})), 0, .38, 0));
+        }
+        g.userData.s = new THREE.Vector3(1, 1, 1); g.userData.y = .04; g.visible = false; e.root.add(g); e.vehicle = g;
+      }
+      if (!e.vMat) e.vMat = e.vehicle.children[0].material;
+      e.vehicle.children[0].material = m ? greyM : e.vMat;
+      if (!e.vehicle.userData.on) popIn(e.vehicle, anim, .08, .5);
+      return;
+    }
+    const gcol = GR[sp.g].color, hotel = lv === 7;
+    const mat = m ? greyM : hotel ? litMat(gcol) : floorMat(gcol);
+    for (let k = 0; k < 7; k++){
+      let f = e.floors[k];
+      if (k < lv){
+        if (!f){ f = e.floors[k] = mesh(floorG, mat); f.receiveShadow = true; f.userData.s = new THREE.Vector3(1, 1, 1); f.visible = false; e.root.add(f); }
+        f.material = mat; f.userData.y = .04 + k * FLOOR; f.position.y = f.userData.y;
+        const taper = hotel ? 1 - k * .035 : 1; f.userData.s.set(taper, 1, taper);
+        if (!f.userData.on) popIn(f, anim, (k - Math.min(was, k)) * .07, .35); else f.scale.copy(f.userData.s);
+      } else if (f && f.userData.on) popOut(f, anim, (6 - k) * .03);
+    }
+    if (!e.cap){ e.cap = mesh(capG, MAT('capM', () => std(0x1a1f2e, .5, .3))); e.cap.userData.s = new THREE.Vector3(1, 1, 1); e.cap.visible = false; e.root.add(e.cap); }
+    e.cap.userData.y = .04 + lv * FLOOR; e.cap.material = ownMat(col); e.cap.userData.s.setScalar(hotel ? .78 : 1);
+    if (!e.cap.userData.on) popIn(e.cap, anim, lv * .07, .2); else { e.cap.position.y = e.cap.userData.y; e.cap.scale.copy(e.cap.userData.s); }
+    if (hotel){
+      if (!e.crown){ e.crown = mesh(crownG, goldMat); e.crown.userData.s = new THREE.Vector3(1, 1, 1); e.crown.visible = false; e.root.add(e.crown); }
+      e.crown.userData.y = .04 + lv * FLOOR + .2; if (!e.crown.userData.on) popIn(e.crown, anim, .5, .6);
+      if (anim) burst({pos:new THREE.Vector3(e.root.position.x, 1.3, e.root.position.z), count:24, color:0xffd35a, speed:1.4, up:2, size:.12, life:.8});
+    } else if (e.crown && e.crown.userData.on) popOut(e.crown, anim);
+  }
+
   /* jackpot plate on the Break Room corner, for-sale sign */
   const jackCv = canvas(320, 112), jackTex = ctex(jackCv);
   const jack = new THREE.Mesh(flatG, keep(new THREE.MeshBasicMaterial({map:jackTex, transparent:true, depthWrite:false})));
@@ -1069,10 +1201,11 @@ export function createBoard3D(o){
       if (out && !tk.gone && !tk.dying){ tk.gone = true; tk.root.visible = false; }
       tk.ring.visible = i === curPid && !out;
     });
-    for (let i = 0; i < 40; i++){
+    for (let i = 0; i < S.length; i++){
       if (!E.isOwnable(i)) continue;
       setOwner(i, s.own[i], s.players, an); setMort(i, !!s.mort[i], an);
       if (S[i].k === 'prop') setBld(i, s.bld[i], an);
+      setCity(i, s, an);
     }
     setJackpot(s.opts && s.opts.jackpot ? s.jackpot : null);
     if (s.phase === 'buy' && S[s.buy]) setSale(s.buy, 'FOR SALE', '$' + S[s.buy].price);
@@ -1082,10 +1215,11 @@ export function createBoard3D(o){
   }
 
   /* ---------- big moments ---------- */
-  function passGo(pid, amt){
+  function passGo(pid, amt, exact){
     if (dead) return;
     const p = tokPos(pid, .3);
-    fountain(p); snd('coin'); floatTok(pid, '+$' + amt, '#f2c14e'); shock(p, 0xffd35a, 3.5, .5);
+    fountain(p, exact ? 18 : 9); snd('coin'); floatTok(pid, '+$' + amt, '#f2c14e'); shock(p, 0xffd35a, exact ? 7 : 3.5, exact ? .8 : .5);
+    if (exact){ flash(p, 0xffd35a, 120, .7); burst({pos:p.clone().setY(.6), count:50, colors:['#ffd35a', '#ff8a2b', '#ffffff'], speed:2.6, up:3.6, size:.14, life:1.1}); shake(.08, .3); }
   }
   function glowGroup(g, m = 1){
     if (dead || !GR[g]) return Promise.resolve();
@@ -1239,7 +1373,7 @@ export function createBoard3D(o){
 
   return {
     get dead(){ return dead; }, get lost(){ return lost; }, small,
-    resize, dispose, reset, sync, place, setDice, roll, move, toJail, leaveJail, card, hideCard,
+    resize, dispose, reset, sync, place, setDice, roll, charge, move, toJail, leaveJail, card, hideCard,
     coins, passGo, glowGroup, bankrupt, celebrate, shake, burstSpace, floatTok, floatSp, tokPos, spPos,
     focus:focusOn, relax, resetView:() => { focusOn(null); controls.target.set(0, 0, 0); setLimits(); return flyHome(); },
     orbit:(ms = 12000) => { if (calm || dead) return; controls.autoRotate = true; autoUntil = performance.now() + ms; invalidate(); },
@@ -1254,6 +1388,7 @@ export function createBoard3D(o){
     tokenScreen:pid => { const p = screenOf(tokPos(pid, .35)), r = el.getBoundingClientRect(); return {x:r.left + p.x, y:r.top + p.y}; },
     spaceScreen:i => { const c = cellOf(i), o = outOf(i), k = sideOf(i) === 'c' ? 0 : -.45, p = screenOf(new THREE.Vector3(c.x + o[0] * k, 0, c.z + o[1] * k)), r = el.getBoundingClientRect(); return {x:r.left + p.x, y:r.top + p.y}; },
     cam:() => ({pos:camera.position.toArray().map(v => +v.toFixed(2)), home:homePos.toArray().map(v => +v.toFixed(2)), fov:camera.fov, custom, auto:controls.autoRotate, hover:hov || '', cursor:el.style.cursor}),
+    city:() => city.map((e, i) => e ? {i, key:e.key} : null).filter(Boolean),
     view:() => ({owners:own.map(e => e ? e.pid : -1), bld:bld.map(e => e ? e.n : 0), mort:mort.map(e => !!(e && e.on)), jackpot:jackKey, sale:saleKey, dice:diceVal.slice(), card:cardS.on, tokens:toks.length})
   };
 }
