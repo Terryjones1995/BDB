@@ -152,9 +152,9 @@ function boardSvg(n){
   });
   return `<svg viewBox="0 0 ${S0} ${S0}" aria-hidden="true">${parts.join('')}</svg>`;
 }
-let lobTab = ['players', 'board', 'rules', 'online'].includes(BDB.store.get('ty-tab')) ? BDB.store.get('ty-tab') : 'players';
+let lobTab = ['players', 'board', 'rules', 'online'].includes(BDB.store.get('ty-tab2')) ? BDB.store.get('ty-tab2') : 'online';
 function showTab(t){
-  lobTab = t; BDB.store.set('ty-tab', t);
+  lobTab = t; BDB.store.set('ty-tab2', t);
   document.querySelectorAll('.lob-tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
   document.querySelectorAll('.lob-pane').forEach(p => { p.hidden = p.dataset.pane !== t; });
 }
@@ -208,7 +208,7 @@ function renderSetup(){
   else if (open) note.textContent = `${open} open ${open === 1 ? 'seat' : 'seats'}: you'll get an invite link. Seats nobody takes get a BDB bot.`;
   else if (!on.some(s => s.type === 'you' || s.type === 'human')) note.textContent = 'All bots. Sit back and watch BDB lose to himself.';
   else note.textContent = `${on.length} players on the ${D.BOARDS.find(b => b.n === +setup.board).name} board, ${money(setup.cash)} each.`;
-  $('play').textContent = open ? 'Open online table' : 'Start game';
+  $('play').textContent = open ? 'Open online table' : on.some(s => s.type === 'human') ? 'Play on this device' : 'Play here with bots';
   $('play').disabled = on.length < 2;
   $('optCash').value = String(setup.cash); $('optLimit').value = setup.limit; $('optAuction').value = setup.auctions; $('optJackpot').value = setup.jackpot;
   $('optOffers').value = setup.offers;

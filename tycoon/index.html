@@ -31,6 +31,7 @@
 .lob-tag{font-size:17px!important;max-width:34ch!important;color:#c4d0ea!important}
 .lob-cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
 .lob-cta .k-btn.big{min-width:220px}
+@media (max-width:920px){ .lob-online{text-align:left} }
 .lobby .setnote{text-align:left;min-height:0}
 .lob-facts{margin:6px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);width:100%;max-width:560px}
 .lob-facts div{padding:12px 14px 12px 0}
@@ -43,7 +44,14 @@
 .lob-how summary::before{content:"+";display:inline-block;width:18px;font-size:15px}
 .lob-how[open] summary::before{content:"−"}
 .lob-how .k-how{margin-top:8px}
-/* rooms: host or join by code */
+/* rooms: host or join by code. Online comes first */
+.lob-online{display:grid;gap:10px;width:100%;max-width:600px;padding:16px;border-radius:18px;background:linear-gradient(135deg,rgba(255,138,43,.14),rgba(79,179,255,.08));border:1px solid rgba(255,138,43,.4)}
+.lob-ohead{display:flex;align-items:center;gap:9px;font:800 12px/1 var(--f-body);letter-spacing:.16em;text-transform:uppercase;color:var(--ink)}
+.lob-live{width:9px;height:9px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 0 rgba(74,222,128,.6);animation:live 1.8s infinite}
+@keyframes live{70%{box-shadow:0 0 0 8px rgba(74,222,128,0)}100%{box-shadow:0 0 0 0 rgba(74,222,128,0)}}
+.lob-online .lob-room>.k-btn.big{min-height:56px;flex:1 1 200px}
+.lob-online .joinrow .inp,.lob-online .joinrow .k-btn{height:56px;min-height:56px}
+.lob-cta .k-btn{min-height:46px}
 .lob-room{display:flex;flex-wrap:wrap;align-items:center;gap:10px;width:100%;max-width:560px}
 .lob-room>.k-btn{min-height:48px}
 .lob-room .or{font:700 12px/1 var(--f-body);color:var(--dim);text-transform:uppercase;letter-spacing:.14em}
@@ -602,16 +610,18 @@
       </div>
       <h2>BDB <span>Tycoon</span></h2>
       <p class="lob-tag">Buy the break room, slap a hotel on Slot Row and take your friends' lunch money. BDB owns nothing. Keep it that way.</p>
+      <div class="lob-online">
+        <div class="lob-ohead"><span class="lob-live" aria-hidden="true"></span>Play online with friends</div>
+        <div class="lob-room">
+          <button type="button" class="k-btn primary big" id="hostRoom">Host a room</button>
+          <form class="joinrow" onsubmit="return false"><label class="sr" for="joinCode">Room code</label><input class="inp" id="joinCode" maxlength="6" placeholder="Got a code?" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" class="k-btn" id="joinBtn">Join</button></form>
+        </div>
+        <p class="lob-roomnote">One person hosts, everyone else scans the QR with their phone or types the code.</p>
+      </div>
       <div class="lob-cta">
-        <button type="button" class="k-btn primary big" id="play">Start game</button>
-        <button type="button" class="k-btn big" id="resume" hidden>Resume</button>
+        <button type="button" class="k-btn" id="play">Play here with bots</button>
+        <button type="button" class="k-btn" id="resume" hidden>Resume</button>
       </div>
-      <div class="lob-room">
-        <button type="button" class="k-btn" id="hostRoom">Host a room</button>
-        <span class="or">or</span>
-        <form class="joinrow" onsubmit="return false"><label class="sr" for="joinCode">Room code</label><input class="inp" id="joinCode" maxlength="6" placeholder="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" class="k-btn" id="joinBtn">Join</button></form>
-      </div>
-      <p class="lob-roomnote">Playing in the same room? One person hosts, everyone else scans the code with their phone.</p>
       <div class="setnote" id="setNote"></div>
       <dl class="lob-facts">
         <div><dt>$400</dt><dd>for landing right on Clock In</dd></div>
@@ -631,10 +641,10 @@
     </div>
     <div class="lob-card" id="setup">
       <div class="lob-tabs" role="tablist" aria-label="Game setup">
+        <button type="button" role="tab" data-tab="online">Rooms <small id="netStatus">…</small></button>
         <button type="button" role="tab" data-tab="players">Players <small id="seatCount"></small></button>
         <button type="button" role="tab" data-tab="board">Board <small id="boardTab"></small></button>
         <button type="button" role="tab" data-tab="rules">Rules</button>
-        <button type="button" role="tab" data-tab="online">Online <small id="netStatus">…</small></button>
       </div>
       <div class="lob-pane" data-pane="players" role="tabpanel">
         <div class="seats" id="seats"></div>
@@ -659,7 +669,7 @@
         <div class="namerow"><label for="myName">Your name</label><input class="inp" id="myName" maxlength="20" autocomplete="off"></div>
         <form class="joinrow" onsubmit="return false"><label class="sr" for="joinCode2">Room code</label><input class="inp" id="joinCode2" maxlength="6" placeholder="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" class="k-btn primary" id="joinBtn2">Join</button></form>
         <div class="tables" id="tables"></div>
-        <p class="lob-hint">Host a room from the left and everyone joins with the code or the QR. Your bots from the Players tab come along.</p>
+        <p class="lob-hint">Hit Host a room and everyone joins with the code or the QR. Any bots on the Players tab come along.</p>
       </div>
     </div>
   </div>
@@ -730,6 +740,6 @@
 </div>
 <div class="toasts" id="toasts"></div>
 
-<script type="module" src="game.js?v=1209"></script>
+<script type="module" src="game.js?v=1210"></script>
 </body>
 </html>
