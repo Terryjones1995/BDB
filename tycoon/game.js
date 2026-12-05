@@ -1044,10 +1044,12 @@ function drawSheet(force){
   if (!force && (sheet.kind === 'trade' || sheet.kind === 'menu' || sheet.kind === 'confirm' || sheet.kind === 'board')) return;
   const box = $('sheet');
   const scroll = box.querySelector('.sh-body') ? box.querySelector('.sh-body').scrollTop : 0;
+  const ae = document.activeElement, refocus = ae && box.contains(ae) && ae.id ? ae.id : '';
   box.innerHTML = '';
   const fn = {deed:sheetDeed, player:sheetPlayer, trade:sheetTrade, offer:sheetOffer, offers:sheetOffers, menu:sheetMenu, room:sheetRoom, confirm:sheetConfirm, board:sheetBoard}[sheet.kind];
   if (!fn || fn(box) === false){ closeSheet(); return; }
-  const b = box.querySelector('.sh-body'); if (b && !force) b.scrollTop = scroll;
+  const b = box.querySelector('.sh-body'); if (b && (!force || sheet.kind === 'room')) b.scrollTop = scroll;
+  if (refocus && $(refocus)){ const el = $(refocus); el.focus(); if (el.setSelectionRange && el.value != null) try { el.setSelectionRange(el.value.length, el.value.length); } catch(e){} }
 }
 const gcol = i => S[i].k === 'prop' ? GR[S[i].g].color : S[i].k === 'transit' ? '#cfd6e6' : S[i].k === 'util' ? '#aab3c6' : '#efe3cc';
 function deedCard(s, i){
@@ -1720,6 +1722,26 @@ const freeLook = () => {
 };
 // seat numbers moved (someone left or a bot was removed before the start): tell every guest their new seat
 function reseat(){ mySeat = seats.findIndex(x => x.kind === 'you'); seats.forEach((x, i) => { if (x.kind === 'remote' && x.peer && room) room.send('welcome', {seat:i, token:x.tok, code:tableCode}, x.peer); }); }
+// pick a game piece for a seat; if a bot or an open seat has it, they swap. Another person's piece is off limits
+function setSeatToken(pid, id){
+  if (!TOKEN_IDS.includes(id) || !seats[pid]) return false;
+  const j = seats.findIndex((y, k) => k !== pid && y.token === id);
+  if (j >= 0 && !['bot', 'open'].includes(seats[j].kind)) return false;
+  if (j >= 0) seats[j].token = seats[pid].token;
+  seats[pid].token = id; return true;
+}
+function setMyLook(name, token){
+  if (name){ const v = clean(name, 20); if (v){ myName = v; BDB.store.set('ty-name', v); $('myName').value = v; } }
+  if (token) BDB.store.set('ty-tok', token);
+  if (role === 'host' && !started && seats[mySeat]){
+    if (name && !seats.some((y, j) => j !== mySeat && y.name === myName)) seats[mySeat].name = myName;
+    if (token) setSeatToken(mySeat, token);
+    broadcastTable(); announce();
+  } else if (role === 'guest' && room && hostPeer){
+    if (name) room.send('name', {name:myName}, hostPeer);
+    if (token) room.send('tok', {token}, hostPeer);
+  }
+}
 function addRoomBot(){
   if (role !== 'host' || started || seats.length >= 6) return;
   const used = new Set(seats.map(x => x.name)), name = D.botNames.find(n => !used.has(n)) || 'BDB ' + (seats.length + 1);
@@ -1769,6 +1791,11 @@ function hostMsg(t, d, from){
         let nm = name, k = 2;
         while (seats.some(y => y.kind !== 'open' && y.name === nm)) nm = `${name.slice(0, 17)} ${k++}`;
         const x = seats[pid]; x.kind = 'remote'; x.peer = from; x.tok = rid(12); x.name = nm; x.away = false; addFeed(`${nm} sat down.`, 'sys');
+        if (TOKEN_IDS.includes(d.pick) && !seats.some((y, j) => j !== pid && y.kind !== 'open' && y.token === d.pick)){
+          const clash = seats.findIndex((y, j) => j !== pid && y.token === d.pick);
+          if (clash >= 0) seats[clash].token = x.token;             // an open seat had it: swap
+          x.token = d.pick;
+        }
       }
     }
     room.send('welcome', {seat:pid, token: pid >= 0 ? seats[pid].tok : null, code:tableCode}, from);
@@ -1805,6 +1832,12 @@ function hostMsg(t, d, from){
     toast(`${name} wants to run it back.`, false, {label:'Run it back', fn:rematch});
     return;
   }
+  if (t === 'tok'){
+    const pid = seats.findIndex(x => x.peer === from && x.kind === 'remote');
+    if (pid < 0 || started || !setSeatToken(pid, d.token)) return;
+    broadcastTable();
+    return;
+  }
   if (t === 'name'){
     const pid = seats.findIndex(x => x.peer === from && x.kind === 'remote'), v = clean(d.name, 20);
     if (pid < 0 || started || !v || seats.some((y, j) => j !== pid && y.name === v)) return;
@@ -1836,7 +1869,7 @@ function startOnline(){
   beginPlay();
   broadcastState([]);
 }
-let qrLib = null;
+let qrLib = null, roomDraft = null;
 function loadQR(){ return qrLib || (qrLib = new Promise(res => { const s = document.createElement('script'); s.src = 'vendor/qrcode.js'; s.onload = () => res(window.qrcode || null); s.onerror = () => res(null); document.head.appendChild(s); })); }
 function qrInto(el, text){
   loadQR().then(lib => {
@@ -1870,11 +1903,25 @@ function sheetRoom(box){
     side.appendChild(row);
     inv.append(qr, side); body.appendChild(inv);
     qrInto(qr, url);
-  } else if (hostPeer){
+  }
+  const me = info[mySeat];
+  if (me && !started){
+    const you = mk('div', 'you-box'); you.style.setProperty('--pc', me.color);
     const nr = mk('div', 'namerow'), lab = mk('label', null, 'Your name'), inp = mk('input', 'inp');
-    lab.htmlFor = 'guestName'; inp.id = 'guestName'; inp.maxLength = 20; inp.value = myName; inp.autocomplete = 'off';
-    inp.onchange = () => { const v = clean(inp.value, 20); if (!v) return; myName = v; BDB.store.set('ty-name', v); if (room && hostPeer) room.send('name', {name:v}, hostPeer); };
-    nr.append(lab, inp); body.appendChild(nr);
+    lab.htmlFor = 'roomName'; inp.id = 'roomName'; inp.maxLength = 20; inp.value = roomDraft != null ? roomDraft : me.name; inp.autocomplete = 'off';
+    inp.oninput = () => { roomDraft = inp.value; };
+    inp.onchange = () => { roomDraft = null; setMyLook(inp.value, null); };
+    inp.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); inp.blur(); } };
+    nr.append(lab, inp); you.appendChild(nr);
+    const pick = mk('div', 'tokpick'); pick.setAttribute('role', 'group'); pick.setAttribute('aria-label', 'Your game piece');
+    for (const t of D.tokens){
+      const owner = info.findIndex((x, j) => j !== mySeat && x.token === t.id && !['bot', 'open'].includes(x.kind));
+      const b = mk('button', 'tk'); b.type = 'button'; b.innerHTML = tokIcon(t.id); b.title = owner >= 0 ? `${t.name}: ${info[owner].name} has it` : t.name;
+      b.setAttribute('aria-label', t.name); b.setAttribute('aria-pressed', me.token === t.id); b.disabled = owner >= 0;
+      b.onclick = () => setMyLook(null, t.id);
+      const w = mk('span', 'tkw'); w.append(b, mk('small', null, t.name)); pick.appendChild(w);
+    }
+    you.append(mk('div', 'k-label', 'Your piece'), pick); body.appendChild(you);
   }
   const rs = mk('div', 'rseats');
   info.forEach((x, i) => {
@@ -1916,7 +1963,7 @@ async function joinTable(code, hostId){
   if (role !== 'local' || mode === 'play') return;
   role = 'guest'; tableCode = code; hostPeer = null; expectHost = typeof hostId === 'string' && hostId.length < 64 ? hostId : null; mySeat = -1; started = false; guestSeats = [];
   room = NET.room(code);
-  const hello = id => { if (room && !hostPeer && (!expectHost || id === expectHost)) room.send('join', {name:myName, tokens:myTokens(code)}, id); };
+  const hello = id => { if (room && !hostPeer && (!expectHost || id === expectHost)) room.send('join', {name:myName, tokens:myTokens(code), pick:BDB.store.get('ty-tok') || ''}, id); };
   room.onJoin(hello);
   room.onLeave(id => { if (id === hostPeer) hostGone(); });
   room.onMessage((t, d, from) => { try { guestMsg(t, d && typeof d === 'object' ? d : {}, from); } catch(e){ console.warn('guest msg', e); } });

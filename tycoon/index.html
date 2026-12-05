@@ -72,6 +72,15 @@
 .rseat .x2:hover{background:rgba(255,255,255,.08);color:var(--ink)}
 .sheet .lob-add{width:100%}
 @media (max-width:520px){ .invite{grid-template-columns:1fr;justify-items:center;text-align:center} .inv-btns{justify-content:center} .rcode{font-size:64px} }
+.you-box{display:grid;gap:10px;padding:12px;border-radius:14px;background:rgba(4,10,24,.55);border:1px solid var(--line);border-left:4px solid var(--pc)}
+.tokpick{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.tkw{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.tkw small{font:700 10px/1.1 var(--f-body);color:var(--muted);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tokpick .tk{width:48px;height:48px;border-radius:50%;border:2px solid transparent;background:#16284f;display:grid;place-items:center;cursor:pointer;padding:0}
+.tokpick .tk svg{width:58%;height:58%;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tokpick .tk[aria-pressed="true"]{background:var(--pc);border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.2)}
+.tokpick .tk[aria-pressed="true"] svg{stroke:#141a2b}
+.tokpick .tk:disabled{opacity:.3;cursor:not-allowed}
 /* the setup card */
 .lob-card{min-width:0;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(16,34,74,.92),rgba(8,18,39,.94));border:1px solid rgba(242,193,78,.32);border-radius:22px;box-shadow:0 30px 80px rgba(0,0,0,.55);overflow:hidden;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .lob-tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line);background:rgba(3,8,20,.45)}
@@ -740,6 +749,6 @@
 </div>
 <div class="toasts" id="toasts"></div>
 
-<script type="module" src="game.js?v=1211"></script>
+<script type="module" src="game.js?v=1212"></script>
 </body>
 </html>
