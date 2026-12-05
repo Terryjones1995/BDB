@@ -65,7 +65,7 @@ const Q = [];
 let vpos = [], vjail = [];
 let slot = null;              // centre card: {k:'card', deck, id}
 let lastLogN = 0;
-let nextBotAt = 0;
+let nextBotAt = 0, awayHold = 0;      // awayHold: after the host comes back, give phones a moment to rejoin before bots cover their seats
 const botMem = [];
 const clock = {acc:0, since:null};
 let overShown = false;
@@ -228,6 +228,9 @@ function renderSetup(){
   $('boardTab').textContent = info.name + (cust ? ' *' : '');
   $('factGo').textContent = money(bd.goExact);
   $('optSpeed').value = String(speed);
+  const rv = role === 'local' ? loadRoom() : null;
+  $('resumeRoom').hidden = !rv;
+  if (rv) $('resumeRoom').textContent = `Resume room ${rv.code.toUpperCase()} · round ${rv.state.round}`;
   const sv = loadSave();
   $('resume').hidden = !sv;
   if (sv) $('resume').textContent = `Resume round ${sv.state.round}`;
@@ -1015,7 +1018,7 @@ function commit(pid, a, peer){
     return false;
   }
   state = r.state;
-  if (role === 'host') broadcastState(r.ev);
+  if (role === 'host'){ broadcastState(r.ev); saveRoom(); }
   if (role === 'local') saveGame();
   enqueue(state, r.ev);
   return true;
@@ -1503,6 +1506,7 @@ function loop(){
   if (state.phase === 'debt') order.push(state.debts[0].pid); else order.push(state.cur);
   for (const pid of order){
     if (!isBot(pid)) continue;
+    if (seats[pid].kind === 'remote' && now < awayHold) continue;
     const lv = seats[pid].level || 2;
     let a = null;
     try { a = BOT.decide(state, pid, lv, mem(pid)); } catch(e){ console.warn('bot', e); }
@@ -1565,6 +1569,51 @@ function loadSave(){
     return sv;
   } catch(e){ return null; }
 }
+/* ---------- online save: the host's page keeps the room so a refresh picks the game back up ---------- */
+function saveRoom(){
+  if (role !== 'host' || !started || !state) return;
+  if (state.phase === 'over'){ BDB.store.set('ty-online', ''); return; }
+  hostTab(tableCode);
+  BDB.store.set('ty-online', JSON.stringify({v:1, code:tableCode, at:Date.now(), state, elapsed:elapsed(),
+    seats: seats.map(x => ({kind:x.kind, level:x.level || 0, name:x.name, token:x.token, color:x.color, tok:x.tok || null}))}));
+}
+function hostTab(code){
+  try { if (code !== undefined){ if (code) sessionStorage.setItem('ty-host', code); else sessionStorage.removeItem('ty-host'); } return sessionStorage.getItem('ty-host'); } catch(e){ return null; }
+}
+function loadRoom(){
+  try {
+    const sv = JSON.parse(BDB.store.get('ty-online'));
+    if (!sv || sv.v !== 1 || !okCode(sv.code) || !sv.state || !(Date.now() - sv.at < 3 * 3600e3)) return null;
+    sv.state = E.migrate(sv.state);
+    if (!validState(sv.state) || sv.state.phase === 'over' || !Array.isArray(sv.seats) || sv.seats.length !== sv.state.players.length) return null;
+    return sv;
+  } catch(e){ return null; }
+}
+async function resumeRoom(sv){
+  sv = sv || loadRoom(); if (!sv) return;
+  const ok = await NET.ready;
+  if (!ok){ toast("Online play couldn't start in this browser.", true); return; }
+  if (role !== 'local' || mode === 'play') return;
+  role = 'host'; tableCode = sv.code; started = true;
+  state = sv.state; roomOpts = state.opts; roomBoard = state.board;
+  seats = sv.seats.map((x, i) => {
+    const p = state.players[i];
+    const base = {level: [1, 2, 3].includes(x.level) ? x.level : 2, name:p.name, token:p.token, color:p.color};
+    if (x.kind === 'remote' && typeof x.tok === 'string' && /^[a-z0-9]{8,24}$/.test(x.tok)) return {...base, kind:'remote', tok:x.tok, peer:null, away:true};
+    if (x.kind === 'you' || x.kind === 'human') return {...base, kind:x.kind, level:0};
+    return {...base, kind:'bot'};
+  });
+  mySeat = seats.findIndex(x => x.kind === 'you');
+  if (state.phase === 'auction') auc.key = '';
+  clock.acc = +sv.elapsed || 0; clock.since = null;
+  wireHostRoom();
+  announce();
+  beginPlay(true);
+  awayHold = performance.now() + 20000;
+  broadcastState([]);
+  saveRoom();
+  toast(`Room ${tableCode.toUpperCase()} is back. Phones reconnect on their own.`);
+}
 function resumeGame(){
   const sv = loadSave(); if (!sv) return;
   role = 'local';
@@ -1619,7 +1668,7 @@ function rematch(){
   const players = state.players.map(p => ({name:p.name, token:p.token, color:p.color}));
   state = E.newGame({players, opts: state.opts, seed: newSeed(), board: state.board});
   beginPlay();
-  if (role === 'host'){ broadcastState([]); hostSys('Run it back! Same table, new game.'); }
+  if (role === 'host'){ broadcastState([]); saveRoom(); hostSys('Run it back! Same table, new game.'); }
 }
 function backToSetup(){
   if (role === 'host' || role === 'guest') leaveTable(true);
@@ -1651,6 +1700,7 @@ function showOver(){
   $('again').textContent = role === 'guest' ? 'Ask for a rematch' : 'Run it back';
   if (first) say('win', {p:s.players[w].name});
   BDB.store.set('ty-save', '');
+  if (role === 'host') BDB.store.set('ty-online', '');
 }
 $('again').onclick = rematch;
 $('endBoard').onclick = () => { BDB.hideEnd(); if (B3) B3.orbit(12000); };
@@ -1666,6 +1716,7 @@ for (const [inp, b] of [['joinCode', 'joinBtn'], ['joinCode2', 'joinBtn2']]){
   $(inp).addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); joinByCode($(inp).value); } });
 }
 $('resume').onclick = resumeGame;
+$('resumeRoom').onclick = () => resumeRoom();
 $('menuBtn').onclick = () => { if (mode === 'menu') return; openSheet('menu'); };
 $('mute').onclick = () => { $('mute').textContent = BDB.sfx.toggle() ? 'Sound off' : 'Sound on'; };
 $('mute').textContent = BDB.sfx.muted ? 'Sound off' : 'Sound on';
@@ -1739,12 +1790,15 @@ async function hostTable(cfg){
   role = 'host'; tableCode = rid(4); started = false; roomOpts = optsFromSetup(); roomBoard = boardFromSetup();
   seats = cfg.map(x => x.kind === 'open' ? {...x, name:'Open seat'} : x);
   mySeat = seats.findIndex(x => x.kind === 'you');
+  wireHostRoom();
+  announce();
+  openSheet('room');
+}
+function wireHostRoom(){
   room = NET.room(tableCode);
   room.onJoin(id => { if (room) room.send('hi', {code:tableCode}, id); });
   room.onLeave(id => hostPeerLeft(id));
   room.onMessage((t, d, from) => { try { hostMsg(t, d && typeof d === 'object' ? d : {}, from); } catch(e){ console.warn('host msg', e); } });
-  announce();
-  openSheet('room');
 }
 /* Host a room: everyone in the room grabs their phone, scans the code (or types it) and gets a seat. Seats appear as people arrive. */
 function hostRoom(){
@@ -1837,7 +1891,7 @@ function hostMsg(t, d, from){
     }
     room.send('welcome', {seat:pid, token: pid >= 0 ? seats[pid].tok : null, code:tableCode}, from);
     broadcastTable(); announce();
-    if (started){ broadcastState([]); render(); }
+    if (started){ broadcastState([]); render(); saveRoom(); }
     return;
   }
   if (t === 'act'){
@@ -1891,7 +1945,7 @@ function hostPeerLeft(id){
   if (!started){ seats.splice(pid, 1); reseat(); addFeed(`${x.name} left.`, 'sys'); broadcastTable(); announce(); return; }
   x.away = true; x.peer = null;
   hostSys(`${x.name} dropped out. A BDB bot is holding the seat until they're back.`);
-  broadcastState([]); render();
+  broadcastState([]); render(); saveRoom();
 }
 function startOnline(){
   if (role !== 'host' || started) return;
@@ -1905,6 +1959,7 @@ function startOnline(){
   broadcastTable();
   beginPlay();
   broadcastState([]);
+  saveRoom();
 }
 let qrLib = null, roomDraft = null, joinStarted = 0;
 function loadQR(){ return qrLib || (qrLib = new Promise(res => { const s = document.createElement('script'); s.src = 'vendor/qrcode.js'; s.onload = () => res(window.qrcode || null); s.onerror = () => res(null); document.head.appendChild(s); })); }
@@ -1984,16 +2039,20 @@ function sheetRoom(box){
   box.appendChild(foot);
 }
 function leaveTable(quiet){
-  if (role === 'host' && room){ room.send('end', {why:'host'}); NET.unannounce(); }
+  if (role === 'host' && room){ room.send('end', {why:'host'}); NET.unannounce(); BDB.store.set('ty-online', ''); hostTab(''); }
   if (role === 'guest' && room && hostPeer) room.send('bye', {}, hostPeer);
   const r = room; room = null; if (r) setTimeout(() => r.leave(), 300);
-  clearTimeout(joinTimer);
+  clearTimeout(joinTimer); clearTimeout(lostTimer); clearInterval(knockT); lostAt = 0; lostTag(false);
   tableCode = null; hostPeer = null; started = false; guestSeats = [];
   if (params.has('t')){ params.delete('t'); params.delete('h'); history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : '')); }
   if (!quiet){ role = 'local'; closeSheet(); if (mode === 'play' && state && state.phase !== 'over'){ backToSetup(); } else if (mode === 'menu'){ renderSetup(); } }
   role = 'local';
 }
-addEventListener('pagehide', () => { if (role === 'host' && room) room.send('end', {why:'host'}); if (role === 'guest' && room && hostPeer) room.send('bye', {}, hostPeer); });
+// a refresh is not a goodbye: a started game is saved, so tell phones to hang on. Only a room that never started closes.
+addEventListener('pagehide', () => {
+  if (role === 'host' && room){ if (started && state && state.phase !== 'over'){ saveRoom(); room.send('brb', {}); } else room.send('end', {why:'host'}); }
+  if (role === 'guest' && room && hostPeer) room.send('bye', {}, hostPeer);
+});
 
 /* guest side */
 function myTokens(code){ try { const a = JSON.parse(BDB.store.get('ty-seat-' + code)); return Array.isArray(a) ? a.filter(x => typeof x === 'string').slice(-8) : []; } catch(e){ return []; } }
@@ -2005,16 +2064,39 @@ async function joinTable(code, hostId){
   if (role !== 'local' || mode === 'play') return;
   role = 'guest'; tableCode = code; hostPeer = null; expectHost = typeof hostId === 'string' && hostId.length < 64 ? hostId : null; mySeat = -1; started = false; guestSeats = [];
   room = NET.room(code);
-  const hello = id => { if (room && !hostPeer && (!expectHost || id === expectHost)) room.send('join', {name:myName, tokens:myTokens(code), pick:BDB.store.get('ty-tok') || ''}, id); };
+  const back = myTokens(code).length > 0;          // had a seat here before (a refresh): wait longer, the host may be refreshing too
   room.onJoin(hello);
-  room.onLeave(id => { if (id === hostPeer) hostGone(); });
+  room.onLeave(id => { if (id === hostPeer) hostLost(); });
   room.onMessage((t, d, from) => { try { guestMsg(t, d && typeof d === 'object' ? d : {}, from); } catch(e){ console.warn('guest msg', e); } });
   room.peers().forEach(hello);
-  // keep knocking until the host answers: the first hello can go out before the connection is fully up
-  const knock = setInterval(() => { if (!room || hostPeer || role !== 'guest'){ clearInterval(knock); return; } room.peers().forEach(hello); if (sheet && sheet.kind === 'room') drawSheet(true); }, 2000);
+  knock();
   joinStarted = Date.now();
-  joinTimer = setTimeout(() => { if (!hostPeer){ toast(`Couldn't find room ${code.toUpperCase()}. Check the code with whoever is hosting. The room only exists while their game is open.`, true); leaveTable(); } }, 25000);
+  joinTimer = setTimeout(() => { if (!hostPeer){ toast(`Couldn't find room ${code.toUpperCase()}. Check the code with whoever is hosting. The room only exists while their game is open.`, true); leaveTable(); } }, back ? 180000 : 25000);
   openSheet('room');
+}
+function hello(id){ if (room && role === 'guest' && !hostPeer && (!expectHost || id === expectHost)) room.send('join', {name:myName, tokens:myTokens(tableCode), pick:BDB.store.get('ty-tok') || ''}, id); }
+// keep knocking until the host answers: the first hello can go out before the connection is fully up
+let knockT = null;
+function knock(){
+  clearInterval(knockT);
+  knockT = setInterval(() => { if (!room || hostPeer || role !== 'guest'){ clearInterval(knockT); return; } room.peers().forEach(hello); if (sheet && sheet.kind === 'room') drawSheet(true); }, 2000);
+}
+/* the host's page went away mid-game (most likely a refresh): hold on and keep knocking until they're back */
+let lostAt = 0, lostTimer = null;
+function hostLost(){
+  if (role !== 'guest') return;
+  if (!started || !state || mode !== 'play' || state.phase === 'over'){ hostGone(); return; }
+  if (!hostPeer && lostAt) return;
+  hostPeer = null; expectHost = null; lostAt = Date.now();
+  lostTag(true);
+  room.peers().forEach(hello); knock();
+  clearTimeout(lostTimer);
+  lostTimer = setTimeout(() => { if (!hostPeer && role === 'guest'){ lostAt = 0; lostTag(false); hostGone(); } }, 5 * 60000);
+}
+function lostTag(on){
+  let tag = document.querySelector('.lost-tag');
+  if (on && !tag){ tag = mk('div', 'lost-tag', 'Host reconnecting…'); tag.setAttribute('role', 'status'); (B3 ? $('view3d') : $('stage')).appendChild(tag); }
+  if (!on && tag) tag.remove();
 }
 function okHex(c){ return typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : '#8fa3cc'; }
 function readSeats(arr, n){
@@ -2080,10 +2162,13 @@ function guestMsg(t, d, from){
     hostPeer = from; clearTimeout(joinTimer);
     mySeat = Number.isInteger(d.seat) && d.seat >= 0 && d.seat < 6 ? d.seat : -1;
     if (typeof d.token === 'string' && /^[a-z0-9]{8,24}$/.test(d.token)) addToken(tableCode, d.token);
+    if (lostAt){ lostAt = 0; clearTimeout(lostTimer); lostTag(false); toast('The host is back.'); }
+    // keep the room in the address bar so a refresh rejoins the same seat (the host's id changes when they refresh, so drop it)
+    if (params.get('t') !== tableCode || params.has('h')){ params.set('t', tableCode); params.delete('h'); history.replaceState(null, '', location.pathname + '?' + params); }
     if (sheet && sheet.kind === 'room') drawSheet(true);
     return;
   }
-  if (t === 'hi' && !hostPeer){ if (!expectHost || from === expectHost) room.send('join', {name:myName, tokens:myTokens(tableCode), pick:BDB.store.get('ty-tok') || ''}, from); return; }
+  if (t === 'hi' && !hostPeer){ hello(from); return; }
   if (from !== hostPeer) return;
   if (t === 'table'){
     guestSeats = readSeats(d.seats);
@@ -2105,6 +2190,7 @@ function guestMsg(t, d, from){
   if (t === 'chat'){ const text = clean(d.text, 140); if (text) addFeed([clean(d.name, 20) || 'Someone', text], 'chat', okHex(d.color)); return; }
   if (t === 'sys'){ const text = clean(d.text, 160); if (text) addFeed(text, 'sys'); return; }
   if (t === 'err'){ toast(clean(d.msg, 120) || 'That move did not work', true); return; }
+  if (t === 'brb'){ hostLost(); return; }
   if (t === 'end') hostGone();
 }
 function setAuc(left, total){
@@ -2138,7 +2224,10 @@ $('chatForm').addEventListener('submit', e => {
 /* ---------- boot ---------- */
 renderSetup(); renderTables(); layout();
 if (want3D()) loadB3();          // fetch three.js while the setup screen is up
-if (params.get('t') && okCode(params.get('t'))) joinTable(params.get('t'), params.get('h'));
+// this tab was hosting (the mark lives in sessionStorage, so it survives a refresh but not a new tab): pick the room straight back up
+const savedRoom = loadRoom();
+if (savedRoom && hostTab() === savedRoom.code && Date.now() - savedRoom.at < 30 * 60000) resumeRoom(savedRoom);
+else if (params.get('t') && okCode(params.get('t'))) joinTable(params.get('t'), params.get('h'));
 
 window.__game = {
   get state(){ return mode === 'play' && state && state.phase === 'over' ? 'over' : mode; },

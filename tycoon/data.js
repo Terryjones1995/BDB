@@ -170,7 +170,8 @@ function useBoard(b){
   b.groups.forEach(g => groups.push({name:g.name, color:g.color, hc:g.hc, sp:[]}));
   b.spaces.forEach((s, i) => { const x = Object.assign({}, s, {i}); if (x.rent) x.rent = x.rent.slice(); spaces.push(x); if (x.k === 'prop') groups[x.g].sp.push(i); });
   const n = spaces.length;
-  const GO = Number.isInteger(b.go) ? b.go : 200, GO2 = Number.isInteger(b.goExact) ? b.goExact : GO * 2;
+  // boards saved before GO pay was stored: Mega pays 500 (800 on the corner), the rest 200 (400)
+  const GO = Number.isInteger(b.go) ? b.go : n === 56 ? 500 : 200, GO2 = Number.isInteger(b.goExact) ? b.goExact : n === 56 ? 800 : GO * 2;
   Object.assign(TY.data, {N:n, SIDE:n / 4, JAIL:n / 4, FREE:n / 2, GOJAIL:n * 3 / 4, boardName:b.name || 'Classic', GO, GO2});
   live.key = b.key || ('raw' + Math.random());
   return true;

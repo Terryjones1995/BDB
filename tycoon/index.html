@@ -281,7 +281,7 @@
 .wrap.v3d:not(.stack) .loghome{display:flex}
 .panel .log,.v3-logbox .log{flex:1;padding:7px 10px;font:600 12.5px/1.36 var(--f-body);border-radius:12px;background:rgba(3,8,20,.86)}
 .v3-logbox .log{background:#071022;border-color:rgba(242,193,78,.4);padding:9px 12px}
-.view3d .paused-tag{top:auto;bottom:32px;white-space:nowrap}
+.view3d .paused-tag,.view3d .lost-tag{top:auto;bottom:32px;white-space:nowrap}
 .wrap.v3d:not(.stack) .players{flex:0 1 auto;max-height:66%}
 .k-seg button:disabled{opacity:.4;cursor:default}
 
@@ -423,7 +423,8 @@
 .toast.bad{border-color:rgba(255,90,74,.6)}
 .toast.out{transition:opacity .25s;opacity:0}
 #fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
-.paused-tag{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:7;background:var(--bad);color:#fff;font:800 11px/1 var(--f-body);letter-spacing:.18em;text-transform:uppercase;padding:8px 12px;border-radius:999px}
+.lost-tag{background:var(--gold,#f2c14e)!important;color:#1f1004!important}
+.paused-tag,.lost-tag{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:7;background:var(--bad);color:#fff;font:800 11px/1 var(--f-body);letter-spacing:.18em;text-transform:uppercase;padding:8px 12px;border-radius:999px}
 
 /* ---------- roll button: hold to charge ---------- */
 .actions .k-btn.roll{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:none;-webkit-user-select:none;user-select:none;min-width:150px}
@@ -506,7 +507,7 @@
 .wrap.v3d .actions .gl{justify-content:flex-end}
 .wrap.v3d .actions .gr{justify-content:flex-start}
 .wrap.v3d .actions .gm .k-btn.roll{margin:0}
-.wrap.v3d .view3d .paused-tag{top:78px;bottom:auto}
+.wrap.v3d .view3d .paused-tag,.wrap.v3d .view3d .lost-tag{top:78px;bottom:auto}
 body.nosay .k-app .k-say{display:none!important}
 /* prompt line inside the active player's card; no turn bar on wide screens */
 .pl .pp{display:none}
@@ -603,7 +604,7 @@ body.nosay .k-app .k-say{display:none!important}
 </style>
 <script src="../assets/roasts.js"></script>
 <script src="../assets/kit.js"></script>
-<script src="data.js?v=1218"></script>
+<script src="data.js?v=1219"></script>
 <script src="engine.js?v=1218"></script>
 <script src="bots.js?v=1204"></script>
 <script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js"}}</script>
@@ -623,6 +624,7 @@ body.nosay .k-app .k-say{display:none!important}
       <p class="lob-tag">Buy the break room, slap a hotel on Slot Row and take your friends' lunch money. BDB owns nothing. Keep it that way.</p>
       <div class="lob-online">
         <div class="lob-ohead"><span class="lob-live" aria-hidden="true"></span>Play online with friends</div>
+        <button type="button" class="k-btn primary big" id="resumeRoom" hidden>Resume room</button>
         <div class="lob-room">
           <button type="button" class="k-btn primary big" id="hostRoom">Host a room</button>
           <form class="joinrow" onsubmit="return false"><label class="sr" for="joinCode">Room code</label><input class="inp" id="joinCode" maxlength="6" placeholder="Got a code?" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" class="k-btn" id="joinBtn">Join</button></form>
@@ -751,6 +753,6 @@ body.nosay .k-app .k-say{display:none!important}
 </div>
 <div class="toasts" id="toasts"></div>
 
-<script type="module" src="game.js?v=1218"></script>
+<script type="module" src="game.js?v=1219"></script>
 </body>
 </html>
