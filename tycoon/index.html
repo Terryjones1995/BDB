@@ -14,33 +14,101 @@
 <style>
 :root{--maple:#ecd3a3;--maple-2:#e2c18a;--court-ink:#1a1f2e;--board-line:#6b4b1f}
 
-/* ---------- setup (title screen) ---------- */
-.k-splash-in{max-width:620px;width:100%}
-.setup{width:100%;display:grid;gap:12px;text-align:left}
-.box{background:rgba(4,10,24,.72);border:1px solid var(--line);border-radius:16px;padding:12px}
-.box h4{margin:0 0 10px;font:800 11px/1 var(--f-body);letter-spacing:.2em;text-transform:uppercase;color:var(--gold);display:flex;justify-content:space-between;align-items:center;gap:8px}
-.box h4 small{font:600 12px/1.2 var(--f-body);letter-spacing:0;text-transform:none;color:var(--muted)}
-.seats{display:grid;gap:7px}
-.seat{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,150px);gap:7px;align-items:center}
-.seat.off{opacity:.55}
+/* ---------- lobby (title screen) ---------- */
+.k-splash.lobby{place-items:stretch;background:radial-gradient(ellipse 70% 60% at 78% 72%,rgba(255,138,43,.13),transparent 60%),radial-gradient(ellipse 60% 70% at 15% 20%,rgba(79,179,255,.12),transparent 60%),#050c1c}
+.lob-bg{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+.lob-ring{position:absolute;left:62%;top:58%;width:min(115vmax,1500px);aspect-ratio:1;transform:translate(-50%,-50%) perspective(1400px) rotateX(60deg) rotateZ(-26deg);
+  border:7.5vmax solid transparent;border-image:repeating-linear-gradient(90deg,#a08b74 0 2.2%,#e8cc98 2.2% 3%,#4fc7bd 3% 5.2%,#e8cc98 5.2% 6%,#c08af0 6% 8.2%,#e8cc98 8.2% 9%,#7d95ff 9% 11.2%,#e8cc98 11.2% 12%,#ff6b6b 12% 14.2%,#e8cc98 14.2% 15%,#ffd166 15% 17.2%,#e8cc98 17.2% 18%,#3fbf6e 18% 20.2%,#e8cc98 20.2% 21%,#ff7eb6 21% 23.2%,#e8cc98 23.2% 24%) 1;
+  opacity:.16;filter:saturate(.8);box-shadow:inset 0 0 0 2px rgba(255,255,255,.05)}
+.lob-ring::after{content:"";position:absolute;inset:6%;border-radius:50%;border:2px solid rgba(255,255,255,.07)}
+.lob-home{position:fixed;left:max(18px,env(safe-area-inset-left,0px));top:calc(14px + env(safe-area-inset-top,0px));z-index:2}
+.k-splash-in.lob{position:relative;max-width:1180px;width:100%;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,520px);gap:clamp(28px,5vw,72px);align-items:center;text-align:left;padding:64px max(20px,env(safe-area-inset-right,0px)) 40px max(20px,env(safe-area-inset-left,0px))}
+.lob-hero{display:flex;flex-direction:column;align-items:flex-start;gap:16px;min-width:0}
+.lob-id{display:flex;align-items:center;gap:14px}
+.lob-id .k-face{width:64px;height:64px;box-shadow:0 0 0 3px var(--gold),0 0 0 6px #1a2238,0 10px 24px rgba(0,0,0,.6)}
+.lobby h2{font-size:clamp(52px,7.4vw,112px);line-height:.84;letter-spacing:-.01em}
+.lobby h2 span{display:block}
+.lob-tag{font-size:17px!important;max-width:34ch!important;color:#c4d0ea!important}
+.lob-cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+.lob-cta .k-btn.big{min-width:220px}
+.lobby .setnote{text-align:left;min-height:0}
+.lob-facts{margin:6px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);width:100%;max-width:560px}
+.lob-facts div{padding:12px 14px 12px 0}
+.lob-facts div+div{padding-left:14px;border-left:1px solid var(--line)}
+.lob-facts dt{font:500 30px/1 var(--f-led);color:var(--led)}
+.lob-facts dd{margin:4px 0 0;font:600 12.5px/1.35 var(--f-body);color:var(--muted)}
+.lob-how{width:100%;max-width:560px}
+.lob-how summary{cursor:pointer;font:800 12px/1 var(--f-body);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);padding:6px 0;list-style:none}
+.lob-how summary::-webkit-details-marker{display:none}
+.lob-how summary::before{content:"+";display:inline-block;width:18px;font-size:15px}
+.lob-how[open] summary::before{content:"−"}
+.lob-how .k-how{margin-top:8px}
+/* the setup card */
+.lob-card{min-width:0;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(16,34,74,.92),rgba(8,18,39,.94));border:1px solid rgba(242,193,78,.32);border-radius:22px;box-shadow:0 30px 80px rgba(0,0,0,.55);overflow:hidden;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.lob-tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line);background:rgba(3,8,20,.45)}
+.lob-tabs button{position:relative;border:0;background:transparent;color:var(--muted);font:800 12px/1 var(--f-body);letter-spacing:.1em;text-transform:uppercase;padding:16px 6px 14px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;min-height:56px}
+.lob-tabs button small{font:600 11px/1 var(--f-body);letter-spacing:0;text-transform:none;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.lob-tabs button[aria-selected="true"]{color:var(--ink)}
+.lob-tabs button[aria-selected="true"]::after{content:"";position:absolute;left:18%;right:18%;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:var(--orange)}
+.lob-tabs button:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
+.lob-pane{padding:16px;display:grid;gap:12px;align-content:start;min-height:360px}
+.lob-hint{margin:0!important;font:600 12.5px/1.45 var(--f-body)!important;color:var(--dim)!important;max-width:none!important}
+.seats{display:grid;gap:8px}
+.seat{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,150px) 36px;gap:8px;align-items:center;padding:6px;border-radius:14px;background:rgba(4,10,24,.55);border:1px solid var(--line);border-left:4px solid var(--pc)}
+.seat .x2{width:36px;height:36px;border:0;border-radius:10px;background:transparent;color:var(--dim);font-size:20px;line-height:1;cursor:pointer}
+.seat .x2:hover{background:rgba(255,255,255,.07);color:var(--ink)}
+.seat .x2:disabled{visibility:hidden}
 .stok{width:44px;height:44px;border-radius:50%;border:0;background:var(--pc);display:grid;place-items:center;cursor:pointer;box-shadow:0 0 0 2px #0b1430,0 3px 8px rgba(0,0,0,.5)}
 .stok svg,.ptok svg,.tok svg,.mtok svg{width:62%;height:62%;stroke:#141a2b;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .inp,.sel{width:100%;min-width:0;height:44px;background:#0b1731;border:1px solid var(--line);border-radius:10px;color:var(--ink);font:700 14px/1 var(--f-body);padding:0 11px;-webkit-user-select:text;user-select:text}
 .sel{padding:0 8px;cursor:pointer;appearance:auto}
 .inp:focus,.sel:focus{outline:2px solid var(--gold);outline-offset:1px}
 .inp:disabled{opacity:.5}
-.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
-.rules label{display:grid;gap:5px;font:800 10px/1 var(--f-body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
-.setnote{font:600 12.5px/1.4 var(--f-body);color:var(--muted);min-height:1.4em;text-align:center}
+.lob-add{min-height:48px;border:1.5px dashed rgba(242,193,78,.45);border-radius:14px;background:transparent;color:var(--gold);font:800 12px/1 var(--f-body);letter-spacing:.12em;text-transform:uppercase;cursor:pointer}
+.lob-add:hover{background:rgba(242,193,78,.08)}
+.lob-add[hidden]{display:none}
+.rules{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rules label{display:grid;gap:6px;font:800 10px/1 var(--f-body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.bpick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.bopt{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 8px 12px;border-radius:16px;border:1.5px solid var(--line);background:rgba(4,10,24,.55);color:var(--ink);cursor:pointer;font:inherit;text-align:center}
+.bopt svg{width:100%;max-width:120px;height:auto}
+.bopt b{font:800 14px/1.1 var(--f-body)}
+.bopt small{font:600 11.5px/1.3 var(--f-body);color:var(--muted)}
+.bopt[aria-pressed="true"]{border-color:var(--orange);background:rgba(255,138,43,.12);box-shadow:0 0 0 3px rgba(255,138,43,.18)}
+.lob-boardfoot{display:flex;align-items:center;gap:12px;justify-content:space-between;font:600 13px/1.4 var(--f-body);color:var(--muted)}
+.lob-boardfoot .k-btn{flex:none;min-height:44px}
+.setnote{font:600 13px/1.4 var(--f-body);color:var(--muted)}
 .setnote.bad{color:#ff9d90}
 .tables{display:grid;gap:7px}
 .trow{display:flex;align-items:center;gap:10px;background:#0d1a36;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
 .trow .tm{flex:1;min-width:0}
 .trow b{display:block;font:800 14px/1.2 var(--f-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .trow small{display:block;font:600 12px/1.3 var(--f-body);color:var(--muted)}
-.tempty{color:var(--dim);font-size:13px;text-align:center;padding:10px;border:1px dashed var(--line);border-radius:12px}
-.namerow{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.tempty{color:var(--dim);font-size:13px;text-align:center;padding:16px 10px;border:1px dashed var(--line);border-radius:12px}
+.namerow{display:flex;gap:10px;align-items:center}
 .namerow label{font:800 10px/1 var(--f-body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+@media (max-width:920px){
+  .k-splash-in.lob{grid-template-columns:minmax(0,1fr);gap:22px;padding-top:58px;max-width:600px}
+  .lob-hero{align-items:center;text-align:center}
+  .lob-id{flex-direction:column;gap:10px}
+  .lobby h2{font-size:clamp(48px,15vw,84px)}
+  .lobby h2 span{display:inline}
+  .lob-tag{font-size:15px!important}
+  .lob-cta{justify-content:center;width:100%}
+  .lob-cta .k-btn.big{flex:1 1 200px}
+  .lobby .setnote{text-align:center}
+  .lob-facts,.lob-how{display:none}
+  .lob-pane{min-height:0}
+  .lob-ring{left:50%;top:70%}
+}
+@media (max-width:520px){
+  .seat{grid-template-columns:40px minmax(0,1fr) 36px;grid-template-areas:"t n x" "s s s"}
+  .seat .stok{grid-area:t;width:40px;height:40px}.seat .inp{grid-area:n}.seat .sel{grid-area:s}.seat .x2{grid-area:x}
+  .rules{grid-template-columns:1fr}
+  .bopt{padding:10px 4px}
+  .bopt small{display:none}
+  .lob-tabs button{font-size:11px;letter-spacing:.06em}
+}
 
 /* ---------- layout ---------- */
 .wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:14px;padding:10px}
@@ -350,8 +418,6 @@
 .toast.act{display:flex;align-items:center;gap:10px}
 .toast.act .k-btn{flex:none;min-height:38px;padding:9px 12px}
 /* ---------- board editor ---------- */
-.boardrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
-.boardrow .k-btn{min-height:44px}
 .bgrp{display:grid;gap:6px;padding:10px;border-radius:14px;background:rgba(4,10,24,.5);border:1px solid var(--line);border-left:5px solid var(--gc)}
 .bgh{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center}
 .bgh small,.brent{font:700 11px/1.2 var(--f-body);color:var(--muted);white-space:nowrap}
@@ -376,18 +442,13 @@
 
 @media (max-width:640px){
   #roundPill{display:none}
-  .seat{grid-template-columns:44px minmax(0,1fr) minmax(0,128px)}
   .sh-head h3{font-size:18px}
   .sheet-wrap{padding:0;place-items:end stretch}
   .sheet{width:100%;max-height:82dvh;border-radius:20px 20px 0 0;border-bottom:0;padding-bottom:env(safe-area-inset-bottom,0px)}
   .tcols{grid-template-columns:1fr}
   .au-high b{font-size:38px}
 }
-@media (max-height:900px){
-  .k-splash-in{gap:11px}
-  .k-face{width:72px;height:72px}
-  .k-splash h2{font-size:clamp(38px,9vw,60px)}
-}
+
 </style>
 <script src="../assets/roasts.js"></script>
 <script src="../assets/kit.js"></script>
@@ -398,35 +459,55 @@
 </head>
 <body class="k">
 
-<section class="k-splash" id="splash">
-  <div class="k-splash-in">
-    <a class="k-home" href="../">← All games</a>
-    <div class="k-face" aria-hidden="true"></div>
-    <div class="k-eyebrow">BDB Entertainment presents</div>
-    <h2>BDB <span>Tycoon</span></h2>
-    <p>Buy the break room, slap a hotel on Slot Row and take your friends' lunch money. BDB owns nothing. Keep it that way.</p>
-    <ul class="k-how">
-      <li><b>Roll</b>, move, and <b>buy</b> what you land on. Pass on it and everybody bids in an <b>auction</b>.</li>
-      <li>Own a <b>full colour set</b> to double rent and build houses, then hotels. Build evenly.</li>
-      <li><b>Trade</b> streets and cash, <b>mortgage</b> when you're broke. Last one solvent wins.</li>
-      <li><b>Drag</b> the table to turn it, pinch or scroll to zoom. <b>Tap</b> any space or token to see its card.</li>
-      <li><b>Hold</b> the roll button for a harder throw. Land right on Clock In for <b>double pay</b>. Every fee feeds the <b>Break Room jackpot</b>.</li>
-      <li>Keys: hold <b>R</b> to roll, <b>Enter</b> ends your turn, <b>B</b> buys, <b>A</b> auctions, <b>T</b> trades, <b>O</b> offers, <b>P</b> pauses bots.</li>
-    </ul>
-    <div class="setup" id="setup">
-      <div class="box">
-        <h4>Seats <small id="seatCount"></small></h4>
+<section class="k-splash lobby" id="splash">
+  <div class="lob-bg" aria-hidden="true"><div class="lob-ring"></div></div>
+  <a class="k-home lob-home" href="../">← All games</a>
+  <div class="k-splash-in lob">
+    <div class="lob-hero">
+      <div class="lob-id">
+        <div class="k-face" aria-hidden="true"></div>
+        <div class="k-eyebrow">BDB Entertainment presents</div>
+      </div>
+      <h2>BDB <span>Tycoon</span></h2>
+      <p class="lob-tag">Buy the break room, slap a hotel on Slot Row and take your friends' lunch money. BDB owns nothing. Keep it that way.</p>
+      <div class="lob-cta">
+        <button type="button" class="k-btn primary big" id="play">Start game</button>
+        <button type="button" class="k-btn big" id="resume" hidden>Resume</button>
+      </div>
+      <div class="setnote" id="setNote"></div>
+      <dl class="lob-facts">
+        <div><dt>$400</dt><dd>for landing right on Clock In</dd></div>
+        <div><dt>Jackpot</dt><dd>every tax and fine piles up in the Break Room</dd></div>
+        <div><dt>Hold</dt><dd>the roll button for a harder throw</dd></div>
+      </dl>
+      <details class="lob-how">
+        <summary>How to play</summary>
+        <ul class="k-how">
+          <li><b>Roll</b>, move, and <b>buy</b> what you land on. Pass on it and everybody bids in an <b>auction</b>.</li>
+          <li>Own a <b>full colour set</b> to double rent and build houses, then hotels. Build evenly. Your buildings rise in the middle of the board.</li>
+          <li><b>Trade</b> streets and cash with anyone, any time. <b>Mortgage</b> when you're broke. Last one solvent wins.</li>
+          <li><b>Drag</b> the table to turn it, pinch or scroll to zoom. <b>Tap</b> any space or token to see its card.</li>
+          <li>Keys: hold <b>R</b> to roll, <b>Enter</b> ends your turn, <b>B</b> buys, <b>A</b> auctions, <b>T</b> trades, <b>O</b> offers, <b>P</b> pauses bots.</li>
+        </ul>
+      </details>
+    </div>
+    <div class="lob-card" id="setup">
+      <div class="lob-tabs" role="tablist" aria-label="Game setup">
+        <button type="button" role="tab" data-tab="players">Players <small id="seatCount"></small></button>
+        <button type="button" role="tab" data-tab="board">Board <small id="boardTab"></small></button>
+        <button type="button" role="tab" data-tab="rules">Rules</button>
+        <button type="button" role="tab" data-tab="online">Online <small id="netStatus">…</small></button>
+      </div>
+      <div class="lob-pane" data-pane="players" role="tabpanel">
         <div class="seats" id="seats"></div>
+        <button type="button" class="lob-add" id="addSeat">Add a player</button>
+        <p class="lob-hint">Tap a token to swap it. Bots come in three strengths. Set a seat to Open to invite someone online.</p>
       </div>
-      <div class="box">
-        <h4>Board <small id="boardNote"></small></h4>
-        <div class="boardrow">
-          <select class="sel" id="optBoard" aria-label="Board size"><option value="40">Classic · 40 spaces</option><option value="48">Big League · 48 spaces</option><option value="56">Mega · 56 spaces</option></select>
-          <button type="button" class="k-btn" id="editBoard">Edit streets</button>
-        </div>
+      <div class="lob-pane" data-pane="board" role="tabpanel" hidden>
+        <div class="bpick" id="boardPick"></div>
+        <div class="lob-boardfoot"><span id="boardNote"></span><button type="button" class="k-btn" id="editBoard">Edit streets</button></div>
       </div>
-      <div class="box">
-        <h4>House rules</h4>
+      <div class="lob-pane" data-pane="rules" role="tabpanel" hidden>
         <div class="rules">
           <label>Starting cash<select class="sel" id="optCash"><option value="1000">$1,000</option><option value="1500" selected>$1,500</option><option value="2000">$2,000</option><option value="2500">$2,500</option></select></label>
           <label>Game length<select class="sel" id="optLimit"><option value="0">No limit</option><option value="t30">30 minutes</option><option value="t45">45 minutes</option><option value="t60">60 minutes</option><option value="r20">20 rounds</option><option value="r30">30 rounds</option></select></label>
@@ -436,15 +517,10 @@
           <label>Bot speed<select class="sel" id="optSpeed"><option value="0">Chill</option><option value="1" selected>Normal</option><option value="2">Fast</option><option value="3">Turbo</option></select></label>
         </div>
       </div>
-      <div class="setnote" id="setNote"></div>
-      <div class="k-row">
-        <button type="button" class="k-btn primary big" id="play">Start game</button>
-        <button type="button" class="k-btn big" id="resume" hidden>Resume</button>
-      </div>
-      <div class="box">
-        <h4>Online tables <small id="netStatus">Connecting…</small></h4>
+      <div class="lob-pane" data-pane="online" role="tabpanel" hidden>
         <div class="namerow"><label for="myName">Your name</label><input class="inp" id="myName" maxlength="20" autocomplete="off"></div>
         <div class="tables" id="tables"></div>
+        <p class="lob-hint">To host, set a seat to Open on the Players tab and start. You get a link to send.</p>
       </div>
     </div>
   </div>
@@ -512,6 +588,6 @@
 </div>
 <div class="toasts" id="toasts"></div>
 
-<script type="module" src="game.js?v=1205"></script>
+<script type="module" src="game.js?v=1206"></script>
 </body>
 </html>

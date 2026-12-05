@@ -132,10 +132,41 @@ function defaultName(i, type){
   if (type === 'open') return 'Open seat';
   return 'Player ' + (i + 1);
 }
+/* a little picture of a board: one tick per space, streets in their set colour */
+function boardSvg(n){
+  const b = D.makeBoard(n, custom[n]), L = n / 4, m = L - 1, S0 = 100, c = 14, u = (S0 - 2 * c) / m;
+  const parts = [`<rect x="1" y="1" width="${S0 - 2}" height="${S0 - 2}" rx="5" fill="#0b1731" stroke="rgba(255,255,255,.12)"/>`];
+  b.spaces.forEach((sp, i) => {
+    const side = Math.floor(i / L), k = i % L;
+    const fill = sp.k === 'prop' ? b.groups[sp.g].color : sp.k === 'go' ? '#ff8a2b' : sp.k === 'jail' ? '#f3c95d' : sp.k === 'free' ? '#8fd6a7' : sp.k === 'gojail' ? '#ee7b69' : 'rgba(232,204,152,.4)';
+    let x, y, w, h;
+    if (k === 0){ w = h = c - 2; x = side === 0 || side === 3 ? S0 - c : 1; y = side === 0 || side === 1 ? S0 - c : 1; x += side === 0 || side === 3 ? 1 : 1; y += 1; if (side >= 2) y = 1 + 1; if (side < 2) y = S0 - c + 1; }
+    else {
+      const t = c + (k - 1) * u;
+      if (side === 0){ x = S0 - t - u + .6; y = S0 - c + 1; w = u - 1.2; h = c - 2; }
+      else if (side === 1){ x = 1 + 1; y = S0 - t - u + .6; w = c - 2; h = u - 1.2; }
+      else if (side === 2){ x = t + .6; y = 2; w = u - 1.2; h = c - 2; }
+      else { x = S0 - c + 1; y = t + .6; w = c - 2; h = u - 1.2; }
+    }
+    parts.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1.4" fill="${fill}"/>`);
+  });
+  return `<svg viewBox="0 0 ${S0} ${S0}" aria-hidden="true">${parts.join('')}</svg>`;
+}
+let lobTab = ['players', 'board', 'rules', 'online'].includes(BDB.store.get('ty-tab')) ? BDB.store.get('ty-tab') : 'players';
+function showTab(t){
+  lobTab = t; BDB.store.set('ty-tab', t);
+  document.querySelectorAll('.lob-tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
+  document.querySelectorAll('.lob-pane').forEach(p => { p.hidden = p.dataset.pane !== t; });
+}
+document.querySelectorAll('.lob-tabs [data-tab]').forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
+showTab(lobTab);
+$('addSeat').onclick = () => { const i = setup.seats.findIndex(s => s.type === 'off'); if (i < 0) return; setup.seats[i].type = 'bot2'; setup.seats[i].name = ''; saveSetup(); renderSetup(); };
 function renderSetup(){
   const box = $('seats'); box.innerHTML = '';
+  const filled = setup.seats.filter(s => s.type !== 'off').length;
   setup.seats.forEach((st, i) => {
-    const row = mk('div', 'seat' + (st.type === 'off' ? ' off' : ''));
+    if (st.type === 'off') return;
+    const row = mk('div', 'seat'); row.style.setProperty('--pc', D.colors[i]);
     const tb = mk('button', 'stok'); tb.type = 'button'; tb.style.setProperty('--pc', D.colors[i]);
     tb.innerHTML = tokIcon(D.tokens[setup.tok[i]].id); tb.setAttribute('aria-label', `Seat ${i + 1} token: ${D.tokens[setup.tok[i]].name}. Tap to change`);
     tb.onclick = () => {
@@ -146,7 +177,7 @@ function renderSetup(){
     };
     const inp = mk('input', 'inp'); inp.maxLength = 20; inp.autocomplete = 'off'; inp.setAttribute('aria-label', `Seat ${i + 1} name`);
     inp.value = st.type === 'you' ? myName : (st.name || defaultName(i, st.type));
-    inp.disabled = st.type === 'off' || st.type === 'open';
+    inp.disabled = st.type === 'open';
     inp.onchange = () => {
       const v = clean(inp.value, 20);
       if (st.type === 'you'){ if (v){ myName = v; BDB.store.set('ty-name', v); $('myName').value = v; } }
@@ -154,7 +185,7 @@ function renderSetup(){
       saveSetup(); renderSetup();
     };
     const sel = mk('select', 'sel'); sel.setAttribute('aria-label', `Seat ${i + 1} type`);
-    for (const [v, l] of SEAT_TYPES){ const o = mk('option', null, l); o.value = v; sel.appendChild(o); }
+    for (const [v, l] of SEAT_TYPES){ if (v === 'off') continue; const o = mk('option', null, l); o.value = v; sel.appendChild(o); }
     sel.value = st.type;
     sel.onchange = () => {
       if (sel.value === 'you') setup.seats.forEach(s => { if (s.type === 'you') s.type = 'human'; });
@@ -162,31 +193,42 @@ function renderSetup(){
       if (!st.name || D.botNames.includes(st.name) || /^Player \d$/.test(st.name)) st.name = '';
       saveSetup(); renderSetup();
     };
-    row.append(tb, inp, sel); box.appendChild(row);
+    const x = mk('button', 'x2', '×'); x.type = 'button'; x.setAttribute('aria-label', `Remove seat ${i + 1}`); x.disabled = filled <= 2;
+    x.onclick = () => { st.type = 'off'; saveSetup(); renderSetup(); };
+    row.append(tb, inp, sel, x); box.appendChild(row);
   });
+  $('addSeat').hidden = filled >= 6;
   const on = setup.seats.filter(s => s.type !== 'off');
   const open = on.filter(s => s.type === 'open').length;
-  $('seatCount').textContent = `${on.length} of 6 seats`;
+  $('seatCount').textContent = `${on.length} of 6`;
   const note = $('setNote');
   note.className = 'setnote';
-  if (on.length < 2){ note.textContent = 'You need at least 2 seats filled.'; note.classList.add('bad'); }
+  if (on.length < 2){ note.textContent = 'You need at least 2 players.'; note.classList.add('bad'); }
   else if (open && NET && NET.failed){ note.textContent = "Online play couldn't start in this browser, so open seats won't work here."; note.classList.add('bad'); }
   else if (open) note.textContent = `${open} open ${open === 1 ? 'seat' : 'seats'}: you'll get an invite link. Seats nobody takes get a BDB bot.`;
   else if (!on.some(s => s.type === 'you' || s.type === 'human')) note.textContent = 'All bots. Sit back and watch BDB lose to himself.';
-  else note.textContent = '';
+  else note.textContent = `${on.length} players on the ${D.BOARDS.find(b => b.n === +setup.board).name} board, ${money(setup.cash)} each.`;
   $('play').textContent = open ? 'Open online table' : 'Start game';
   $('play').disabled = on.length < 2;
   $('optCash').value = String(setup.cash); $('optLimit').value = setup.limit; $('optAuction').value = setup.auctions; $('optJackpot').value = setup.jackpot;
-  $('optBoard').value = setup.board; $('optOffers').value = setup.offers;
-  const bd = boardFromSetup(), info = D.BOARDS.find(b => b.n === bd.n);
-  $('boardNote').textContent = (/custom/.test(bd.name) ? 'Your custom streets. ' : '') + info.blurb;
+  $('optOffers').value = setup.offers;
+  const pick = $('boardPick'); pick.innerHTML = '';
+  for (const bo of D.BOARDS){
+    const b = mk('button', 'bopt'); b.type = 'button'; b.setAttribute('aria-pressed', String(bo.n) === setup.board);
+    b.innerHTML = boardSvg(bo.n); b.append(mk('b', null, bo.name), mk('small', null, `${bo.n} spaces · ${D.makeBoard(bo.n).groups.length} sets`));
+    b.onclick = () => { setup.board = String(bo.n); saveSetup(); renderSetup(); };
+    pick.appendChild(b);
+  }
+  const bd = boardFromSetup(), info = D.BOARDS.find(b => b.n === bd.n), cust = /custom/.test(bd.name);
+  $('boardNote').textContent = (cust ? 'Your custom streets. ' : '') + info.blurb;
+  $('boardTab').textContent = info.name + (cust ? ' *' : '');
   $('optSpeed').value = String(speed);
   const sv = loadSave();
   $('resume').hidden = !sv;
-  if (sv) $('resume').textContent = `Resume (round ${sv.state.round})`;
+  if (sv) $('resume').textContent = `Resume round ${sv.state.round}`;
 }
-for (const [id, key] of [['optCash', 'cash'], ['optLimit', 'limit'], ['optAuction', 'auctions'], ['optJackpot', 'jackpot'], ['optBoard', 'board'], ['optOffers', 'offers']])
-  $(id).onchange = () => { setup[key] = key === 'cash' ? +$(id).value : $(id).value; saveSetup(); if (key === 'board') renderSetup(); };
+for (const [id, key] of [['optCash', 'cash'], ['optLimit', 'limit'], ['optAuction', 'auctions'], ['optJackpot', 'jackpot'], ['optOffers', 'offers']])
+  $(id).onchange = () => { setup[key] = key === 'cash' ? +$(id).value : $(id).value; saveSetup(); renderSetup(); };
 $('editBoard').onclick = () => { edit = null; openSheet('board'); };
 $('optSpeed').onchange = () => setSpeed(+$('optSpeed').value);
 $('myName').value = myName;
