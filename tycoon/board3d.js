@@ -1057,27 +1057,44 @@ export function createBoard3D(o){
     dieMats.forEach(mt => { mt.emissiveIntensity = p * .55; });
     invalidate();
   }
-  const bounceY = p => p < .42 ? 1 - (p / .42) * (p / .42) : p < .68 ? .26 * 4 * ((p - .42) / .26) * (1 - (p - .42) / .26) : p < .85 ? .09 * 4 * ((p - .68) / .17) * (1 - (p - .68) / .17) : .02 * 4 * ((p - .85) / .15) * (1 - (p - .85) / .15);
+  // a drop, then three rebounds; bf scales the rebounds, so a hard throw bounces high off the table and a soft one barely leaves it
+  const bounceY = (p, bf = 1) => p < .42 ? 1 - (p / .42) * (p / .42) : p < .68 ? bf * .26 * 4 * ((p - .42) / .26) * (1 - (p - .42) / .26) : p < .85 ? bf * .09 * 4 * ((p - .68) / .17) * (1 - (p - .68) / .17) : bf * .02 * 4 * ((p - .85) / .15) * (1 - (p - .85) / .15);
+  // the table takes the hit: every token jumps a little, harder the harder the dice land
+  function jolt(k){
+    if (calm || dead || lost || k <= 0) return;
+    for (const tk of toks){ if (!tk || tk.gone || tk.busy || tk.win) continue; const b = tk.body, h = k * (.08 + Math.random() * .06);
+      tween(.32, (e, p) => { if (!tk.busy) b.position.y = Math.sin(Math.PI * p) * h; }, ease.lin).then(() => { if (!tk.busy) b.position.y = 0; }); }
+  }
   async function roll(d, m = 1, pow){
     if (dead) return;
     charging = null; dieMats.forEach(mt => { mt.emissiveIntensity = 0; });
     if (!m || lost || calm || document.hidden){ rolling = false; setDice(d, true); if (calm && m && !lost) await pause(.25 * m); return; }
     rolling = true; diceVal = [d[0], d[1]];
-    const P = pow == null ? .5 : clamp(pow, 0, 1), far = .55 + P * .9;
+    // power only changes how the throw looks and feels. The numbers come from the game's own random dice before this runs
+    const P = pow == null ? .5 : clamp(pow, 0, 1), far = .45 + P * 1.05, bf = .45 + P * 1.1;
     const dur = m <= .3 ? .26 : .98 * m * (.8 + P * .5), jobs = [];
-    if (P > .85 && m > .3) setTimeout(() => { if (!dead){ shake(.06 + (P - .85) * .5, .3); } }, dur * 420);
+    const impact = (pos, n, first) => {
+      if (m <= .3) return;
+      const k = first ? P : P * .45 / n;
+      puff(pos, Math.round(3 + k * 14), .35 + k * 1.4);
+      if (!first) return;
+      shake(.012 + P * P * .22, .16 + P * .3);
+      if (P > .4) jolt((P - .4) / .6);
+      if (P > .55){ snd('thud'); shock(pos, 0xffffff, 1.2 + P * 2.6, .35 + P * .15); }
+      if (P > .8) burst({pos:pos.clone().setY(.12), count:Math.round(10 + P * 14), color:0xfff1c8, speed:1.2 + P * 1.6, up:1.4 + P, size:.08, life:.45});
+    };
     try {
       dice.forEach((die, k) => {
         const rest = die.userData.rest.clone(); rest.x += (Math.random() - .5) * .34; rest.z += (Math.random() - .5) * .3;
         const start = new THREE.Vector3(rest.x + (4.6 + k * .5) * far, 0, rest.z + (3.4 - k * .9) * far), dirv = rest.clone().sub(start).setY(0).normalize();
         const axis = new THREE.Vector3(dirv.z, 0, -dirv.x).add(new THREE.Vector3((Math.random() - .5) * .5, (Math.random() - .5) * .5, (Math.random() - .5) * .5)).normalize();
-        const qT = dieQuat(d[k], (Math.random() - .5) * 1.6, new THREE.Quaternion()), turns = (2.6 + P * 4.4 + Math.random() * 2) * Math.PI, h0 = (1.3 + P * 1.9) + k * .3, hit = [.42, .68, .85]; let hi = 0;
+        const qT = dieQuat(d[k], (Math.random() - .5) * 1.6, new THREE.Quaternion()), turns = (2.2 + P * 5.4 + Math.random() * 2) * Math.PI, h0 = (1 + P * 2.6) + k * .3, hit = [.42, .68, .85]; let hi = 0;
         die.visible = true;
         jobs.push(pause(k * .05 * m).then(() => tween(dur, (e, p) => {
           const hp = 1 - Math.pow(1 - p, 2.3);
-          die.position.set(lerp(start.x, rest.x, hp), DIE / 2 + h0 * bounceY(p), lerp(start.z, rest.z, hp));
+          die.position.set(lerp(start.x, rest.x, hp), DIE / 2 + h0 * bounceY(p, bf), lerp(start.z, rest.z, hp));
           qA.setFromAxisAngle(axis, -turns * Math.pow(1 - p, 2)); die.quaternion.copy(qT).premultiply(qA);
-          while (hi < 3 && p >= hit[hi]){ hi++; snd('dice'); }
+          while (hi < 3 && p >= hit[hi]){ hi++; snd('dice'); impact(die.position, hi, hi === 1 && k === 0); }
         }, ease.lin)).then(() => { die.quaternion.copy(qT); die.position.set(rest.x, DIE / 2, rest.z); }));
       });
       await Promise.all(jobs);
