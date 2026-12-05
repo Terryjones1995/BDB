@@ -662,6 +662,84 @@ export function createBoard3D(o){
       const ring = mesh(G('whR', () => new THREE.TorusGeometry(.045, .012, 6, 18)), goldMat, -.2, cy + .13, 0); g.add(ring);
       g.add(mesh(G('whTip', () => new THREE.BoxGeometry(.03, .1, .14)), goldMat, .262, cy + .0575, 0));
       return g;
+    },
+    trophy(col){
+      const g = new THREE.Group();
+      g.add(mesh(G('trBase', () => roundedBox(.24, .07, .24, .015, 2)), inkMat, 0, .035, 0));
+      g.add(mesh(G('trPlate', () => new THREE.BoxGeometry(.2, .035, .005)), pmat(col), 0, .04, .121));
+      g.add(mesh(G('trStem', () => new THREE.CylinderGeometry(.025, .045, .12, 16)), goldMat, 0, .13, 0));
+      g.add(mesh(G('trKnob', () => new THREE.SphereGeometry(.04, 16, 10)), goldMat, 0, .2, 0));
+      const cup = G('trCup', () => { const pts = []; for (let k = 0; k <= 12; k++){ const t = k / 12; pts.push(new THREE.Vector2(.035 + .13 * Math.sin(t * Math.PI / 2) ** .8, t * .22)); } return new THREE.LatheGeometry(pts, 28); });
+      const c = mesh(cup, MAT('gold2', () => std(0xf2c14e, .34, .55, {side:THREE.DoubleSide, emissive:new THREE.Color(0x5a3a05), emissiveIntensity:.35})), 0, .22, 0); g.add(c);
+      const hg = G('trH', () => new THREE.TorusGeometry(.055, .014, 8, 18, Math.PI));
+      for (const s of [-1, 1]){ const h = mesh(hg, goldMat, s * .155, .36, 0); h.rotation.z = s > 0 ? -Math.PI / 2 : Math.PI / 2; g.add(h); }
+      return g;
+    },
+    crown(col){
+      const g = new THREE.Group(), cy = .14;
+      g.add(mesh(G('crBand', () => new THREE.CylinderGeometry(.16, .15, .12, 32, 1, true)), goldMat, 0, cy, 0));
+      g.add(mesh(G('crIn', () => new THREE.CylinderGeometry(.145, .14, .11, 32)), MAT('velvet', () => std(0x6b1020, .9)), 0, cy - .005, 0));
+      const pg = G('crPt', () => new THREE.ConeGeometry(.045, .13, 12)), bg = G('crBall', () => new THREE.SphereGeometry(.022, 10, 8)), gem = G('crGem', () => new THREE.OctahedronGeometry(.03));
+      for (let k = 0; k < 5; k++){ const a = k / 5 * TAU; const x = Math.sin(a) * .15, z = Math.cos(a) * .15; g.add(mesh(pg, goldMat, x, cy + .12, z), mesh(bg, goldMat, x, cy + .195, z)); const m = mesh(gem, pmat(col, .1, .4, 'g'), Math.sin(a + .63) * .162, cy, Math.cos(a + .63) * .162); g.add(m); }
+      return g;
+    },
+    mic(col){
+      const g = new THREE.Group(), m = new THREE.Group(); m.rotation.x = -.25; m.position.y = .02;
+      m.add(mesh(G('micH', () => new THREE.CylinderGeometry(.045, .03, .26, 18)), inkMat, 0, .13, 0));
+      m.add(mesh(G('micBand', () => new THREE.CylinderGeometry(.06, .05, .05, 20)), pmat(col, .3, .3), 0, .27, 0));
+      m.add(mesh(G('micG', () => new THREE.SphereGeometry(.095, 22, 16)), MAT('grille', () => std(0xc4cbd8, .45, .85)), 0, .35, 0));
+      m.add(mesh(G('micSw', () => new THREE.BoxGeometry(.03, .05, .02)), MAT('red', () => std(0xd23a22, .4)), 0, .17, .045));
+      g.add(m); return g;
+    },
+    pizza(col){
+      const g = new THREE.Group(), s = new THREE.Group(); s.rotation.x = -.18; s.position.y = .02;
+      const tri = G('pzTri', () => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(.17, .36); sh.quadraticCurveTo(0, .4, -.17, .36); sh.lineTo(0, 0); const e = new THREE.ExtrudeGeometry(sh, {depth:.035, bevelEnabled:true, bevelThickness:.008, bevelSize:.008, bevelSegments:2}); e.translate(0, 0, -.018); return e; });
+      s.add(mesh(tri, MAT('cheese', () => std(0xf6c445, .55))));
+      const crust = mesh(G('pzCrust', () => new THREE.CylinderGeometry(.032, .032, .36, 14)), MAT('crust', () => std(0xc98a3d, .7)), 0, .37, 0); crust.rotation.z = Math.PI / 2; s.add(crust);
+      const pg = G('pep', () => new THREE.CylinderGeometry(.032, .032, .012, 18));
+      for (const [x, y] of [[0, .27], [-.06, .19], [.05, .14], [.02, .07]]){ const p = mesh(pg, MAT('pepM', () => std(0xb8321f, .5)), x, y, .03); p.rotation.x = Math.PI / 2; s.add(p); }
+      g.add(s);
+      g.add(mesh(G('pzBase', () => new THREE.CylinderGeometry(.07, .09, .03, 18)), pmat(col), 0, .015, 0));
+      return g;
+    },
+    controller(col){
+      const g = new THREE.Group(), c = new THREE.Group(); c.rotation.x = 1.25; c.position.y = .2;
+      c.add(mesh(G('ctB', () => roundedBox(.34, .07, .15, .035, 3)), pmat(col, .4, .05)));
+      const gg = G('ctGrip', () => new THREE.SphereGeometry(.07, 18, 12));
+      for (const x of [-.13, .13]){ const q = mesh(gg, pmat(col, .4, .05), x, 0, .06); q.scale.set(1, .6, 1.3); c.add(q); }
+      const bg = G('ctBtn', () => new THREE.CylinderGeometry(.016, .016, .02, 12));
+      for (const [x, z, k] of [[.1, -.02, 0], [.13, .01, 1], [.07, .01, 2], [.1, .04, 3]]) c.add(mesh(bg, MAT('cb' + k, () => std([0x4ade80, 0xff5a4a, 0x4fb3ff, 0xf2c14e][k], .35)), x, .04, z));
+      c.add(mesh(G('ctD1', () => new THREE.BoxGeometry(.07, .018, .022)), inkMat, -.1, .042, .01), mesh(G('ctD2', () => new THREE.BoxGeometry(.022, .018, .07)), inkMat, -.1, .042, .01));
+      g.add(c); return g;
+    },
+    headphones(col){
+      const g = new THREE.Group(), cy = .2;
+      const band = mesh(G('hpBand', () => new THREE.TorusGeometry(.15, .022, 10, 30, Math.PI)), inkMat, 0, cy, 0); g.add(band);
+      const pad = mesh(G('hpPad', () => new THREE.TorusGeometry(.15, .026, 10, 18, Math.PI * .35)), pmat(col, .6), 0, cy, 0); pad.rotation.z = Math.PI * .325; g.add(pad);
+      const cg = G('hpCup', () => new THREE.CylinderGeometry(.075, .075, .06, 24));
+      for (const s of [-1, 1]){ const cup = mesh(cg, pmat(col, .35, .2), s * .16, cy - .03, 0); cup.rotation.z = Math.PI / 2; g.add(cup);
+        const cush = mesh(G('hpCush', () => new THREE.TorusGeometry(.055, .02, 8, 20)), inkMat, s * .128, cy - .03, 0); cush.rotation.y = Math.PI / 2; g.add(cush); }
+      g.add(mesh(G('hpPost', () => new THREE.CylinderGeometry(.02, .03, .1, 10)), inkMat, 0, .05, 0));
+      return g;
+    },
+    duck(col){
+      const g = new THREE.Group(), yel = MAT('duckY', () => std(0xffd23a, .35));
+      const body = mesh(G('dkBody', () => new THREE.SphereGeometry(.15, 24, 16)), yel, 0, .13, -.02); body.scale.set(1, .78, 1.2); g.add(body);
+      const tail = mesh(G('dkTail', () => new THREE.ConeGeometry(.05, .1, 12)), yel, 0, .2, -.19); tail.rotation.x = -1.1; g.add(tail);
+      g.add(mesh(G('dkHead', () => new THREE.SphereGeometry(.095, 22, 14)), yel, 0, .3, .07));
+      const beak = mesh(G('dkBeak', () => new THREE.ConeGeometry(.04, .09, 12)), MAT('beak', () => std(0xff7a1a, .4)), 0, .29, .17); beak.rotation.x = Math.PI / 2; beak.scale.set(1.3, 1, .55); g.add(beak);
+      const eg = G('dkEye', () => new THREE.SphereGeometry(.014, 8, 6));
+      for (const x of [-.045, .045]) g.add(mesh(eg, inkMat, x, .33, .145));
+      const tie = mesh(G('dkTie', () => new THREE.TorusGeometry(.07, .016, 8, 20)), pmat(col), 0, .22, .07); tie.rotation.x = Math.PI / 2 - .3; g.add(tie);
+      return g;
+    },
+    cone(col){
+      const g = new THREE.Group();
+      g.add(mesh(G('cnBase', () => roundedBox(.3, .035, .3, .02, 2)), MAT('coneO', () => std(0xff6a1a, .55)), 0, .018, 0));
+      g.add(mesh(G('cnBody', () => new THREE.CylinderGeometry(.03, .125, .4, 24)), MAT('coneO', () => std(0xff6a1a, .55)), 0, .235, 0));
+      const sg = (r0, r1, k) => G('cnS' + k, () => new THREE.CylinderGeometry(r0, r1, .05, 24, 1, true));
+      g.add(mesh(sg(.087, .097, 1), whiteMat, 0, .17, 0), mesh(sg(.058, .068, 2), pmat(col, .4), 0, .28, 0));
+      return g;
     }
   };
   const TS = 1.42;                 // tokens are built small and scaled up; slot sizes below are multiples of this

@@ -73,7 +73,8 @@
 .sheet .lob-add{width:100%}
 @media (max-width:520px){ .invite{grid-template-columns:1fr;justify-items:center;text-align:center} .inv-btns{justify-content:center} .rcode{font-size:64px} }
 .you-box{display:grid;gap:10px;padding:12px;border-radius:14px;background:rgba(4,10,24,.55);border:1px solid var(--line);border-left:4px solid var(--pc)}
-.tokpick{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.tokpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:10px 6px}
+.tkw.used .tk{opacity:.55}
 .tkw{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
 .tkw small{font:700 10px/1.1 var(--f-body);color:var(--muted);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .tokpick .tk{width:48px;height:48px;border-radius:50%;border:2px solid transparent;background:#16284f;display:grid;place-items:center;cursor:pointer;padding:0}
@@ -601,7 +602,7 @@
 </style>
 <script src="../assets/roasts.js"></script>
 <script src="../assets/kit.js"></script>
-<script src="data.js?v=1204"></script>
+<script src="data.js?v=1213"></script>
 <script src="engine.js?v=1204"></script>
 <script src="bots.js?v=1204"></script>
 <script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js"}}</script>
@@ -658,7 +659,7 @@
       <div class="lob-pane" data-pane="players" role="tabpanel">
         <div class="seats" id="seats"></div>
         <button type="button" class="lob-add" id="addSeat">Add a player</button>
-        <p class="lob-hint">Tap a token to swap it. Bots come in three strengths. Set a seat to Open to invite someone online.</p>
+        <p class="lob-hint">Tap a piece to pick another. Bots come in three strengths. Set a seat to Open to invite someone online.</p>
       </div>
       <div class="lob-pane" data-pane="board" role="tabpanel" hidden>
         <div class="bpick" id="boardPick"></div>
@@ -749,6 +750,6 @@
 </div>
 <div class="toasts" id="toasts"></div>
 
-<script type="module" src="game.js?v=1212"></script>
+<script type="module" src="game.js?v=1215"></script>
 </body>
 </html>

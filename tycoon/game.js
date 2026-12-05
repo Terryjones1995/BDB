@@ -33,7 +33,15 @@ const ICON = {
   bench:'<path d="M3 9h18M3 13h18M5 13v7M19 13v7M6 9V5h12v4"/>',
   couch:'<path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M2 12a2 2 0 0 1 4 0v2h12v-2a2 2 0 0 1 4 0v5H2z"/><path d="M5 17v2.5M19 17v2.5"/>',
   arrow:'<path d="M19 12H5M11 6l-6 6 6 6"/>',
-  cooler:'<path d="M8 2h8v6H8z"/><path d="M6 8h12v13H6z"/><path d="M10 13h4M12 13v3"/>'
+  cooler:'<path d="M8 2h8v6H8z"/><path d="M6 8h12v13H6z"/><path d="M10 13h4M12 13v3"/>',
+  trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8 21h8M9 17h6"/>',
+  crown:'<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/><path d="M5 19h14"/>',
+  mic:'<rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/>',
+  pizza:'<path d="M3 5c6-2 12-2 18 0L12 22z"/><path d="M4.5 8c5-1.5 10-1.5 15 0"/><circle cx="10" cy="11" r="1.2"/><circle cx="14" cy="14" r="1.2"/><circle cx="12" cy="17.5" r="1"/>',
+  controller:'<path d="M7 7h10a5 5 0 0 1 5 5v1a4 4 0 0 1-7 2.5L14 14h-4l-1 1.5A4 4 0 0 1 2 13v-1a5 5 0 0 1 5-5z"/><path d="M6.5 10v3M5 11.5h3"/><circle cx="16" cy="10.5" r=".8"/><circle cx="18" cy="12.5" r=".8"/>',
+  headphones:'<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="2.5" y="14" width="4" height="7" rx="1.5"/><rect x="17.5" y="14" width="4" height="7" rx="1.5"/>',
+  duck:'<path d="M8 10a4 4 0 1 1 6.5 2c3 .2 5.5 1 6.5 2.5-1 4-5 6.5-9.5 6.5S3.5 18.5 4 15c.3-2 2.2-3.2 4-5z"/><path d="M14.5 8.5h3.5"/><circle cx="11" cy="8" r=".8"/>',
+  cone:'<path d="M9.5 3h5l4.5 16h-14z"/><path d="M3 20h18M7.6 11.5h8.8M8.6 7.5h6.8"/>'
 };
 const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ''}</svg>`;
 const TOKEN_IDS = D.tokens.map(t => t.id);
@@ -73,7 +81,7 @@ const can3D = () => glOK && !b3Bad && !FORCE_FLAT;
 const want3D = () => can3D() && boardPref === '3d';
 function loadB3(){
   if (B3mod || !want3D()) return Promise.resolve(B3mod);
-  return b3Wait || (b3Wait = import('./board3d.js?v=1211').then(m => { B3mod = m; return m; }).catch(e => { console.warn('3D board unavailable, using the flat one', e); b3Bad = true; return null; }));
+  return b3Wait || (b3Wait = import('./board3d.js?v=1215').then(m => { B3mod = m; return m; }).catch(e => { console.warn('3D board unavailable, using the flat one', e); b3Bad = true; return null; }));
 }
 
 /* extra sounds for the table (the kit has beeps; these are the wooden ones). Follows the kit's mute. */
@@ -170,12 +178,7 @@ function renderSetup(){
     const row = mk('div', 'seat'); row.style.setProperty('--pc', D.colors[i]);
     const tb = mk('button', 'stok'); tb.type = 'button'; tb.style.setProperty('--pc', D.colors[i]);
     tb.innerHTML = tokIcon(D.tokens[setup.tok[i]].id); tb.setAttribute('aria-label', `Seat ${i + 1} token: ${D.tokens[setup.tok[i]].name}. Tap to change`);
-    tb.onclick = () => {
-      const used = new Set(setup.seats.map((s, j) => j !== i && s.type !== 'off' ? setup.tok[j] : -1));
-      let t = setup.tok[i];
-      for (let k = 0; k < 6; k++){ t = (t + 1) % 6; if (!used.has(t)) break; }
-      setup.tok[i] = t; saveSetup(); renderSetup();
-    };
+    tb.onclick = () => openSheet('pick', i);
     const inp = mk('input', 'inp'); inp.maxLength = 20; inp.autocomplete = 'off'; inp.setAttribute('aria-label', `Seat ${i + 1} name`);
     inp.value = st.type === 'you' ? myName : (st.name || defaultName(i, st.type));
     inp.disabled = st.type === 'open';
@@ -1029,7 +1032,7 @@ function checkPrompts(){
 /* ---------- sheets ---------- */
 let sheet = null;               // {kind, arg}
 let tr = null;                  // trade being written
-function openSheet(kind, arg){ if (mode === 'menu' && kind !== 'room' && kind !== 'board') return; sheet = {kind, arg}; drawSheet(true); $('sheetWrap').hidden = false; }
+function openSheet(kind, arg){ if (mode === 'menu' && !['room', 'board', 'pick'].includes(kind)) return; sheet = {kind, arg}; drawSheet(true); $('sheetWrap').hidden = false; }
 function closeSheet(){ sheet = null; $('sheetWrap').hidden = true; $('sheet').innerHTML = ''; }
 $('sheetWrap').addEventListener('pointerdown', e => { $('sheetWrap')._down = e.target === $('sheetWrap'); });
 $('sheetWrap').addEventListener('click', e => { if ($('sheetWrap')._down && e.target === $('sheetWrap') && !(sheet && sheet.kind === 'room')) closeSheet(); });
@@ -1046,7 +1049,7 @@ function drawSheet(force){
   const scroll = box.querySelector('.sh-body') ? box.querySelector('.sh-body').scrollTop : 0;
   const ae = document.activeElement, refocus = ae && box.contains(ae) && ae.id ? ae.id : '';
   box.innerHTML = '';
-  const fn = {deed:sheetDeed, player:sheetPlayer, trade:sheetTrade, offer:sheetOffer, offers:sheetOffers, menu:sheetMenu, room:sheetRoom, confirm:sheetConfirm, board:sheetBoard}[sheet.kind];
+  const fn = {deed:sheetDeed, player:sheetPlayer, trade:sheetTrade, offer:sheetOffer, offers:sheetOffers, menu:sheetMenu, room:sheetRoom, confirm:sheetConfirm, board:sheetBoard, pick:sheetPick}[sheet.kind];
   if (!fn || fn(box) === false){ closeSheet(); return; }
   const b = box.querySelector('.sh-body'); if (b && (!force || sheet.kind === 'room')) b.scrollTop = scroll;
   if (refocus && $(refocus)){ const el = $(refocus); el.focus(); if (el.setSelectionRange && el.value != null) try { el.setSelectionRange(el.value.length, el.value.length); } catch(e){} }
@@ -1138,6 +1141,21 @@ function sheetPlayer(box){
   if (s.phase !== 'over' && me >= 0 && me !== pid && !p.out && s.phase !== 'auction'){
     const foot = mk('div', 'sh-foot'); foot.appendChild(btn(`Trade with ${p.name}`, 'primary', () => openTrade(me, pid))); box.appendChild(foot);
   }
+}
+/* choose a piece for a seat on the setup screen */
+function sheetPick(box){
+  const i = sheet.arg, st = setup.seats[i]; if (!st) return false;
+  box.appendChild(head('Pick a piece', st.type === 'you' ? myName : (st.name || defaultName(i, st.type))));
+  const body = mk('div', 'sh-body'); box.appendChild(body);
+  const grid = mk('div', 'tokpick'); grid.style.setProperty('--pc', D.colors[i]);
+  D.tokens.forEach((t, k) => {
+    const owner = setup.seats.findIndex((s, j) => j !== i && s.type !== 'off' && setup.tok[j] === k);
+    const b = mk('button', 'tk'); b.type = 'button'; b.innerHTML = tokIcon(t.id); b.setAttribute('aria-label', t.name); b.setAttribute('aria-pressed', setup.tok[i] === k);
+    if (owner >= 0) b.title = 'Seat ' + (owner + 1) + ' has it. Pick it to swap.';
+    b.onclick = () => { if (owner >= 0) setup.tok[owner] = setup.tok[i]; setup.tok[i] = k; if (st.type === 'you') BDB.store.set('ty-tok', t.id); saveSetup(); renderSetup(); closeSheet(); };
+    const w = mk('span', 'tkw' + (owner >= 0 ? ' used' : '')); w.append(b, mk('small', null, t.name)); grid.appendChild(w);
+  });
+  body.append(grid, mk('p', 'note', 'A piece another seat has gets swapped over.'));
 }
 function confirmSheet(title, text, yes, fn){ sheet = {kind:'confirm', arg:{title, text, yes, fn}}; drawSheet(true); $('sheetWrap').hidden = false; }
 function sheetConfirm(box){

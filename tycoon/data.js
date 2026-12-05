@@ -232,7 +232,9 @@ const deckName = {scout:'Scout Call', fridge:'Break Room Fridge'};
 
 const tokens = [
   {id:'ball', name:'Basketball'}, {id:'lanyard', name:'Lanyard'}, {id:'coffee', name:'Coffee Cup'},
-  {id:'clock', name:'Time Clock'}, {id:'sneaker', name:'Sneaker'}, {id:'whistle', name:'Whistle'}
+  {id:'clock', name:'Time Clock'}, {id:'sneaker', name:'Sneaker'}, {id:'whistle', name:'Whistle'},
+  {id:'trophy', name:'Trophy'}, {id:'crown', name:'Crown'}, {id:'mic', name:'Microphone'}, {id:'pizza', name:'Pizza Slice'},
+  {id:'controller', name:'Controller'}, {id:'headphones', name:'Headphones'}, {id:'duck', name:'Rubber Duck'}, {id:'cone', name:'Traffic Cone'}
 ];
 const colors = ['#ff8a2b', '#4fb3ff', '#4ade80', '#ff6fae', '#b18cff', '#f2c14e'];
 const botNames = ['Bot BDB', 'Bench BDB', 'Night Shift BDB', 'Lanyard BDB', 'Two Point BDB', 'Scout Ready BDB'];
