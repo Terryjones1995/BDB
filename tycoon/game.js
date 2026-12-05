@@ -66,13 +66,14 @@ let lastTradeSeen = 0;
 /* ---------- which board: the 3D table (WebGL) or the flat one ---------- */
 const FORCE_FLAT = params.get('board') === 'flat';
 let boardPref = BDB.store.get('ty-board') === 'flat' ? 'flat' : '3d';
+let camFollow = BDB.store.get('ty-cam') !== 'stay';          // camera follows the tokens, or stays put
 let B3mod = null, B3 = null, b3Bad = false, b3Wait = null;
 const glOK = (() => { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch(e){ return false; } })();
 const can3D = () => glOK && !b3Bad && !FORCE_FLAT;
 const want3D = () => can3D() && boardPref === '3d';
 function loadB3(){
   if (B3mod || !want3D()) return Promise.resolve(B3mod);
-  return b3Wait || (b3Wait = import('./board3d.js?v=1208').then(m => { B3mod = m; return m; }).catch(e => { console.warn('3D board unavailable, using the flat one', e); b3Bad = true; return null; }));
+  return b3Wait || (b3Wait = import('./board3d.js?v=1211').then(m => { B3mod = m; return m; }).catch(e => { console.warn('3D board unavailable, using the flat one', e); b3Bad = true; return null; }));
 }
 
 /* extra sounds for the table (the kit has beeps; these are the wooden ones). Follows the kit's mute. */
@@ -374,7 +375,7 @@ function applyBoard(){
   layout();
   if (on && !B3){
     try {
-      B3 = B3mod.createBoard3D({host:$('v3gl'), floatLayer:$('v3fl'), cardEl:$('v3card'), data:D, engine:E, icons:ICON, face:BDB.faceImg, reduced:BDB.reduced, sfx:snd, jackpot:!!shown.opts.jackpot,
+      B3 = B3mod.createBoard3D({host:$('v3gl'), floatLayer:$('v3fl'), cardEl:$('v3card'), data:D, engine:E, icons:ICON, face:BDB.faceImg, reduced:BDB.reduced, sfx:snd, jackpot:!!shown.opts.jackpot, follow:camFollow,
         onSpace:i => openSheet('deed', i), onToken:pid => openSheet('player', pid),
         onLost:() => { b3Bad = true; applyBoard(); toast('The 3D table stopped working on this device, so the board switched to flat.', true); }});
       B3.boardKey = key;
@@ -1337,6 +1338,13 @@ function sheetMenu(box){
     b.onclick = () => { setBoardPref(v); drawSheet(true); };
     bd.appendChild(b);
   }
+  const cs = mk('div', 'k-seg');
+  for (const [v, label] of [[true, 'Follow the action'], [false, 'Stay where I put it']]){
+    const b = mk('button', null, label); b.type = 'button'; b.setAttribute('aria-pressed', camFollow === v);
+    b.onclick = () => { camFollow = v; BDB.store.set('ty-cam', v ? 'follow' : 'stay'); if (B3) B3.setFollow(v); drawSheet(true); };
+    cs.appendChild(b);
+  }
+  body.append(mk('div', 'k-label', 'Camera'), cs, mk('p', 'note', 'Turn or zoom the table yourself and it stays there either way. The reset button puts it back.'));
   body.append(mk('div', 'k-label', 'Board'), bd, mk('p', 'note', FORCE_FLAT ? 'This link forces the flat board.' : !can3D() ? "The 3D table needs WebGL, which this browser isn't offering. You get the flat board." :
     'Drag the table to turn it, pinch or scroll to zoom. Flat is easier on older phones. Remembered on this device.'));
   const rules = mk('ul', 'k-how');

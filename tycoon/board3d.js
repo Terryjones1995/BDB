@@ -438,8 +438,12 @@ export function createBoard3D(o){
     const a0 = Math.atan2(from.x, from.z), a1 = Math.atan2(to.x, to.z), da = angDiff(a0, a1), r0 = Math.hypot(from.x, from.z), r1 = Math.hypot(to.x, to.z);
     return tween(dur, e => { const a = a0 + da * e, r = lerp(r0, r1, e); homePos.set(Math.sin(a) * r, lerp(from.y, to.y, e), Math.cos(a) * r); }).then(() => { flying = false; controls.enabled = true; if (!dead && !custom) setHome(to); invalidate(); });
   }
+  /* follow: the camera leans toward moving tokens and drops in for buy decisions. Off when the player says so, and also
+     as soon as they turn or zoom the table themselves: where they put it is where it stays until they press reset view */
+  let follow = o.follow !== false;
   function focusOn(p, zoom = .2){
     if (calm || dead) return;
+    if (p && (custom || !follow)) return;
     clearTimeout(relaxT);
     if (!p){ fGoal.set(0, 0, 0); zGoal = 0; } else { const k = camera.aspect < 1 ? .22 : .42; fGoal.set(p.x * k, 0, p.z * k); zGoal = camera.aspect < 1 ? zoom * .7 : zoom; }   // phones: the board already fills the width, so follow less
     invalidate();
@@ -448,7 +452,7 @@ export function createBoard3D(o){
   /* close-up: the camera drops to table height just outside a space and looks in across it (a buy decision, a big landing) */
   let cine = null, cineI = -1, cineId = 0;
   function closeUp(i){
-    if (calm || dead || lost || i == null || i < 0 || cineI === i) return;
+    if (calm || dead || lost || i == null || i < 0 || cineI === i || custom || !follow) return;
     const c = cellOf(i), o = outOf(i), side = [-o[1], o[0]], wide = camera.aspect > 1.05;
     const t = new THREE.Vector3(c.x - o[0] * 2.2 + side[0] * (wide ? -1.6 : 0), 0, c.z - o[1] * 2.2 + side[1] * (wide ? -1.6 : 0));
     const p = new THREE.Vector3(c.x + o[0] * 5.6 + side[0] * (wide ? 2.6 : .8), wide ? 3.7 : 5.4, c.z + o[1] * 5.6 + side[1] * (wide ? 2.6 : .8));
@@ -469,7 +473,12 @@ export function createBoard3D(o){
   }
   function shake(a = .12, d = .35){ if (calm || dead) return; shakeAmt = Math.max(shakeAmt, a); shakeDecay = a / d; invalidate(); }
   controls.addEventListener('change', invalidate);
-  controls.addEventListener('start', () => { custom = true; controls.autoRotate = false; });
+  controls.addEventListener('start', () => {
+    custom = true; controls.autoRotate = false; clearTimeout(relaxT);
+    // keep whatever lean the follow-cam had as part of the player's own view, so nothing drifts after they let go
+    if (disp.lengthSq() && !shakeAmt){ controls.target.add(disp); homePos.copy(camera.position); disp.set(0, 0, 0); }
+    fGoal.set(0, 0, 0); fCur.set(0, 0, 0); zGoal = zCur = 0;
+  });
   controls.addEventListener('end', () => { faceAll(true); });
 
   function resize(){
@@ -1453,6 +1462,7 @@ export function createBoard3D(o){
     resize, dispose, reset, sync, place, setDice, roll, charge, move, toJail, leaveJail, card, hideCard,
     coins, passGo, glowGroup, bankrupt, celebrate, shake, burstSpace, floatTok, floatSp, tokPos, spPos,
     focus:focusOn, relax, closeUp, release, get closeUpOn(){ return cineI; },
+    setFollow(v){ follow = !!v; if (!follow){ focusOn(null); if (cine) release(); } }, get custom(){ return custom; },
     setInsets(v){ const n = {t:Math.round(v.t || 0), b:Math.round(v.b || 0), l:Math.round(v.l || 0), r:Math.round(v.r || 0)}; if (Math.abs(n.t - ins.t) + Math.abs(n.b - ins.b) + Math.abs(n.l - ins.l) + Math.abs(n.r - ins.r) < 6) return; Object.assign(ins, n); resize(); },
     resetView:() => { if (cine){ release(); return Promise.resolve(); } focusOn(null); controls.target.set(0, 0, 0); setLimits(); return flyHome(); },
     orbit:(ms = 12000) => { if (calm || dead) return; controls.autoRotate = true; autoUntil = performance.now() + ms; invalidate(); },
