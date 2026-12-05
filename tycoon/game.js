@@ -1412,6 +1412,7 @@ function sheetMenu(box){
 /* ---------- auction sheet ---------- */
 let aucHidden = false, aucSp = -1;
 const auc = {key:'', deadline:0, botAt:{}, total:1};
+const AUC_MS = 60000;              // auction clock when a person is bidding
 let aucTimerEl = null;
 let aucDom = null;               // built once per auction, then updated in place so buttons never vanish under a finger
 function drawAuction(){
@@ -1451,6 +1452,7 @@ function drawAuction(){
         b.dataset.inc = inc; row.appendChild(b); r.bids.push(b);
       }
       r.pass = btn('Pass', '', () => act(pid, {t:'pass'})); row.appendChild(r.pass);
+      if (s.own.some(o => o === pid)){ r.cash = btn('Raise cash', 'cashb', () => openSheet('player', pid)); r.cash.title = 'Mortgage or sell buildings without leaving the auction'; row.appendChild(r.cash); }
       meBox.appendChild(row); d.rows.push(r);
     }
     if (mine.length) body.appendChild(meBox);
@@ -1463,6 +1465,7 @@ function drawAuction(){
   for (const r of d.rows){
     const p = s.players[r.pid], inIt = a.active.includes(r.pid);
     if (r.nm) r.nm.textContent = p.name + (a.by === r.pid ? ' · high bid' : !inIt ? ' · passed' : '');
+    if (r.cash){ r.cash.textContent = `Raise cash · ${money(p.cash)} on hand`; r.cash.disabled = !inIt && a.by !== r.pid; }
     for (const b of r.bids){ const amt = a.high + +b.dataset.inc; b.dataset.amt = amt; b.textContent = money(amt); b.disabled = !inIt || a.by === r.pid || amt > p.cash; }
     r.pass.disabled = !inIt || a.by === r.pid;
   }
@@ -1500,6 +1503,7 @@ function loop(){
   const now = performance.now();
   if (state.opts.limitMin && !state.timeUp && elapsed() >= state.opts.limitMin * 60000){ commit(-1, {t:'timeUp'}); return; }
   if (state.phase === 'auction') return auctionLoop(now);
+  auc.key = '';
   if (now < nextBotAt) return;
   const order = [];
   for (const t of state.trades) if (isBot(t.to) && !order.includes(t.to)) order.push(t.to);    // bots answer offers first
@@ -1522,12 +1526,16 @@ function loop(){
 }
 function auctionLoop(now){
   const a = state.auction;
-  const key = a.sp + ':' + a.n + ':' + state.seq;
+  // one key per bid or pass (not per move: mortgaging to raise cash mid auction must not reset the clock)
+  const key = a.sp + ':' + a.n;
   if (key !== auc.key){
+    const fresh = !auc.key || a.n === 0;
     auc.key = key;
     const humans = a.active.filter(p => !isBot(p) && p !== a.by);
-    auc.total = humans.length ? (a.n === 0 ? 12000 : 7000) : 2500;
-    auc.deadline = now + auc.total;
+    // people get a full minute (time to mortgage or sell for cash); a late bid leaves at least 15 seconds to answer it
+    if (!humans.length){ auc.total = 2500; auc.deadline = now + 2500; }
+    else if (fresh || auc.total !== AUC_MS){ auc.total = AUC_MS; auc.deadline = now + AUC_MS; }
+    else auc.deadline = Math.max(auc.deadline, now + 15000);
     auc.botAt = {};
     for (const p of a.active) auc.botAt[p] = now + SPEEDS[speed].bot * (.5 + Math.random() * .9) * (humans.length ? 1 : .6);
     if (role === 'host') broadcastAuction();
@@ -2194,7 +2202,7 @@ function guestMsg(t, d, from){
   if (t === 'end') hostGone();
 }
 function setAuc(left, total){
-  if (Number.isFinite(left) && left >= 0 && left <= 60000){ auc.deadline = performance.now() + left; auc.total = Number.isFinite(total) && total > 0 && total <= 60000 ? total : 7000; }
+  if (Number.isFinite(left) && left >= 0 && left <= 120000){ auc.deadline = performance.now() + left; auc.total = Number.isFinite(total) && total > 0 && total <= 120000 ? total : AUC_MS; }
 }
 function hostGone(){
   if (role !== 'guest') return;
