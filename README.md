@@ -8,9 +8,11 @@ Play: https://terryjones1995.github.io/BDB/
 
 Conquer 48 countries on a raised Three.js world map. Select a country to see its routes. Drag to pan, pinch or scroll to zoom, or open Regions to find any country and its bonus.
 
-- Each commander starts with 16 countries and 40 troops. Deploy reserves, attack neighboring countries with up to three dice and move into captured countries. Defenders roll up to two dice and win ties. Fortify once through connected friendly countries or end the turn. Hold every country to win.
+- Take turns picking from 48 face-down country cards. Every pick reveals a random unclaimed country with one troop. Each commander gets 16 picks, then places 24 more troops before play. Use **Auto-pick** or **Auto-place** to speed up either step.
+- Infantry count as 1 troop, horses as 5, and cannons as 10. Select a country to see the breakdown or tap a piece to choose a deployment amount. A 17-troop army has one cannon, one horse and two infantry. **Rules** opens the illustrated guide with rotatable models and a worked dice example.
+- Deploy reserves, attack neighboring countries with up to three dice and move into captured countries. Defenders roll up to two dice and win ties. Fortify once through connected friendly countries or end the turn. Hold every country to win.
 - Complete regions earn extra reinforcements. Capture at least one country in a turn to earn a medal. Your third medal adds four troops to the next deployment.
-- Play solo at three difficulty levels or use **Play online** to invite one friend. Blue hosts, gold joins, and BDB takes red. The host resolves dice rolls for the whole room. The original tab can refresh to reconnect. Direct WebRTC connections can be blocked by some networks.
+- Play solo at three difficulty levels or use **Play online** to invite one friend. Blue hosts, gold joins, and BDB takes red. The host resolves country reveals and dice rolls for the whole room. Only revealed countries appear in room updates. The original tab can refresh to reconnect. Direct WebRTC connections can be blocked by some networks.
 - For a same-browser test use `?net=local` and open the invitation in another tab. For a 2D map and dice use `?2d=1`. Run `node --test` to exercise the campaign and both games’ room protocols.
 - Made with [Natural Earth](https://www.naturalearthdata.com/). The map uses [1:110m country outlines](https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/) and [1:50m shaded relief](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-shaded-relief/). The board uses simplified exterior rings, compressed relief samples and custom routes. Grey areas are scenery. The regions and crossings are game rules.
 

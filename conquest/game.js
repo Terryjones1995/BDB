@@ -1,5 +1,7 @@
 import { COUNTRIES,REGIONS } from './atlas.mjs';
 import { newGame, isValid, validOrder, resolveOrder, play, reachable, chooseAction } from './rules.mjs';
+import { createDraft } from './draft.js';
+import { showPieces, describeArmy } from './armory.js';
 import { createBoard } from './board.js';
 import { createDice } from './dice.js';
 import { connect, createCode } from './online.mjs';
@@ -11,6 +13,13 @@ const local=new URLSearchParams(location.search).get('net')==='local';
 const modal=$('modal');
 const dice=createDice($('rolls'));
 const map=createBoard(select,clearSelection);
+const draft=createDraft(slot=>{
+  if(state.phase!=='draft')return;
+  const id=state.draft[slot];
+  if(id!==-1){
+    say(names()[army(id).owner]+' · '+country(id)+' · '+REGIONS[COUNTRIES[id].region].name);
+  }else if(mine()&&!autoDraw)submit({type:'draw',slot});
+});
 const country=id=>COUNTRIES[id].name;
 const flags=['★','','◆'];
 for(let i=0;i<3;i++){
@@ -20,6 +29,8 @@ for(let i=0;i<3;i++){
   $('players').append(player);
 }
 let state,room=null,from=null,to=null,amount=1,fast=BDB.store.get('command-fast')==='1';
+let autoDraw=false,lastSlot=null;
+const placing=()=>state.phase==='setup'||state.phase==='deploy';
 let pending=false,rolling=false,automatic=false,sequence=0,records=[],panel,timer,noticeTimer,diceTimer;
 const me=()=>room?.role==='join'?2:0;
 const names=()=>!room?['You','BDB','Pip']:me()===0?['You','BDB','Guest']:['Host','BDB','You'];
@@ -47,7 +58,15 @@ function close(){modal.close()}
 $('close').onclick=$('ok').onclick=close;
 modal.addEventListener('close',()=>{if(!modal.open)panel=null;schedule()});
 modal.onclick=e=>{if(e.target===modal)close()};
-$('help').onclick=()=>open('instructions','How to play');
+function topic(id) {
+  document.querySelectorAll('.rule-topics button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.topic===id));
+  document.querySelectorAll('.rule-page').forEach(page=>page.hidden=page.id!==id);
+  if(id==='pieces')showPieces();
+}
+document.querySelectorAll('.rule-topics button').forEach(b=>b.onclick=()=>topic(b.dataset.topic));
+$('help').onclick=()=>{open('instructions','Game rules');topic('pieces')};
+$('continue').onclick=close;
+$('deal-again').onclick=()=>{close();solo(state.difficulty)};
 function settings() {
   $('mute').textContent=BDB.sfx.muted?'Sound off · Enable':'Sound on · Mute';
   $('speed').textContent=fast?'Fast computer turns · Slow down':'Normal computer turns · Speed up';
@@ -99,7 +118,7 @@ function stash(){
 }
 function reset() {
   clearTimeout(timer);clearTimeout(diceTimer);sequence++;
-  rolling=pending=automatic=false;
+  rolling=pending=automatic=autoDraw=false;lastSlot=null;
   dice.clear();$('battle').hidden=true;
   from=to=null;records=[];say('');
 }
@@ -114,6 +133,10 @@ function solo(difficulty) {
   prepare();
   paint();map.home(false);
   if(state.winner!==null)results();
+  else if(previous===state&&!state.draft&&!BDB.store.get('command-draft-intro')){
+    BDB.store.set('command-draft-intro','1');
+    open('welcome','Country cards are here');
+  }
   schedule();
 }
 $('newGame').onclick=()=>{
@@ -128,7 +151,7 @@ function targets() {
   return new Set();
 }
 function bounds(){
-  if(state.phase==='deploy')return [1,state.reserve];
+  if(placing())return [1,state.reserve];
   if(state.phase==='occupy')return [state.occupation.min,state.occupation.max];
   if(from===null)return [1,1];
   const mobile=army(from).troops-1;
@@ -146,7 +169,7 @@ function clearSelection(){
   prepare();hideDice();say('');paint();
 }
 function select(id){
-  if(!mine()||rolling||pending||state.phase==='occupy')return;
+  if(!mine()||rolling||pending||['draft','occupy'].includes(state.phase))return;
   hideDice();say('');
   if(id===from){clearSelection();return}
   if(targets().has(id))to=to===id?null:id;
@@ -154,14 +177,14 @@ function select(id){
     say(country(id)+' · '+names()[army(id).owner]+' · '+units(army(id).troops)+
       (from!==null?' · No route from '+country(from):''));return;
   }else{
-    if(state.phase!=='deploy'&&army(id).troops<2)return say('One troop must stay in '+country(id)+'.');
+    if(!placing()&&army(id).troops<2)return say('One troop must stay in '+country(id)+'.');
     from=id;to=null;
-    if(state.phase!=='deploy'&&!targets().size){
+    if(!placing()&&!targets().size){
       say(country(id)+(state.phase==='attack'?' has no enemy neighbors.':' has no connected allies.'));
       from=null;
     }
   }
-  automatic=false;amount=bounds()[1];
+  automatic=false;amount=state.phase==='setup'?Math.min(5,state.reserve):bounds()[1];
   BDB.sfx.tick();paint();
 }
 $('cancel').onclick=clearSelection;
@@ -177,8 +200,11 @@ function step(delta) {
 }
 $('less').onclick=()=>step(-1);
 $('more').onclick=()=>step(1);
+for(const b of $('palette').children){
+  b.onclick=()=>step(Number(b.dataset.value)-amount);
+}
 function order(){
-  if(state.phase==='deploy')return {type:'deploy',to:from,amount};
+  if(placing())return {type:'deploy',to:from,amount};
   if(state.phase==='attack')return {type:'attack',from,to,dice:amount};
   if(state.phase==='occupy')return {type:'occupy',amount};
   return {type:'move',from,to,amount};
@@ -189,7 +215,23 @@ function paintControls(){
   const locked=rolling||pending;
   const active=mine();
   const aiming=phase==='attack'&&to!==null;
-  const ready=phase==='deploy'?from!==null:to!==null;
+  const ready=placing()?from!==null:to!==null;
+  const drawing=phase==='draft', setup=phase==='setup';
+  $('orders').classList.toggle('dealing',drawing);
+  $('orders').classList.toggle('placing',setup);
+  $('start-progress').hidden=!drawing&&!setup;
+  $('phases').hidden=drawing||setup;
+  $('start-progress').textContent=drawing?tally(me()).length+' / 16 countries':setup?'Starting armies':'';
+  $('spread').hidden=!setup||!active;
+  $('spread').disabled=locked;
+  const choosing=active&&placing()&&from!==null;
+  $('palette').hidden=!choosing;
+  $('palette').dataset.seat=turn;
+  if(choosing)for(const b of $('palette').children){
+    b.disabled=locked||Number(b.dataset.value)>reserve;
+    b.setAttribute('aria-pressed',Number(b.dataset.value)===amount);
+  }
+  describeArmy(from!==null&&active&&!rolling&&!aiming?army(from):null);
   $('turn').textContent=winner!==null?'Game over':turn===me()?'Your turn':names()[turn]+'’s turn';
   $('turn').dataset.seat=turn;$('round').textContent='Round '+round;
   const phases=['deploy','attack','fortify'];
@@ -201,6 +243,7 @@ function paintControls(){
   $('cancel').hidden=!active||from===null||phase==='occupy'||aiming;
   $('next').hidden=!active||!['attack','fortify'].includes(phase);
   $('next').textContent=phase==='attack'?'Fortify ›':'End turn';
+  $('primary').classList.toggle('on',drawing&&autoDraw);
   $('auto').hidden=!active||!aiming;
   $('auto').textContent=automatic?'Stop':'Auto-roll';
   $('auto').disabled=locked&&!automatic;
@@ -219,6 +262,18 @@ function paintControls(){
   if(winner!==null)return tell('World conquered',names()[winner]+' won the campaign.','Results');
   if(!connected())return tell('Online game paused','Both players must be connected.','Room');
   if(pending)return tell('Sending order…','Waiting for the host.','Sending',false);
+  if(drawing){
+    const last=active&&records.find(row=>row.seat===me());
+    const detail=last?.text||records[0]?.text||'You’ll get one troop in each country.';
+    const headline=active&&!autoDraw?'Pick a face-down card':active?'Choosing for you…':names()[turn]+' is picking…';
+    return tell(headline,detail,autoDraw?'Stop auto-pick':'Auto-pick');
+  }
+  if(setup&&active){
+    const color=me()===0?'blue':'gold';
+    return from===null?
+      tell('Place '+units(reserve),'Select a '+color+' country or spread your troops evenly.'):
+      tell(country(from)+' · '+units(army(from).troops),units(reserve)+' left to place.','Place');
+  }
   if(!active){
     const line=records[0]?.text||'Waiting for orders…';
     return tell(tally(me()).length?names()[turn]+' · '+phase:'Your army is out',line,bot()?(fast?'Normal speed':'Fast forward'):'Campaign log');
@@ -246,10 +301,14 @@ function paintControls(){
 }
 function paint(){
   const labels=names();
+  const drawing=state.phase==='draft';
+  $('stage').classList.toggle('drawing',drawing);
+  $('stage').setAttribute('aria-label',drawing?'Country draw':'World map');
+  $('draft').hidden=!drawing;
   [...$('players').children].forEach((el,i)=>{
     const countries=tally(i),size=countries.reduce((sum,c)=>sum+c.troops,0);
     el.classList.toggle('active',state.turn===i&&state.winner===null);
-    el.classList.toggle('out',!countries.length);
+    el.classList.toggle('out',!drawing&&!countries.length);
     el.querySelector('strong').textContent=labels[i];
     const [a,b]=el.querySelectorAll('.stats span');
     a.textContent=countries.length;b.textContent=size;
@@ -259,12 +318,15 @@ function paint(){
   $('online').querySelector('span').textContent=room?(connected()?'Online':'Room'):'Play online';
   $('online').setAttribute('aria-label',room?'Online room':'Play online');
   paintControls();
-  map.update({state,from,to,me:me(),names:labels,targets:targets()});
+  if(drawing)draft.show(state,labels,mine()&&!pending&&!autoDraw,lastSlot);
+  else map.update({state,from,to,me:me(),names:labels,targets:targets()});
 }
 
 function note(prev,a){
   const p=names()[prev.turn];
   switch(a.type){
+    case 'draw':return p+' drew '+country(a.country)+' · '+REGIONS[COUNTRIES[a.country].region].name;
+    case 'spread':return p+' placed the remaining troops';
     case 'deploy':return p+' placed '+a.amount+' in '+country(a.to);
     case 'attack':{
       const b=state.lastBattle;
@@ -313,6 +375,21 @@ async function accept(next,a){
   pending=false;rolling=a.type==='attack';
   state=next;
   stash();
+  if(a.type==='draw'){
+    lastSlot=a.slot;
+    if(prev.turn!==me())BDB.sfx.tick();
+    if(next.phase!=='draft'){
+      autoDraw=false;
+      pending=true;
+      draft.show(next,names(),false,lastSlot);
+      $('title').textContent='All 48 countries claimed';
+      $('detail').textContent=note(prev,a);
+      $('primary').disabled=true;
+      await new Promise(done=>setTimeout(done,BDB.reduced?100:800));
+      if(token!==sequence)return;
+      pending=false;
+    }
+  }
   if(rolling){
     paintControls();
     await battle(prev,token);
@@ -329,7 +406,7 @@ async function accept(next,a){
       from=prev.occupation.to;if(!targets().size)from=null;
     }
   }
-  if(mine()&&prev.turn!==me()){
+  if(mine()&&prev.turn!==me()&&state.phase!=='draft'){
     say('Your turn · '+units(state.reserve)+' ready');
     BDB.sfx.good();
   }
@@ -352,7 +429,7 @@ function submit(intent){
   }
   pending=room.role==='join';
   if(!room.connection.submit(intent)){
-    pending=automatic=false;
+    pending=automatic=autoDraw=false;
     say('Order not sent. Check your connection.');
   }
   paintControls();
@@ -361,7 +438,16 @@ function schedule(){
   clearTimeout(timer);
   if(pending||rolling||state.winner!==null||!connected())return;
   if(!room&&(document.hidden||modal.open))return;
-  if(bot()){
+  if(state.phase==='draft'){
+    if(bot()||(autoDraw&&mine()&&!modal.open)){
+      const delay=autoDraw||fast?125:bot()?620:260;
+      timer=setTimeout(()=>{
+        if((bot()&&(room||(!document.hidden&&!modal.open)))||(autoDraw&&mine()&&!modal.open)){
+          submit(chooseAction(state));
+        }
+      },delay);
+    }
+  }else if(bot()){
     const wait=fast?95:state.phase==='occupy'?600:380;
     timer=setTimeout(()=>{
       if(bot()&&(room||(!document.hidden&&!modal.open)))submit(chooseAction(state));
@@ -374,9 +460,13 @@ document.addEventListener('visibilitychange',schedule);
 $('primary').onclick=()=>{
   if(state.winner!==null)return results();
   if(!connected())return lobby();
+  if(state.phase==='draft'){
+    autoDraw=!autoDraw;paint();schedule();return;
+  }
   if(!mine())return bot()?speed():$('history').click();
   if(!automatic)submit(order());
 };
+$('spread').onclick=()=>{if(mine()&&state.phase==='setup')submit({type:'spread'})};
 $('auto').onclick=()=>{
   if(!mine()||state.phase!=='attack'||to===null)return;
   automatic=!automatic;
@@ -435,7 +525,7 @@ function enter(role,code,initial){
       return;
     }
     sequence++;
-    rolling=pending=false;
+    rolling=pending=autoDraw=false;lastSlot=null;
     if(update.state)state=update.state;
     prepare();paint();
     if(connected()){

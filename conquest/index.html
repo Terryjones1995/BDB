@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="../kart/vendor/fonts/fonts.css">
 <link rel="stylesheet" href="../assets/kit.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="table.css">
 <link rel="modulepreload" href="../chess/vendor/three.module.min.js">
 <script src="../assets/kit.js"></script>
 </head>
@@ -31,11 +32,18 @@
     <section id="players" aria-label="Standings"></section>
     <nav>
       <button id="online" class="blue" aria-label="Play online"><svg><use href="#add"/></svg><span>Play online</span></button>
-      <button id="help" class="tool" title="How to play" aria-label="How to play">?</button>
+      <button id="help" title="Game rules and army pieces"><svg viewBox="0 0 24 24"><path d="M12 5Q7 2 2 4v15q5-2 10 1 5-3 10-1V4q-5-2-10 1v15"/></svg>Rules</button>
       <button id="settings" class="tool" title="Settings and new game" aria-label="Settings and new game"><svg><use href="#gear"/></svg></button>
     </nav>
   </header>
   <section id="stage" aria-label="World map">
+    <div id="draft" hidden>
+      <div class="draw-heading">
+        <div class="flank"></div><h2>Country draw</h2><div class="flank"></div>
+        <span id="remaining"></span>
+      </div>
+      <div id="card-space"><div id="deck" role="group" aria-label="Country cards"></div></div>
+    </div>
     <div id="viewport"><div id="world">
       <canvas id="sea"></canvas><canvas id="flat"></canvas><canvas id="terrain"></canvas><canvas id="relief"></canvas><canvas id="links"></canvas>
       <div id="tokens" role="group" aria-label="Countries"></div>
@@ -59,12 +67,19 @@
   </section>
   <section id="orders" aria-label="Command panel">
     <div id="progress"><strong id="turn"></strong><span id="round"></span>
+      <div id="start-progress" hidden></div>
       <div id="phases"><span>Deploy</span><i>›</i><span>Attack</span><i>›</i><span>Fortify</span></div>
     </div>
-    <div id="message" aria-live="polite"><strong id="title">Opening the map…</strong><span id="detail"></span></div>
+    <div id="message" aria-live="polite"><strong id="title">Opening the map…</strong><span id="detail"></span><span id="figures" hidden></span></div>
+    <div id="palette" role="group" aria-label="Choose troops to place" hidden>
+      <button data-value="1" title="Infantry · 1 troop" aria-label="Infantry, place 1 troop">1</button>
+      <button data-value="5" title="Horse · 5 troops" aria-label="Horse, place 5 troops">5</button>
+      <button data-value="10" title="Cannon · 10 troops" aria-label="Cannon, place 10 troops">10</button>
+    </div>
     <div id="actions">
       <button id="cancel" class="tool" aria-label="Clear selection" title="Cancel selection" hidden>×</button>
       <div class="step" id="step" hidden><button id="less" aria-label="Decrease amount">−</button><output id="amount"></output><button id="more" aria-label="Increase amount">+</button></div>
+      <button id="spread" hidden>Auto-place</button>
       <button id="primary" class="primary" disabled>Deploy</button>
       <button id="auto" class="blue" hidden>Auto-roll</button>
       <button id="next" hidden>Fortify ›</button>
@@ -75,19 +90,55 @@
   <div class="content">
     <button class="tool" id="close" aria-label="Close">×</button><h2 id="heading"></h2>
     <section id="instructions" hidden>
-      <p><b>Take all 48 countries.</b> The counters show army sizes. Grey land is outside the campaign. During Attack, select a border country to see its routes, including sea crossings.</p>
-      <ol>
-        <li><b>Deploy.</b> Place your reserves. You receive one troop per four countries, at least three, plus bonuses for owning whole regions.</li>
-        <li><b>Attack.</b> Select one of your countries and a highlighted neighbor. Roll up to three dice, leaving one troop behind. The defender rolls up to two. Compare the highest pair, then the second pair if both sides still have dice. Each lower die costs one troop. Defenders win ties.</li>
-        <li><b>Occupy.</b> Move at least as many troops as dice you rolled into a captured country. Keep attacking or choose Fortify. Auto-roll repeats until you stop, win, or can no longer attack.</li>
-        <li><b>Fortify.</b> Transfer troops once between your countries through friendly territory, or end your turn without moving.</li>
-      </ol>
-      <p>Capturing at least one country earns a medal at turn end. Three medals automatically bring four extra troops.</p>
-      <p class="fine">Drag to pan. Pinch or scroll to zoom. Use Tab, arrow keys and Enter to select, Esc to cancel. Geography from Natural Earth.</p>
+      <p class="goal"><b>Win by occupying all 48 countries.</b> Your armies are blue when you host or play solo, gold when you join a friend. BDB plays red.</p>
+      <div class="rule-topics" aria-label="Rulebook topics">
+        <button data-topic="pieces" aria-pressed="true">Armies</button>
+        <button data-topic="deal" aria-pressed="false">Setup</button>
+        <button data-topic="turn-guide" aria-pressed="false">Turns</button>
+        <button data-topic="combat" aria-pressed="false">Dice</button>
+      </div>
+      <div id="pieces" class="rule-page">
+        <div id="display-case">
+          <canvas id="models" hidden tabindex="0" title="Drag or use the arrow keys to rotate" role="img" aria-label="Infantry, horse and cannon miniatures"></canvas>
+          <div id="piece-fallback" aria-hidden="true"><span data-seat="0" data-value="1"></span><span data-seat="1" data-value="5"></span><span data-seat="2" data-value="10"></span></div>
+          <div class="captions"><span>Infantry<b>1 troop</b></span><span>Horse<b>5 troops</b></span><span>Cannon<b>10 troops</b></span></div>
+        </div>
+        <p>All three colors use the same values. Pieces combine as your army grows. <b>17 troops</b> is one cannon, one horse and two infantry.</p>
+        <p>The map shows the largest piece and the full troop count. When placing troops, select a country, tap a piece to choose its value, then confirm. Use + or − for other amounts.</p>
+      </div>
+      <div id="deal" class="rule-page" hidden>
+        <p><b>Pick a card.</b> Take turns choosing from the 48 face-down cards. Each reveals a country and gives you one troop there. Everyone gets 16 countries. Tap a revealed card to check the full country name and region.</p>
+        <p><b>Station your troops.</b> Place your 24 remaining troops on any of your countries. You’ll start with 40 troops in total. All three players finish placing before the first turn.</p>
+        <p><b>Prefer a quick start?</b> Auto-pick chooses your remaining cards. Auto-place sends your unused troops to your least defended countries.</p>
+      </div>
+      <div id="turn-guide" class="rule-page" hidden>
+        <ol>
+          <li><b>Deploy.</b> Place one troop per four countries you own, rounded down, with a minimum of three. Holding a whole region adds its bonus each turn.</li>
+          <li><b>Attack.</b> Pick a country with at least two troops, then a highlighted neighbor. You can keep attacking or go straight to Fortify.</li>
+          <li><b>Fortify.</b> Move troops once between any two of your countries connected through friendly land or sea routes. Leave at least one behind. Or skip the move with End turn.</li>
+        </ol>
+        <p>Capture at least one country in a turn to earn one medal. Three medals add four troops to your next deployment. See Log for your progress.</p>
+      </div>
+      <div id="combat" class="rule-page" hidden>
+        <p><b>Roll up to three dice.</b> Leave one troop behind. The defender rolls one die per troop, up to two. Pair the highest dice, then the next highest. The lower roll loses a troop. Defenders win ties.</p>
+        <div class="example" aria-label="Example. Attack six, four and two versus defense five and four.">
+          <span>Attack</span><b>6</b><b>4</b><b>2</b>
+          <span>Defense</span><b>5</b><b>4</b>
+        </div>
+        <p>Here, the 6 beats the 5. The defender wins the 4–4 tie. Both sides lose one troop. The 2 has no match.</p>
+        <p><b>Capture.</b> Defeat the last defender, then move in at least as many troops as dice you rolled. Auto-roll repeats until you stop, win, or can’t attack.</p>
+      </div>
+      <p class="fine">Drag to pan. Pinch or scroll to zoom. Use Tab, arrow keys and Enter to select, Esc to cancel. Grey land is outside the campaign.</p>
       <button class="primary" id="ok">Got it</button>
     </section>
     <section id="regionList" hidden><p>Control every country in a region for extra troops each turn. Tap a name to find it on the map.</p><div id="regionBody"></div></section>
     <section id="log" hidden><p id="totals"></p><ol id="events"></ol></section>
+    <section id="welcome" hidden>
+      <p>New campaigns start with 48 face-down country cards and a round of troop placement.</p>
+      <p>Your current campaign is saved. A new draw will replace it.</p>
+      <button id="deal-again" class="primary">Start a country draw</button>
+      <button id="continue">Continue saved campaign</button>
+    </section>
     <section id="options" hidden>
       <button id="mute"></button>
       <button id="speed"></button>
@@ -96,7 +147,7 @@
         <label><input type="radio" name="level" value="normal" checked>Normal</label>
         <label><input type="radio" name="level" value="hard">Hard</label>
       </fieldset>
-      <p id="warning"></p><button class="primary" id="newGame">New solo game</button>
+      <p id="warning"></p><button class="primary" id="newGame">New game · Draw countries</button>
     </section>
     <section id="lobby" hidden>
       <p id="status"></p>

@@ -2,11 +2,10 @@ import { COUNTRIES, REGIONS } from './atlas.mjs';
 
 const SEATS = [0, 1, 2];
 const DIFFICULTIES = new Set(['easy', 'normal', 'hard']);
-const PHASES = new Set(['deploy', 'attack', 'occupy', 'fortify', 'over']);
+const PHASES = new Set(['draft', 'setup', 'deploy', 'attack', 'occupy', 'fortify', 'over']);
 const MAX_TROOPS = 1_000_000;
 
 const countryCount = COUNTRIES.length;
-const countryIds = COUNTRIES.map((country, id) => country.id === id ? id : -1);
 
 function record(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -38,6 +37,9 @@ function hashState(state) {
     hash = Math.imul(hash ^ country.owner, 0x45d9f3b);
     hash = Math.imul(hash ^ country.troops, 0x45d9f3b);
   }
+  if (Array.isArray(state.draft)) {
+    for (const card of state.draft) hash = Math.imul(hash ^ (card + 1), 0x45d9f3b);
+  }
   hash ^= state.reserve + state.medals.reduce((sum, medal) => sum * 3 + medal, 0);
   return hash >>> 0;
 }
@@ -56,7 +58,7 @@ function income(state, owner) {
 }
 
 function cloneState(state) {
-  return {
+  const next = {
     ...state,
     countries: state.countries.map((country) => ({ ...country })),
     medals: [...state.medals],
@@ -68,46 +70,8 @@ function cloneState(state) {
       defense: [...state.lastBattle.defense],
     } : null,
   };
-}
-
-function shuffle(ids, random) {
-  const result = [...ids];
-  for (let i = result.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
-}
-
-function openedRegions(owners) {
-  return REGIONS.reduce((count, region) => count + (region.members.length > 0
-    && region.members.every((id) => owners[id] === owners[region.members[0]]) ? 1 : 0), 0);
-}
-
-function deal(seed) {
-  const random = seeded(seed);
-  let best = null;
-  // A handful of deterministic deals keeps a whole region from being handed
-  // to one seat while retaining an exactly even 16-country split.
-  for (let attempt = 0; attempt < 48; attempt += 1) {
-    const order = shuffle(countryIds, random);
-    const owners = order.map((id, position) => {
-      const seat = Math.floor(position / 16);
-      return { id, owner: seat };
-    });
-    const ownerById = Array(countryCount);
-    for (const entry of owners) ownerById[entry.id] = entry.owner;
-    const score = openedRegions(ownerById);
-    if (best === null || score < best.score) best = { ownerById, score };
-    if (score === 0) break;
-  }
-  const troopsRandom = seeded((seed ^ 0xa5a5a5a5) >>> 0);
-  const bonusById = Array(countryCount).fill(0);
-  for (const owner of SEATS) {
-    const owned = countryIds.filter((id) => best.ownerById[id] === owner);
-    shuffle(owned, troopsRandom).slice(0, 8).forEach((id) => { bonusById[id] = 1; });
-  }
-  return best.ownerById.map((owner, id) => ({ owner, troops: 2 + bonusById[id] }));
+  if (Array.isArray(state.draft)) next.draft = [...state.draft];
+  return next;
 }
 
 function validCountryAtlas() {
@@ -119,6 +83,69 @@ function validCountryAtlas() {
       && typeof region.name === 'string' && integer(region.bonus, 0, MAX_TROOPS)
       && Array.isArray(region.members) && region.members.length > 0
       && region.members.every((id) => integer(id, 0, countryCount - 1)));
+}
+
+function validDraftCards(draft) {
+  if (!Array.isArray(draft) || draft.length !== countryCount) return false;
+  const seen = new Set();
+  for (const card of draft) {
+    if (!integer(card, -1, countryCount - 1)) return false;
+    if (card !== -1) {
+      if (seen.has(card)) return false;
+      seen.add(card);
+    }
+  }
+  return true;
+}
+
+function draftCount(state) {
+  return state.draft.reduce((count, card) => count + (card === -1 ? 0 : 1), 0);
+}
+
+function validDraftState(state) {
+  if (!validDraftCards(state.draft)) return false;
+  const count = draftCount(state);
+  if (state.phase === 'draft') {
+    if (count >= countryCount || state.round !== 1 || state.reserve !== 0
+      || state.turn !== count % SEATS.length) return false;
+    const expected = SEATS.map((seat) => Math.floor(count / SEATS.length)
+      + (seat < count % SEATS.length ? 1 : 0));
+    const actual = SEATS.map((seat) => ownerCount(state, seat));
+    if (actual.some((total, seat) => total !== expected[seat])) return false;
+  } else if (state.phase === 'setup') {
+    if (count !== countryCount || state.round !== 1 || !integer(state.reserve, 1, 24)) return false;
+    if (SEATS.some((seat) => ownerCount(state, seat) !== 16)) return false;
+    for (const seat of SEATS) {
+      const total = state.countries.reduce((sum, country) => sum + (country.owner === seat ? country.troops : 0), 0);
+      const expected = seat < state.turn ? 40 : seat === state.turn ? 40 - state.reserve : 16;
+      if (total !== expected) return false;
+    }
+  } else if (count !== countryCount) return false;
+  const revealed = new Set(state.draft.filter((id) => id !== -1));
+  for (let id = 0; id < countryCount; id += 1) {
+    const country = state.countries[id];
+    if (revealed.has(id)) {
+      const emptyOccupation = state.phase === 'occupy' && state.occupation?.to === id && country.troops === 0;
+      if (country.owner === -1 || (country.troops < 1 && !emptyOccupation)) return false;
+    } else if (country.owner !== -1 || country.troops !== 0) return false;
+  }
+  if (state.phase === 'draft' && state.countries.some((country) => country.owner !== -1 && country.troops !== 1)) return false;
+  return true;
+}
+
+function validSetupOrder(state, action) {
+  if (state.phase !== 'setup' || !record(action)) return false;
+  if (legalShape(action, 'spread', ['type'])) return true;
+  return legalShape(action, 'deploy', ['type', 'to', 'amount'])
+    && integer(action.to, 0, countryCount - 1) && integer(action.amount, 1, state.reserve)
+    && state.countries[action.to].owner === state.turn;
+}
+
+function validDrawResult(state, action) {
+  return state.phase === 'draft' && legalShape(action, 'draw', ['type', 'slot', 'country'])
+    && integer(action.slot, 0, countryCount - 1) && state.draft[action.slot] === -1
+    && integer(action.country, 0, countryCount - 1)
+    && state.countries[action.country].owner === -1 && state.countries[action.country].troops === 0;
 }
 
 function alive(state, seat) {
@@ -225,6 +252,11 @@ function validOccupation(state, action) {
 
 function validIntentForPhase(state, action) {
   if (!record(action) || typeof action.type !== 'string' || state.winner !== null) return false;
+  if (state.phase === 'draft') {
+    return legalShape(action, 'draw', ['type', 'slot'])
+      && integer(action.slot, 0, countryCount - 1) && state.draft[action.slot] === -1;
+  }
+  if (state.phase === 'setup') return validSetupOrder(state, action);
   if (state.phase === 'deploy') {
     return legalShape(action, 'deploy', ['type', 'to', 'amount'])
       && integer(action.to, 0, countryCount - 1) && integer(action.amount, 1, state.reserve)
@@ -249,14 +281,14 @@ function validIntentForPhase(state, action) {
 
 export function newGame(seed = Date.now(), difficulty = 'normal') {
   if (!validCountryAtlas() || !Number.isSafeInteger(seed) || !DIFFICULTIES.has(difficulty)) return null;
-  const countries = deal(seed);
   const state = {
     seed,
     difficulty,
     turn: 0,
     round: 1,
-    phase: 'deploy',
-    countries,
+    phase: 'draft',
+    draft: Array(countryCount).fill(-1),
+    countries: Array.from({ length: countryCount }, () => ({ owner: -1, troops: 0 })),
     reserve: 0,
     medals: [0, 0, 0],
     conquered: false,
@@ -265,7 +297,6 @@ export function newGame(seed = Date.now(), difficulty = 'normal') {
     lastBattle: null,
     pending: [0, 0, 0],
   };
-  state.reserve = income(state, 0);
   return state;
 }
 
@@ -290,12 +321,21 @@ export function isValid(state) {
       || !integer(state.round, 1) || !PHASES.has(state.phase)
       || !Array.isArray(state.countries) || state.countries.length !== countryCount
       || state.countries.some((country, id) => !record(country) || !exactKeys(country, ['owner', 'troops'])
-        || !integer(country.owner, 0, 2)
-        || !integer(country.troops, state.phase === 'occupy' && state.occupation?.to === id ? 0 : 1, MAX_TROOPS))
+        || !integer(country.owner, state.phase === 'draft' ? -1 : 0, 2)
+        || !integer(country.troops, country.owner === -1 ? 0
+          : state.phase === 'occupy' && state.occupation?.to === id ? 0 : 1, MAX_TROOPS))
       || !integer(state.reserve, 0, MAX_TROOPS) || !Array.isArray(state.medals) || state.medals.length !== 3
       || state.medals.some((medal) => !integer(medal, 0, 2)) || !Array.isArray(state.pending) || state.pending.length !== 3
       || state.pending.some((bonus) => !integer(bonus, 0, MAX_TROOPS)) || typeof state.conquered !== 'boolean'
+      || (state.draft !== undefined && !validDraftCards(state.draft))
       || !(state.winner === null || integer(state.winner, 0, 2)) || (state.lastBattle !== null && !validBattle(state.lastBattle))) return false;
+    if (state.phase === 'draft' || state.phase === 'setup') {
+      if (state.winner !== null || state.occupation !== null || state.lastBattle !== null
+        || state.conquered || state.medals.some((medal) => medal !== 0)
+        || state.pending.some((bonus) => bonus !== 0) || !validDraftState(state)) return false;
+      return true;
+    }
+    if (state.draft !== undefined && !validDraftState(state)) return false;
     if (state.phase === 'over') {
       if (state.winner === null || !allOwned(state, state.winner) || state.reserve !== 0 || state.occupation !== null) return false;
     } else if (state.winner !== null || !alive(state, state.turn)) return false;
@@ -337,6 +377,16 @@ function roll(random) {
 
 export function resolveOrder(state, action, random = Math.random) {
   if (typeof random !== 'function' || !validOrder(state, action)) return null;
+  if (action.type === 'draw') {
+    const available = state.countries
+      .map((country, id) => (country.owner === -1 ? id : -1))
+      .filter((id) => id !== -1);
+    if (!available.length) return null;
+    const value = Number(random());
+    const normalized = Number.isFinite(value) ? Math.max(0, Math.min(value, 0.999999999)) : 0;
+    const country = available[Math.floor(normalized * available.length)];
+    return { ...action, country };
+  }
   if (action.type !== 'attack') return { ...action };
   const defenseCount = Math.min(2, state.countries[action.to].troops);
   const attack = Array.from({ length: action.dice }, () => roll(random)).sort((a, b) => b - a);
@@ -390,12 +440,67 @@ for (let attackDice = 1; attackDice <= 3; attackDice += 1) {
   }
 }
 
+function finishSetupTurn(state) {
+  if (state.turn < SEATS.length - 1) {
+    state.turn += 1;
+    state.reserve = 24;
+    return state;
+  }
+  state.phase = 'deploy';
+  state.turn = 0;
+  state.reserve = income(state, 0);
+  return state;
+}
+
+function spreadTroops(state) {
+  const owned = state.countries
+    .map((country, id) => ({ country, id }))
+    .filter(({ country }) => country.owner === state.turn)
+    .map(({ id }) => id);
+  let remaining = state.reserve;
+  while (remaining > 0) {
+    const least = Math.min(...owned.map((id) => state.countries[id].troops));
+    for (const id of owned) {
+      if (remaining === 0) break;
+      if (state.countries[id].troops === least) {
+        state.countries[id].troops += 1;
+        remaining -= 1;
+      }
+    }
+  }
+  state.reserve = 0;
+  return finishSetupTurn(state);
+}
+
 export function play(state, action) {
   if (!isValid(state) || !record(action) || state.winner !== null) return null;
-  if (action.type === 'attack') {
+  if (action.type === 'draw') {
+    if (!validDrawResult(state, action)) return null;
+  } else if (action.type === 'attack') {
     if (!validBattleRoll(state, action)) return null;
   } else if (!validIntentForPhase(state, action)) return null;
   const next = cloneState(state);
+
+  if (action.type === 'draw') {
+    next.draft[action.slot] = action.country;
+    next.countries[action.country] = { owner: next.turn, troops: 1 };
+    if (draftCount(next) === countryCount) {
+      next.phase = 'setup';
+      next.turn = 0;
+      next.reserve = 24;
+    } else {
+      next.turn = (next.turn + 1) % SEATS.length;
+    }
+    return next;
+  }
+
+  if (state.phase === 'setup') {
+    if (action.type === 'spread') return spreadTroops(next);
+    next.countries[action.to].troops += action.amount;
+    next.reserve -= action.amount;
+    if (next.reserve === 0) finishSetupTurn(next);
+    return next;
+  }
 
   if (action.type === 'deploy') {
     next.countries[action.to].troops += action.amount;
@@ -504,6 +609,11 @@ function chooseDeploy(state, random) {
 export function chooseAction(state) {
   if (!isValid(state) || state.phase === 'over') return null;
   const random = seeded(hashState(state));
+  if (state.phase === 'draft') {
+    const free = state.draft.map((card, slot) => (card === -1 ? slot : -1)).filter((slot) => slot !== -1);
+    return { type: 'draw', slot: free[Math.floor(random() * free.length)] };
+  }
+  if (state.phase === 'setup') return { type: 'spread' };
   if (state.phase === 'deploy') return chooseDeploy(state, random);
   if (state.phase === 'occupy') {
     const amount = state.difficulty === 'easy' ? state.occupation.max

@@ -75,6 +75,22 @@ async function finishHostTurn(host, events) {
   assert.equal(host.submit({ type: 'end' }), true);
 }
 
+async function finishDraftAndSetup(host, guest, hostEvents, guestEvents) {
+  let state = hostEvents.at(-1).state;
+  while (state.phase === 'draft' || state.phase === 'setup') {
+    const actor = state.turn === 2 ? guest : host;
+    const action = state.phase === 'draft'
+      ? { type: 'draw', slot: state.draft.findIndex((card) => card === -1) }
+      : { type: 'spread' };
+    assert.notEqual(action.slot, -1);
+    assert.equal(actor.submit(action), true);
+    await wait(2);
+    state = hostEvents.at(-1).state;
+    assert.deepEqual(guestEvents.at(-1).state, state);
+  }
+  return state;
+}
+
 test('createCode is a lowercase 128-bit invite code', () => {
   const code = createCode();
   assert.match(code, /^[0-9a-f]{32}$/);
@@ -98,6 +114,20 @@ test('host synchronizes authoritative attack rolls and rejects forged guest roll
     assert.equal(hostEvents.at(-1).status, 'connected');
     assert.equal(guestEvents.at(-1).status, 'connected');
 
+    assert.equal(guest.submit({ type: 'draw', slot: 0 }), false);
+    assert.ok(host.submit({ type: 'draw', slot: 0 }));
+    assert.ok(host.submit({ type: 'draw', slot: 1 }));
+    await wait(5);
+    assert.equal(guestEvents.at(-1).state.turn, 2);
+    const forgedPick = { type: 'draw', slot: 2, country: 0 };
+    assert.equal(guest.submit(forgedPick), false);
+    const [server, client] = [...network.rooms.values()][0].values();
+    const hand = hostEvents.at(-1).state;
+    server.callbacks.message('order', { rev: 2, action: forgedPick }, client.id);
+    await wait(5);
+    assert.deepEqual(hostEvents.at(-1).state, hand);
+    assert.deepEqual(guestEvents.at(-1).state, hand);
+    await finishDraftAndSetup(host, guest, hostEvents, guestEvents);
     await finishHostTurn(host, hostEvents);
     await finishHostTurn(host, hostEvents);
     await wait(5);
@@ -142,6 +172,19 @@ test('host synchronizes authoritative attack rolls and rejects forged guest roll
     assert.deepEqual(guestAttack.state, hostAttack.state);
     assert.ok(hostAttack.action.roll.attack.every((roll) => roll >= 1 && roll <= 6));
     assert.ok(hostAttack.action.roll.defense.every((roll) => roll >= 1 && roll <= 6));
+
+    guest.close();
+    await wait(5);
+    const reconnectEvents = [];
+    globalThis.sessionStorage = guestStorage;
+    const reconnected = connect({ role: 'join', code, local: network.transport(), onUpdate: (event) => reconnectEvents.push(event) });
+    try {
+      await wait(10);
+      assert.equal(reconnectEvents.at(-1).status, 'connected');
+      assert.deepEqual(reconnectEvents.at(-1).state, hostEvents.at(-1).state);
+    } finally {
+      reconnected.close();
+    }
   } finally {
     guest.close();
     host.close();

@@ -21,3 +21,14 @@ All 13 Node tests passed, including 300 seeded simulations. Two separate Chrome 
 ## World Command verification
 
 All 22 Node tests passed. Independent Chrome profiles verified WebRTC orders and dice from both seats, refresh and resync, and recovery of the solo save. The existing Crown Tide WebRTC match and reconnect checks also passed. Checked desktop and phone layouts, touch, keyboard, automatic rolling, final occupation from an endgame fixture, replay and WebGL loss. Semgrep reported no findings or scan errors.
+
+# World Command setup and armies
+
+- [x] Define the draft, troop denominations and placement flow.
+- [x] Build and connect card selection, setup and the 3D pieces.
+- [x] Add the illustrated rules and verify solo and online play.
+- [x] Prepare the verified update for release review.
+
+## Draft verification
+
+The suite passed all 26 tests. Two Chrome profiles verified WebRTC picks, a mid-draft reload, all 48 reveals, manual and automatic placements, a host reload, 40 troops per player and a subsequent dice battle. Solo checks covered a previous campaign, keyboard picking, the four rulebook topics, touch at 320px, reduced motion and a mixed 17-troop army. Semgrep completed without findings or scan errors.

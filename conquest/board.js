@@ -172,12 +172,13 @@ export function createBoard(select,clear){
     x=limit(x,w,W*scale);
     y=limit(y,h,H*scale);
     world.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')';
+    $('zoomOut').disabled=scale<=fit+.001;
+    $('zoomIn').disabled=scale>=maximum()-.001;
     if(Math.abs(previousScale-scale)<.00001)return;
     previousScale=scale;
     world.style.setProperty('--token-scale',clamp(.87/scale,.62,1.19));
     world.classList.toggle('overview',scale<.58);
-    $('zoomOut').disabled=scale<=fit+.001;
-    $('zoomIn').disabled=scale>=maximum()-.001;
+    if(screen?.from!=null&&draw3D)paint();
     // Cull the less important names when they would mask another counter.
     const ratio=clamp(.87/scale,.62,1.19);
     const boxes=anchors.map(([u,v])=>[u-21*ratio,v-21*ratio,u+21*ratio,v+21*ratio]);
@@ -202,6 +203,7 @@ export function createBoard(select,clear){
   function maximum(){return Math.max(fit*2.75,1.45)}
   function home(reset){
     const w=viewport.clientWidth,h=viewport.clientHeight;
+    if(!w||!h)return;
     fit=Math.min(w/W,h/H);
     scale=reset?fit:Math.max(.52,fit,Math.min(.605,h/H));
     x=(w-W*scale)/2;y=(h-H*scale)/2;
@@ -271,9 +273,15 @@ export function createBoard(select,clear){
       if(targets.has(id))return ['#63b5f0','#ff7661','#ffd164'][owner];
       return colors[owner];
     };
-    const key=JSON.stringify([!!draw3D,from,to,[...targets],state.countries.map(c=>c.owner)]);
+    const origin=from===null?null:state.countries[from];
+    const piece=origin?.troops?{
+      position:anchors[from],owner:origin.owner,value:origin.troops>=10?10:origin.troops>=5?5:1,
+      scale:clamp(.87/scale,.62,1.19)
+    }:null;
+    world.classList.toggle('live-piece',!!(draw3D&&piece));
+    const key=JSON.stringify([!!draw3D,from,to,piece,[...targets],state.countries.map(c=>c.owner)]);
     if(painted!==key){
-      if(draw3D)draw3D(tint,from,to);
+      if(draw3D)draw3D(tint,from,to,piece);
       else{
         flat.clearRect(0,0,W,H);
         flat.lineWidth=1.6;flat.strokeStyle='#f6eaca';
@@ -287,14 +295,15 @@ export function createBoard(select,clear){
     buttons.forEach((b,id)=>{
       const {owner,troops}=state.countries[id];
       b.dataset.seat=owner;
+      b.dataset.value=troops>=10?10:troops>=5?5:troops>0?1:0;
       if(b.firstElementChild.textContent!==String(troops)){
         if(b.firstElementChild.textContent&&!BDB.reduced){
           b.firstElementChild.animate([{transform:'translateY(-6px) scale(1.18)'},{transform:'none'}],{duration:325,easing:'ease-out'});
         }
         b.firstElementChild.textContent=troops;
       }
-      b.style.setProperty('--stack',Math.min(6,Math.floor(troops/2))+'px');
       b.classList.toggle('picked',id===from||id===to);
+      b.classList.toggle('origin',id===from);
       b.classList.toggle('possible',targets.has(id));
       b.setAttribute('aria-pressed',id===from||id===to);
       b.setAttribute('aria-label',[COUNTRIES[id].name,names[owner],troops+' troops',targets.has(id)?'available':''].filter(Boolean).join(', '));
@@ -314,7 +323,20 @@ export function createBoard(select,clear){
     }).catch(error=>{console.warn('Flat world map enabled',error);fallback()});
   } else fallback();
   world.style.width=W+'px';world.style.height=H+'px';
-  const observer=new ResizeObserver(()=>home(false));
+  // The controls can wrap as armies change. Keep the player’s chosen
+  // front in view when that changes the board height on a phone.
+  let lastWidth=0;
+  const observer=new ResizeObserver(()=>{
+    const width=viewport.clientWidth;
+    if(!width||width!==lastWidth)home(false);
+    else{
+      fit=Math.min(width/W,viewport.clientHeight/H);
+      scale=clamp(scale,fit,maximum());
+      position();
+      if(screen?.from!=null)reveal(screen.from);
+    }
+    lastWidth=width;
+  });
   observer.observe(viewport);
   home(false);
   return {update(next){

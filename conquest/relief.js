@@ -1,3 +1,4 @@
+import {createPiece} from './pieces.js';
 import * as T from '../chess/vendor/three.module.min.js';
 
 // Tilted orthographic table. The front faces project onto the same coordinates
@@ -40,13 +41,33 @@ export function relief(canvas, shapes, width, height) {
     mesh.add(border);
     meshes.push({id,mesh,surface});
   }
-  return (paint,from,to)=>{
+  // The active counter stands on the raised tile. The other 47 use small
+  // fixed portraits of these meshes so the board stays cheap to repaint.
+  const models=new Map();
+  let current=null;
+  return (paint,from,to,piece)=>{
     for (const {id,mesh,surface} of meshes) {
       surface.color.set(paint(id));
       // Raise selected pieces clear of the table without moving their hit areas.
       const lifted=id===from||id===to;
       mesh.position.z=lifted?13:0;
       mesh.scale.z=lifted?2:1;
+    }
+    if(current)current.visible=false;
+    if(piece){
+      const key=piece.owner+'-'+piece.value;
+      if(!models.has(key)){
+        const model=createPiece(piece.value,piece.owner);
+        models.set(key,model);
+        scene.add(model);
+      }
+      current=models.get(key);
+      current.visible=true;
+      const [x,y]=piece.position;
+      const r=piece.scale,z=38;
+      current.position.set(x-3*r,(height-y-14*r-rise*z)/tilt,z);
+      current.rotation.set(.73,-.35,0);
+      current.scale.setScalar(25*r);
     }
     renderer.render(scene,camera);
   };

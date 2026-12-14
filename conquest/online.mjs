@@ -6,6 +6,7 @@ const die = (value) => Number.isInteger(value) && value >= 1 && value <= 6;
 
 function validResolvedOrder(action) {
   if (!isRecord(action) || typeof action.type !== 'string') return false;
+  if (action.type === 'draw') return Number.isInteger(action.country) && !Object.hasOwn(action, 'roll');
   if (action.type !== 'attack') return !Object.hasOwn(action, 'roll');
   if (!isRecord(action.roll) || !Array.isArray(action.roll.attack) || !Array.isArray(action.roll.defense)) return false;
   return action.roll.attack.length >= 1 && action.roll.attack.length <= 3
