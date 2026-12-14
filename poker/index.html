@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Velvet Ace · Texas Hold’em · BDB Games</title>
+<meta name="description" content="A private casino lounge for no-limit Texas Hold’em. Sit down with friends or play against the computer, with $10,000 in play chips for every seat.">
+<link rel="icon" href="ace.svg">
+<link rel="stylesheet" href="../kart/vendor/fonts/fonts.css">
+<link rel="stylesheet" href="../assets/kit.css">
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="../chess/vendor/three.module.min.js">
+<link rel="preload" href="art/lounge.webp" as="image">
+<script src="../assets/kit.js"></script>
+</head>
+<body class="k">
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="back" viewBox="0 0 24 24"><path d="M21 12H3m7-7-7 7 7 7"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="8.5" cy="7" r="4"/><path d="M1 21q0-8 7.5-8T16 21M16 3q7 3 0 8m2 3q5 1 5 7"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="M3 21l5-1L21 7l-4-4L4 16Zm11-15 4 4"/></symbol>
+  <symbol id="tune" viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></symbol>
+  <symbol id="cards" viewBox="0 0 24 24"><rect x="9" y="5" width="12" height="16" rx="2"/><path d="m13 2-9 2q-3 0-2 3l2 11M15 10l2 3-2-3-2-3Z"/></symbol>
+  <symbol id="speaker" viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5ZM15 9q3 3 0 6M18 5q7 7 0 14"/></symbol>
+  <symbol id="mute" viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5ZM16 9l6 6m-6 0 6-6"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M3 5v6h6m-5 0a8 8 0 1 1 1.6 6M12 8v5l3 2"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 2 2 5v15q5-3 10 1 5-4 10-1V5q-5-3-10 1v15"/></symbol>
+  <symbol id="cup" viewBox="0 0 24 24"><path d="M6 3H18v6c0 9-12 9-12 0ZM6 5H2q0 7 5 7m11-7h4q0 7-5 7M12 16v5m-5 0h10"/></symbol>
+</svg>
+<div id="app">
+  <header>
+    <a id="home" href="../"><svg><use href="#back"/></svg><span>All games</span></a>
+    <div class="wordmark"><img src="ace.svg" alt="">Velvet Ace</div>
+    <div id="stakes" hidden></div>
+    <nav>
+      <button id="history-btn" title="Hand history" aria-label="Hand history" hidden><svg><use href="#history"/></svg></button>
+      <button id="rules" title="How to play" aria-label="How to play"><svg><use href="#book"/></svg><span>Rules</span></button>
+      <button id="table-look" title="Table and deck" aria-label="Table and deck"><svg><use href="#tune"/></svg></button>
+      <button id="sound" title="Toggle sound" aria-label="Mute sound"><svg><use href="#speaker"/></svg></button>
+    </nav>
+  </header>
+  <main id="stage" aria-label="Poker table">
+    <div class="lounge"></div>
+    <canvas id="table" aria-hidden="true"></canvas>
+    <canvas id="flat" aria-hidden="true" hidden></canvas>
+    <div id="lobby">
+      <button id="profile" title="Edit profile and avatar"></button>
+      <div id="logo">
+        <div class="crest"><span>♦</span><img src="ace.svg" alt=""><span>♦</span></div>
+        <h1>Velvet Ace</h1>
+        <p>No-limit Texas Hold’em</p>
+      </div>
+      <div id="play">
+        <div class="modes">
+          <button class="primary" id="offline"><svg><use href="#cards"/></svg>Play offline</button>
+          <button id="online" class="green"><svg><use href="#users"/></svg>Play online</button>
+        </div>
+        <button class="text-button" id="resume" hidden>Resume offline table</button>
+        <div class="buyin">$10,000 in play chips <i>♦</i> 2–6 players</div>
+      </div>
+      <button class="rank-link" id="ranks"><svg><use href="#cup"/></svg>Ranks</button>
+    </div>
+    <section id="hud" hidden aria-label="Players and cards">
+      <div id="seats"></div>
+      <div id="pot" role="status"></div>
+      <div id="board-names" class="sr"></div>
+      <button id="peek" title="View your hand" aria-label="View your hand"></button>
+      <button id="hero" aria-label="My seat and rank"></button>
+      <button id="strength" title="Hand breakdown"></button>
+      <div id="announcement" role="status" hidden></div>
+    </section>
+  </main>
+  <footer id="controls" aria-label="Betting controls" hidden>
+    <div id="readout" aria-live="polite"></div>
+    <div id="moves"></div>
+  </footer>
+</div>
+<dialog id="modal" aria-labelledby="heading">
+  <div class="inset">
+    <button id="close" aria-label="Close dialog">×</button>
+    <p id="eyebrow"></p>
+    <h2 id="heading"></h2>
+    <div id="content"></div>
+  </div>
+</dialog>
+<div id="toast" hidden role="status"></div>
+<script type="module" src="game.js"></script>
+</body>
+</html>

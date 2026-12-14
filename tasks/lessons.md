@@ -7,3 +7,5 @@
 - World Command started after the deal and displayed only army totals → setup and tabletop pieces were treated as bookkeeping → make country selection playable and show how physical pieces add up alongside the authoritative count.
 
 - A networked duel must conceal future draws and face-down cards → synchronizing the complete engine state would give a guest the hidden cards in developer tools → send each player only their legal actions and seat-specific view. Test redaction after a reconnect as well as on the first deal.
+
+- An oversized wager made an otherwise legal call disappear on a guest table → snapshot validation rejected a minimum raise greater than the player’s stack even when raising was unavailable → enforce the raise range only when the seat has a full raise option, and round-trip every seat’s view after all-ins.

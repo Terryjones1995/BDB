@@ -43,3 +43,14 @@ The suite passed all 26 tests. Two Chrome profiles verified WebRTC picks, a mid-
 ## Sigil Duel verification
 
 The initial 48 repository tests passed. Review found three edge cases involving defensive Drain, CPU overdraw and reconnection with a third visitor. The fixes passed all 25 duel tests, including the three new regressions. Semgrep reported no findings or errors. Chrome checks covered deck editing, filters, persistence, a complete solo duel and replay, reduced motion, eight screen sizes, and online turns across two independent profiles. Both seats rejoined. A standalone-file online match included six Fusions and six trap activations.
+
+# Velvet Ace Hold’em
+
+- [x] Define table rules, artwork direction, privacy and connectivity.
+- [x] Implement engine, offline opponents and two-to-six player rooms.
+- [x] Build the Three.js table, profiles, ranks and play controls.
+- [x] Verify desktop, phone, private matches and the standalone export ahead of review.
+
+## Velvet Ace verification
+
+All 75 repository tests passed. Six Chrome profiles played a full online hand, checked hidden cards and balanced payouts, reconnected and started another hand. Two profiles tested the standalone file with custom blinds, showing, mucking, host refresh, a raise and a called all-in. Phone checks covered avatars, hand tone, deck and felt, odds, rank, offline save, history and WebGL loss. Nine screen sizes passed the layout checks. Semgrep found no issues after rescanning the four files with ambiguous decimal syntax.
