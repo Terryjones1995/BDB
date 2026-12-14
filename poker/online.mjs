@@ -101,7 +101,7 @@ function sameToken(a, b) {
 }
 function hasPeer(room, id) { try { return room.peers().includes(id); } catch { return true; } }
 
-export function connect({ role, code, profile: suppliedProfile, settings: suppliedSettings, local, onUpdate, onChat, canPost = () => true, reservePost = () => true, cancelPost = () => {} }) {
+export function connect({ role, code, profile: suppliedProfile, settings: suppliedSettings, local, onUpdate, onChat, onDealWait, canPost = () => true, reservePost = () => true, cancelPost = () => {} }) {
   const host = role === 'host';
   const callback = typeof onUpdate === 'function' ? onUpdate : () => {};
   const chatCallback = typeof onChat === 'function' ? onChat : () => {};
@@ -311,9 +311,12 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
   };
   const checkSeats = () => {
     abortDeal();
-    if(closed||ended||leaving||!state?.result||state.result.champion!=null||!peers.size||!canPost()){
+    if(closed||ended||leaving||!state?.result||state.result.champion!=null||!peers.size){
       retryDeal=false;return;
     }
+    // A temporary storage/ownership refusal must not lose a pending deal.
+    // The heartbeat will retry only while this result is still current.
+    if(!canPost())return;
     const seats=new Map(),departed=new Map();
     let settled=state;
     for(let i=1;i<state.players.length;i++){
@@ -335,7 +338,18 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
     const challenge=createCode();
     retryDeal=!players;
     nextDeal={challenge,rev,next,seats,departed,players,ready:new Set(),expiry:Date.now()+3000,
-      timer:setTimeout(abortDeal,3000)};
+      timer:setTimeout(()=>{
+        const expired=nextDeal;
+        if(expired?.challenge!==challenge)return;
+        const missing=[...expired.seats.keys()].filter(i=>!expired.ready.has(i));
+        abortDeal();
+        if(players||!retryDeal||closed||ended||leaving||!state?.result)return;
+        if(missing.length)onDealWait?.(missing);
+        // Resend the settled view first in case a guest missed it. Request
+        // fresh reservations immediately, independently of heartbeat timing.
+        for(const i of missing)sendBoard(i);
+        checkSeats();
+      },3000)};
     let compactSeat=0;
     for(const [index,record] of seats){
       const target=players?++compactSeat:index;

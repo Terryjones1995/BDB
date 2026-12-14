@@ -104,3 +104,50 @@ test('reset cancels a pending timer and permits a fresh hand', () => {
   advance(NEXT_HAND_DELAY);
   assert.equal(dealt.length, 1);
 });
+
+test('closing the results dialog after the deadline deals immediately',()=>{
+  clock();
+  const dealt=[];
+  const hands=autoHands({next:()=>dealt.push(Date.now())});
+  const update=paused=>hands.update({id:'solo/1',canDeal:true,enabled:true,paused});
+  update(false);
+  advance(6550);
+  update(true);
+  advance(1500);
+  assert.deepEqual(dealt,[]);
+  update(false);
+  mock.timers.tick(0);
+  assert.deepEqual(dealt,[8050]);
+});
+test('a tab or dialog interrupting the countdown preserves time remaining',()=>{
+  clock();
+  const ticks=[],dealt=[];
+  const hands=autoHands({tick:n=>ticks.push(n),next:()=>dealt.push(Date.now())});
+  const update=paused=>hands.update({id:'solo/1',canDeal:true,enabled:true,paused});
+  update(false);advance(3200);update(true);advance(1800);update(false);
+  assert.equal(ticks.at(-1),2);
+  advance(2000);
+  assert.deepEqual(dealt,[7000]);
+});
+test('a temporary refusal at zero retries the same hand without another countdown',()=>{
+  clock();
+  let ready=false;
+  const attempts=[];
+  const hands=autoHands({next:()=>{attempts.push(Date.now());return ready}});
+  hands.update({id:'room/1',canDeal:true,enabled:true});
+  advance(7000);ready=true;
+  advance(499);assert.equal(attempts.length,1);advance(1);
+  assert.deepEqual(attempts,[7000,7500]);
+  hands.update({id:'room/1',canDeal:true,enabled:true});advance(10000);
+  assert.equal(attempts.length,2);
+});
+test('a changed hand cancels a pending retry and counts the new deadline once',()=>{
+  clock();
+  const dealt=[];
+  const hands=autoHands({next:()=>{dealt.push(Date.now());return false}});
+  hands.update({id:'table/6',canDeal:true,enabled:true});
+  advance(7000);
+  hands.update({id:'table/7',canDeal:true,enabled:true,waitUntil:15000});
+  advance(7999);assert.deepEqual(dealt,[7000]);
+  advance(1);assert.deepEqual(dealt,[7000,15000]);hands.reset();
+});

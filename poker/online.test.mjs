@@ -474,3 +474,39 @@ test('first deal needs ownership and reservation approval, even after lobby comp
     assert.equal(v.players[2].bet,100);
   }finally{clients.forEach(client=>client.close());globalThis.sessionStorage=previous}
 });
+
+test('a missed blind confirmation retries with a fresh challenge without a second next command',async t=>{
+  const previous=globalThis.sessionStorage,network=new FakeNetwork(),code=createCode();
+  const events=[],attempts=[],waiting=[];
+  globalThis.sessionStorage=new MemoryStorage();
+  const host=connect({role:'host',code,profile:person(0),settings,local:network.transport(),
+    onUpdate:event=>events.push(event),onDealWait:seats=>waiting.push(seats)});
+  globalThis.sessionStorage=new MemoryStorage();
+  const guest=connect({role:'join',code,profile:person(1),local:network.transport(),
+    reservePost:(hand,ticket)=>{
+      if(!hand)return true;
+      attempts.push(ticket);
+      return attempts.length>1;
+    }});
+  try{
+    await wait(40);
+    assert.ok(host.submit({type:'start'}));await wait(15);
+    assert.ok(host.submit({type:'fold'}));await wait(15);
+    assert.ok(guest.submit({type:'muck',seat:1}));await wait(20);
+    t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
+    assert.ok(host.submit({type:'next'}));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(attempts.length,1);
+    assert.equal(last(events).view.hand,1);
+    t.mock.timers.tick(3000);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(waiting,[[1]]);
+    assert.equal(attempts.length,2);
+    assert.notEqual(attempts[0],attempts[1]);
+    assert.equal(last(events).view.hand,2);
+    assert.equal(last(events).view.pot,30);
+    t.mock.timers.tick(7000);
+    assert.equal(last(events).view.hand,2);
+    assert.equal(attempts.length,2);
+  }finally{host.close();guest.close();globalThis.sessionStorage=previous}
+});

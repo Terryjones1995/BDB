@@ -7,7 +7,7 @@ import {credit,loadPrefs,buyIn,saveStack,startTable,cashOut,restoreWin,refill,pe
 import {$,el,btn,text,row,entry,input,icon,modal,close,toast,choice,avatar,rank,showRanks,editProfile,styleTable,tableSetup,rules} from './ui.js';
 import {seats,showHand,raisePanel,history as handHistory,streetName} from './hud.js';
 import {dealPlan} from './deal.mjs';
-import {autoHands} from './auto.mjs';
+import {autoHands,NEXT_HAND_DELAY} from './auto.mjs';
 import {turnClock,payout,departure} from './effects.js';
 import {social} from './social.js';
 import {shop} from './shop.js';
@@ -41,21 +41,24 @@ const table=social({send(index){
   table.receive({seat:me(),index});return true;
 }});
 function canAutoDeal(){
-  return !!view?.result&&view.result.champion==null&&!leaving&&!sending&&!$('modal').open
-    &&(room?host()&&canPlay():!document.hidden&&hero().stack>0);
+  return !!view?.result&&view.result.champion==null&&!leaving&&!sending
+    &&(room?host()&&canPlay():hero().stack>0);
 }
+function dealPaused(){
+  const dialog=$('modal');
+  // Results and profile viewers on the host must not freeze everyone's game.
+  return room?dialog.open&&dialog.dataset.page==='leave':document.hidden||dialog.open;
+}
+const nextLabel=seconds=>seconds?'Next hand · '+seconds:'Dealing…';
 const hands=autoHands({
   next(){
-    if(canAutoDeal()&&!motion?.end)act({type:'next'});
-    else{
-      hands.reset();
-      if(view)controls();
-    }
+    if(!canAutoDeal()||dealPaused())return false;
+    return act({type:'next'},true);
   },
   tick(seconds){
     autoSeconds=seconds;
     const label=$('next')||$('next-countdown');
-    if(label)label.textContent='Next hand · '+seconds;
+    if(label)label.textContent=nextLabel(seconds);
   },
 });
 let motion,previous,shown,layout,queued,promotion='',leaving=false;
@@ -248,20 +251,23 @@ $('resume').onclick=()=>{
   paint(viewFor(state,0),false);
 };
 
-function act(action){
-  if(sending||leaving||motion?.end||refreshProfile())return;
+function act(action,automatic=false){
+  const advanceHidden=automatic&&room&&document.hidden&&action.type==='next';
+  if(sending||leaving||(motion?.end&&!advanceHidden)||refreshProfile())return false;
   if(room){
     sending=room.role==='join';
-    if(!room.link.submit(action)){
-      sending=false;toast('Action unavailable. Check the current turn and connection.');
+    const accepted=room.link.submit(action);
+    if(!accepted){
+      sending=false;if(!automatic)toast('Action unavailable. Check the current turn and connection.');
     }
     if(sending&&view)controls();
-    return;
+    return accepted;
   }
   const next=play(state,action);
-  if(!next){toast('That action is unavailable.');return}
+  if(!next){if(!automatic)toast('That action is unavailable.');return false}
   state=next;saveTable();
   paint(viewFor(state,0),true);
+  return true;
 }
 function aiTurn(){
   return !room&&!motion?.end&&state&&state.street!=='result'&&state.actor!==0&&!document.hidden&&!$('modal').open;
@@ -277,7 +283,8 @@ function schedule(){
 }
 document.addEventListener('visibilitychange',()=>{
   schedule();
-  if(view&&!room)controls();
+  if(room&&document.hidden&&queued)paint(queued,true);
+  else if(view&&(!room||view.result))controls();
 });
 $('modal').addEventListener('close',()=>{
   if(!$('modal').open&&room&&!view&&$('modal').dataset.page==='room')goHome();
@@ -299,9 +306,8 @@ function controls(){
   const title=(a,b='')=>$('readout').replaceChildren(el('b','',a),el('span','',b));
   moves.replaceChildren();
   autoSeconds=null;
-  const revealing=previous?.result&&previous.hand===v.hand;
-  hands.update({id:matchId+'/'+v.hand,canDeal:!room||host(),
-    enabled:canAutoDeal()&&(!motion?.end||revealing),waitUntil:room?.nextAt??0});
+  hands.update({id:matchId+'/'+v.hand,canDeal:!room||host(),enabled:canAutoDeal(),
+    paused:dealPaused(),waitUntil:Math.max(motion?.autoAt??0,room?.nextAt??0)});
   if(leaving){title('Leaving table…');return}
   if(motion?.end){
     const bet=motion.wagers.moves[0];
@@ -340,7 +346,7 @@ function controls(){
     if(show){
       for(const type of ['muck','show'])moves.append(btn(type==='show'?'Show cards':'Muck',()=>act({type,seat:me()}),type==='show'?'primary':'',type));
       if(champion==null){
-        const note=text(autoSeconds==null?'Auto deal':'Next hand · '+autoSeconds,'waiting');
+        const note=text(autoSeconds==null?'Auto deal':nextLabel(autoSeconds),'waiting');
         note.id='next-countdown';moves.append(note);
       }
       return;
@@ -350,7 +356,7 @@ function controls(){
       moves.append(btn('Leave table',askLeave,'primary','finish'));
     }else if(!room||host()){
       const next=move('next','Next hand','primary');
-      if(autoSeconds!=null)next.textContent='Next hand · '+autoSeconds;
+      if(autoSeconds!=null)next.textContent=nextLabel(autoSeconds);
       const remaining=(room?.nextAt??0)-Date.now();
       if(remaining>0){
         next.disabled=true;
@@ -448,7 +454,7 @@ function advance(plan,elapsed,done){
 function paint(next,animate){
   // Other players may use reduced motion and act before our last card lands.
   // Coalesce their snapshots without cutting the current deal or payout short.
-  if(room&&motion?.end&&animate&&next.hand===view.hand){
+  if(room&&!document.hidden&&motion?.end&&animate&&next.hand===view.hand){
     queued=next;return;
   }
   queued=null;
@@ -471,6 +477,7 @@ function paint(next,animate){
   if(!old||view.hand!==old.hand)promotion='';
   const firstResult=view.result&&(!old?.result||old.hand!==view.hand);
   if(firstResult){
+    if(busy)plan.autoAt=Date.now()+plan.end+NEXT_HAND_DELAY;
     const oldRank=rank(prefs.profile.wins);
     if(credit(prefs,matchId,view.hand,me(),view.result.awards)){
       savePrefs();
@@ -576,6 +583,11 @@ function enter(role,code,settings){
         savePrefs();
       }
     },
+    onDealWait(seats){
+      if(room!==current||!view?.result)return;
+      const names=seats.map(i=>view.players[i]?.name).filter(Boolean).join(', ');
+      $('readout').replaceChildren(el('b','','Confirming blinds…'),el('span','','Waiting for '+names+'. Retrying automatically.'));
+    },
     onChat(message){if(room===current)table.receive(message)},
     onUpdate(update){
     if(room!==current||refreshProfile())return;
@@ -619,7 +631,8 @@ function enter(role,code,settings){
       const changed=JSON.stringify(update.view)!==JSON.stringify(view);
       if((!view||(paused&&canPlay()&&$('modal').dataset.page==='room'))&&$('modal').open)close();
       if(changed&&$('modal').open){
-        if(['raise','confirm'].includes($('modal').dataset.page))close();
+        const page=$('modal').dataset.page;
+        if(['raise','confirm'].includes(page)||(update.view.hand!==view?.hand&&page!=='leave'))close();
         else if($('modal').dataset.page==='leave')$('content').firstChild.textContent=departure(update.view.players[me()],host(),false);
       }
       if(update.status==='ended'&&$('modal').open)close();

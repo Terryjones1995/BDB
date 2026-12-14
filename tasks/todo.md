@@ -82,3 +82,12 @@ All 111 repository tests passed. Chrome verified idle movement, staggered bets, 
 - [x] Verify chips, reloads, privacy, joins and mobile layouts and prepare release review.
 
 131 tests passed with serial test execution. Chrome played the last call of a six-way all-in, saved $60,000, reloaded and took the balance to a fresh table. Tests also covered legacy recovery and wardrobe purchases against a saved stack. Three WebRTC profiles verified host approval, an unlisted invitation, unequal stacks, rejoining and leaving after posting a blind. Review caught a disconnected guest whose chips could fund a later blind. Every deal, including the first, now needs a fresh response from every funded seat. A guest reserves the exact blind across reloads until the host deals or cancels. Three browsers verified that $9,950 transferred to a new game while the old table auto-dealt with no duplicate stack. Semgrep scanned all 21 changed paths and the follow-up edits without findings or errors.
+
+# Velvet Ace automatic deals and raise decisions
+
+- [x] Reproduce the timer reset and keep one deadline across interruptions.
+- [x] Retry a refused next deal and a missed guest blind confirmation.
+- [x] Base bot responses on hand strength and the price of calling.
+- [x] Verify the changed controls and regression tests and prepare the release diff.
+
+All 145 tests passed on the final run. An unrelated Crown Tide reconnect check missed its 10 ms window on an earlier run. Semgrep found no issues. Chrome reproduced the countdown resetting after the Results dialog. The patched game dealt hand two on dismissal and recovered a dropped guest confirmation without clicking Next. Against the same $3,000 raise, a bot folded seven-deuce offsuit and defended pocket aces. Review also caught a guaranteed split that a bot folded. The test now covers unbeatable boards at every difficulty.

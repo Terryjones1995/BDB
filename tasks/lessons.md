@@ -15,3 +15,7 @@
 - The chip transfer and players felt static → the UI placed a full wager immediately and rendered short avatar poses as cached pictures → animate the transfer from the contributing seat and keep the seated 3D characters alive while the game is waiting for input.
 
 - A table winner returned to a small wardrobe wallet → the fixed starting stack and separate clothing bonus discarded the player's actual stack on exit → keep one balance, save the settled stack directly and charge wardrobe purchases to it. Only committed bets stay behind on departure.
+
+- The next-hand countdown could finish without a deal or jump back to seven seconds → expiry was treated as success even if the action was temporarily refused, and a dialog cleared the deadline → keep the original deadline through interruptions, retry refusals and verify the hand number changes without input.
+
+- Computer players called large bets with weak hands → the easy bot assumed 50% equity and the other bots treated a pair as playable at any price → compare the call against the chips the player can win and how much of their stack is at risk. Test identical cards at several raise sizes.
