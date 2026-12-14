@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>World Command · BDB Games</title>
+<meta name="description" content="Lead a campaign across 48 countries. Deploy your armies, roll 3D dice and outplay BDB or invite a friend.">
+<link rel="icon" href="../assets/face.jpg">
+<link rel="stylesheet" href="../kart/vendor/fonts/fonts.css">
+<link rel="stylesheet" href="../assets/kit.css">
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="../chess/vendor/three.module.min.js">
+<script src="../assets/kit.js"></script>
+</head>
+<body class="k">
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.5" ry="9.5"/><path d="M3 9h18M3 15h18"/></symbol>
+  <symbol id="troop" viewBox="0 0 24 24"><circle cx="12" cy="6" r="3.5"/><path d="M6 19q1-3 3-4l1-5h4l1 5q2 1 3 4Zm-2 3h16"/></symbol>
+  <symbol id="add" viewBox="0 0 24 24"><circle cx="8" cy="7" r="4"/><path d="M1 20q0-7 7-7t7 7m3-14v8m-4-4h8"/></symbol>
+  <symbol id="banner" viewBox="0 0 24 24"><path d="M5 22V3c5 4 8-3 15 1v11c-5-4-9 3-15-1"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m6-7-7 7 7 7"/></symbol>
+  <symbol id="corner" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="m10 2-.7 2.8-2.4 1.4-2.7-.9L2 9.1 4.2 11v2L2 14.9l2.2 3.8 2.7-.9 2.4 1.4.7 2.8h4l.7-2.8 2.4-1.4 2.7.9 2.2-3.8-2.2-1.9v-2L22 9.1l-2.2-3.8-2.4-1.4L14 2Z"/><circle cx="12" cy="12" r="3.6"/></symbol>
+  <symbol id="dice" viewBox="0 0 44 44"><path d="M3 11 21 2l20 8-17 11Z" fill="#fff0a2"/><path d="M3 11v21l21 10V21Z" fill="#f5a123"/><path d="M24 21v21l17-12V10Z" fill="#ce601d"/><g fill="#462e21"><ellipse cx="22" cy="11.5" rx="4" ry="2.5"/><circle cx="8.5" cy="18.5" r="2.4"/><circle cx="18.5" cy="34" r="2.4"/><circle cx="13.5" cy="26.5" r="2.4"/><circle cx="29" cy="23" r="2.2"/><circle cx="36" cy="18" r="2.2"/><circle cx="29" cy="33" r="2.2"/><circle cx="36" cy="28" r="2.2"/></g></symbol>
+</svg>
+<main id="app">
+  <header>
+    <a class="tool" href="../" title="All BDB games" aria-label="All BDB games"><svg><use href="#back"/></svg></a>
+    <h1><svg><use href="#dice"/></svg><span>World <em>Command</em></span></h1>
+    <section id="players" aria-label="Standings"></section>
+    <nav>
+      <button id="online" class="blue" aria-label="Play online"><svg><use href="#add"/></svg><span>Play online</span></button>
+      <button id="help" class="tool" title="How to play" aria-label="How to play">?</button>
+      <button id="settings" class="tool" title="Settings and new game" aria-label="Settings and new game"><svg><use href="#gear"/></svg></button>
+    </nav>
+  </header>
+  <section id="stage" aria-label="World map">
+    <div id="viewport"><div id="world">
+      <canvas id="sea"></canvas><canvas id="flat"></canvas><canvas id="terrain"></canvas><canvas id="relief"></canvas><canvas id="links"></canvas>
+      <div id="tokens" role="group" aria-label="Countries"></div>
+    </div></div>
+    <div id="tools">
+      <button id="regions" aria-label="Regions and bonuses" title="Regions and bonuses"><svg><use href="#globe"/></svg><span>Regions</span></button>
+      <button id="history" aria-label="Campaign log" title="Campaign log"><svg><use href="#banner"/></svg><span>Log</span></button>
+    </div>
+    <div id="zoom">
+      <button id="zoomIn" aria-label="Zoom in">+</button>
+      <button id="zoomOut" aria-label="Zoom out">−</button>
+      <button id="fit" aria-label="Fit map" title="Fit map"><svg><use href="#corner"/></svg></button>
+    </div>
+    <section id="battle" hidden aria-label="Dice table">
+      <div class="duel"><b id="source"></b><i>VS</i><b id="target"></b></div>
+      <canvas id="rolls" aria-label="Dice"></canvas>
+      <div id="loss" role="status"></div>
+      <button id="dismiss" aria-label="Dismiss dice">×</button>
+    </section>
+    <div id="notice" role="status" hidden></div>
+  </section>
+  <section id="orders" aria-label="Command panel">
+    <div id="progress"><strong id="turn"></strong><span id="round"></span>
+      <div id="phases"><span>Deploy</span><i>›</i><span>Attack</span><i>›</i><span>Fortify</span></div>
+    </div>
+    <div id="message" aria-live="polite"><strong id="title">Opening the map…</strong><span id="detail"></span></div>
+    <div id="actions">
+      <button id="cancel" class="tool" aria-label="Clear selection" title="Cancel selection" hidden>×</button>
+      <div class="step" id="step" hidden><button id="less" aria-label="Decrease amount">−</button><output id="amount"></output><button id="more" aria-label="Increase amount">+</button></div>
+      <button id="primary" class="primary" disabled>Deploy</button>
+      <button id="auto" class="blue" hidden>Auto-roll</button>
+      <button id="next" hidden>Fortify ›</button>
+    </div>
+  </section>
+</main>
+<dialog id="modal" aria-labelledby="heading">
+  <div class="content">
+    <button class="tool" id="close" aria-label="Close">×</button><h2 id="heading"></h2>
+    <section id="instructions" hidden>
+      <p><b>Take all 48 countries.</b> The counters show army sizes. Grey land is outside the campaign. During Attack, select a border country to see its routes, including sea crossings.</p>
+      <ol>
+        <li><b>Deploy.</b> Place your reserves. You receive one troop per four countries, at least three, plus bonuses for owning whole regions.</li>
+        <li><b>Attack.</b> Select one of your countries and a highlighted neighbor. Roll up to three dice, leaving one troop behind. The defender rolls up to two. Compare the highest pair, then the second pair if both sides still have dice. Each lower die costs one troop. Defenders win ties.</li>
+        <li><b>Occupy.</b> Move at least as many troops as dice you rolled into a captured country. Keep attacking or choose Fortify. Auto-roll repeats until you stop, win, or can no longer attack.</li>
+        <li><b>Fortify.</b> Transfer troops once between your countries through friendly territory, or end your turn without moving.</li>
+      </ol>
+      <p>Capturing at least one country earns a medal at turn end. Three medals automatically bring four extra troops.</p>
+      <p class="fine">Drag to pan. Pinch or scroll to zoom. Use Tab, arrow keys and Enter to select, Esc to cancel. Geography from Natural Earth.</p>
+      <button class="primary" id="ok">Got it</button>
+    </section>
+    <section id="regionList" hidden><p>Control every country in a region for extra troops each turn. Tap a name to find it on the map.</p><div id="regionBody"></div></section>
+    <section id="log" hidden><p id="totals"></p><ol id="events"></ol></section>
+    <section id="options" hidden>
+      <button id="mute"></button>
+      <button id="speed"></button>
+      <fieldset><legend>New solo game difficulty</legend>
+        <label><input type="radio" name="level" value="easy">Easy</label>
+        <label><input type="radio" name="level" value="normal" checked>Normal</label>
+        <label><input type="radio" name="level" value="hard">Hard</label>
+      </fieldset>
+      <p id="warning"></p><button class="primary" id="newGame">New solo game</button>
+    </section>
+    <section id="lobby" hidden>
+      <p id="status"></p>
+      <div id="linkBox" hidden><label for="link">Private invite link</label><input id="link" readonly><button id="copy" class="primary">Copy link</button></div>
+      <p class="fine" id="networkInfo"></p>
+      <button id="host" class="primary">Create invite link</button>
+      <button id="retry" hidden>Reconnect</button>
+      <button id="leave" hidden>Return to solo</button>
+    </section>
+    <section id="results" hidden><p id="winner"></p><div id="final"></div><button class="primary" id="again">Play again</button><a href="../">All BDB games</a></section>
+  </div>
+</dialog>
+<template id="player"><div class="player">
+  <span class="avatar"></span>
+  <div><strong></strong><div class="stats"><svg><use href="#banner"/></svg><span></span><svg><use href="#troop"/></svg><span></span></div></div>
+</div></template>
+<script src="game.js" type="module"></script>
+</body>
+</html>
