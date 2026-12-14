@@ -54,3 +54,13 @@ The initial 48 repository tests passed. Review found three edge cases involving 
 ## Velvet Ace verification
 
 All 75 repository tests passed. Six Chrome profiles played a full online hand, checked hidden cards and balanced payouts, reconnected and started another hand. Two profiles tested the standalone file with custom blinds, showing, mucking, host refresh, a raise and a called all-in. Phone checks covered avatars, hand tone, deck and felt, odds, rank, offline save, history and WebGL loss. Nine screen sizes passed the layout checks. Semgrep found no issues after rescanning the four files with ambiguous decimal syntax.
+
+# Velvet Ace table update
+
+- [x] Keep the two-pass deal, street reveals and payout visible on both renderers.
+- [x] Show and enforce a 30-second clock, and confirm permanent departures with bets forfeited.
+- [x] Add quick chat and player stats at every seat.
+- [x] Replace photo badges with 3D characters and a play-money wardrobe.
+- [x] Exercise multiple browsers and mobile layouts and prepare the update for release review.
+
+All 94 repository tests passed. Six Chrome players agreed on a full hand, payouts and a purchased outfit. A guest rejoined, another left out of turn and the host closed the five-player table. Two browsers verified the shared clock, timeout fold, chat, reveal choices and a called all-in. The standalone file passed wallet, outfit, bot chat, stats and leave checks. A Semgrep warning on room updates was resolved by applying only the expected fields. The rescan passed.

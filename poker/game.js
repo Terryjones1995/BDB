@@ -5,7 +5,11 @@ import {money} from './cards.js';
 import {renderer} from './render.js';
 import {credit,loadPrefs} from './stats.mjs';
 import {$,el,btn,text,row,entry,input,icon,modal,close,toast,choice,avatar,rank,showRanks,editProfile,styleTable,tableSetup,rules} from './ui.js';
-import {seats,showHand,raisePanel,history as handHistory,streetName,resultText} from './hud.js';
+import {seats,showHand,raisePanel,history as handHistory,streetName} from './hud.js';
+import {dealPlan} from './deal.mjs';
+import {turnClock,payout,departure} from './effects.js';
+import {social} from './social.js';
+import {shop} from './shop.js';
 import * as sound from './sounds.js';
 
 BDB.init({game:'velvet-ace'});
@@ -20,10 +24,20 @@ const host=()=>room?.role==='host';
 const onlineCount=()=>room?.connected?.filter(Boolean).length??0;
 const canPlay=()=>!room||(room.status==='connected'&&onlineCount()>=2);
 const gameSettings=()=>({small:prefs.game.small,big:prefs.game.big});
-const myProfile=()=>{const {name,avatar,color,wins}=prefs.profile;return {name,avatar,color,wins}};
-const display=renderer($('stage'),L=>{if(view)seats(view,me(),L,room?.connected,prefs.profile.wins)});
-function draw(animate=false){
-  display({state:view,lobby:!view,me:me(),prefs:{...prefs.style,skin:prefs.profile.skin},animate});
+const myProfile=()=>{const {name,avatar,color,wins,outfit=0}=prefs.profile;return {name,avatar,color,wins,outfit}};
+const table=social({send(index){
+  if(room)return room.link.chat(index);
+  table.receive({seat:me(),index});return true;
+}});
+let motion,previous,shown,layout,queued,promotion='',leaving=false;
+function updateSeats(){
+  if(!shown||!layout)return;
+  seats(shown,me(),layout,room?.connected,prefs.profile.wins);
+  table.update(shown,me(),matchId,!room);
+}
+const display=renderer($('stage'),L=>{layout=L;updateSeats()},advance);
+function draw(){
+  display({state:view,lobby:!view,me:me(),prefs:{...prefs.style,skin:prefs.profile.skin},previous,plan:motion});
 }
 function savePrefs(){
   const data=JSON.stringify(prefs);
@@ -43,13 +57,16 @@ function saveTable(){
   if(BDB.store.get(SOLO)!==data)toast('Unable to save. Keep this tab open.');
 }
 function profileBadge(){
+  $('wallet').textContent=money(prefs.wallet);
   const p=prefs.profile,info=el('span');
-  info.append(el('strong','',p.name),el('small','',rank(p.wins)+' · '+p.wins+' wins'));
+  info.append(el('strong','',p.name),el('small','',rank(p.wins)+' · '+p.wins+(p.wins===1?' win':' wins')));
   $('profile').replaceChildren(avatar(p),info,icon('pencil'));
 }
 function goHome(){
   const old=room;
-  state=view=room=null;matchId=null;sending=false;
+  state=view=room=motion=previous=shown=queued=null;matchId=null;sending=leaving=false;
+  table.reset();turnClock(0);
+  $('hud').classList.remove('dealing');
   old?.link?.close();clearTimeout(botTimer);clearTimeout(nextTimer);
   if(location.hash)history.replaceState(null,'',location.pathname+location.search);
   if($('modal').open)close();
@@ -63,17 +80,40 @@ function goHome(){
 $('home').onclick=e=>{
   if(!room&&!view)return;
   e.preventDefault();
-  if(room)askLeave();else goHome();
+  askLeave();
 };
+function leave(){
+  if(!room){
+    if(read(SOLO)?.id===matchId)BDB.store.set(SOLO,'null');
+    goHome();return;
+  }
+  if(room.status==='ended'||!room.link)return goHome();
+  leaving=true;
+  if(!room.link.leave()){
+    leaving=false;
+    if(!view)return goHome();
+    toast('Reconnect to the host to confirm your departure.');
+  }
+  if(view)controls();
+}
 function askLeave(){
-  if(!room)return;
-  if(!view||view.result?.champion!=null)return goHome();
-  choice('Leave the table?',host()?'Leaving as host disconnects everyone. Refresh this tab instead if you want to rejoin.':'Leaving disconnects your seat. To rejoin, refresh your original tab instead.','Leave table',goHome);
+  if(leaving)return;
+  if(!view||room?.status==='ended')return leave();
+  if(room&&!host()&&room.status!=='connected'){
+    modal('disconnect','Leave while disconnected?',
+      text('The host can’t confirm a forfeit while offline. Your seat will be marked away. Any bets stay in the pot.'),
+      btn('Keep waiting',close,'green','stay'),btn('Back to lobby',goHome,'red','confirm-leave'));
+    return;
+  }
+  modal('leave','Leave the table?',text(departure(hero(),host(),!room)),
+    btn('Stay at table',close,'green','stay'),
+    btn('Leave table',()=>{close();leave()},'red','confirm-leave'));
 }
 $('profile').onclick=()=>editProfile(prefs.profile,p=>{
   prefs.profile=p;savePrefs();profileBadge();draw();sound.tick();
 });
-$('ranks').onclick=$('hero').onclick=()=>showRanks(prefs.profile);
+$('wardrobe').onclick=()=>shop(prefs,()=>{savePrefs();profileBadge();sound.chips()});
+$('ranks').onclick=()=>showRanks(prefs.profile);
 $('table-look').onclick=()=>styleTable(prefs.style,style=>{
   prefs.style=style;savePrefs();draw();
 });
@@ -97,7 +137,7 @@ function offline(){
     const choices=regulars.map((name,avatar)=>({name,avatar})).filter(b=>b.avatar!==prefs.profile.avatar);
     while(profiles.length<settings.size){
       const [bot]=choices.splice(Math.floor(Math.random()*choices.length),1);
-      profiles.push({...bot,color:(bot.avatar+3)%8,wins:0});
+      profiles.push({...bot,color:(bot.avatar+3)%8,wins:0,outfit:(bot.avatar%7+1)+[0,0,8,0,16,0][profiles.length]+[0,32,0,0,96,0][profiles.length]});
     }
     matchId=createCode();level=settings.level;
     state=newGame(profiles,gameSettings());
@@ -114,7 +154,7 @@ $('resume').onclick=()=>{
 };
 
 function act(action){
-  if(sending)return;
+  if(sending||leaving||motion?.end)return;
   if(room){
     sending=room.role==='join';
     if(!room.link.submit(action)){
@@ -129,7 +169,7 @@ function act(action){
   paint(viewFor(state,0),true);
 }
 function aiTurn(){
-  return !room&&state&&state.street!=='result'&&state.actor!==0&&!document.hidden&&!$('modal').open;
+  return !room&&!motion?.end&&state&&state.street!=='result'&&state.actor!==0&&!document.hidden&&!$('modal').open;
 }
 function schedule(){
   clearTimeout(botTimer);
@@ -159,6 +199,17 @@ function controls(){
   const v=view,p=hero(),moves=$('moves');
   const title=(a,b='')=>$('readout').replaceChildren(el('b','',a),el('span','',b));
   moves.replaceChildren();
+  if(leaving){title('Leaving table…');return}
+  if(motion?.end){
+    title(motion.prize!=null&&!$('announcement').hidden?'Paying the pot':motion.fresh?'Dealing cards…':
+      v.result?'Showdown':'Dealing the '+streetName(v.street).toLowerCase()+'…',motion.fresh?'Two cards per player':'');
+    return;
+  }
+  if(room?.status==='ended'||(!canPlay()&&v.result?.champion!=null)){
+    title(room.status==='ended'?'The host closed the table':'Table complete',v.result?.champion===me()?'You won the table!':'');
+    moves.append(btn('Results',$('history-btn').onclick,'solo','results'),btn('Back to lobby',leave,'primary','finish'));
+    return;
+  }
   if(!canPlay()){
     title('Table paused','Waiting for players to reconnect.');
     moves.append(btn('Room',lobby,'primary','room-info'));
@@ -180,7 +231,7 @@ function controls(){
     }
     moves.append(btn('Results',$('history-btn').onclick,'solo','results'));
     if(champion!=null||(!room&&!p.stack)){
-      moves.append(btn('Leave table',goHome,'primary','finish'));
+      moves.append(btn('Leave table',askLeave,'primary','finish'));
     }else if(!room||host()){
       const next=move('next','Next hand','primary');
       const remaining=(room?.nextAt??0)-Date.now();
@@ -219,36 +270,102 @@ function controls(){
   }
 }
 
+function clock(){
+  if(!view||view.result||!canPlay()||motion?.end)return turnClock(0);
+  if(room)return turnClock(room.turnAt);
+  if(view.actor!==me())return turnClock(0);
+  const turn=view;
+  turnClock(Date.now()+30000,()=>{
+    if(view!==turn||room)return;
+    const check=view.legal.check;
+    if($('modal').open)close();
+    act({type:check?'check':'fold'});
+    toast(check?'Time up · Checked':'Time up · Folded');
+  });
+}
+function ready(){
+  $('hud').classList.remove('dealing');
+  $('history-btn').disabled=false;
+  $('stakes').lastChild.textContent='Hand '+view.hand+' · '+streetName(view.street);
+  controls();clock();schedule();
+}
+function advance(plan,elapsed,done){
+  if(motion!==plan)return;
+  while(plan.sounds.length&&plan.sounds[0]<=elapsed){
+    if(elapsed-plan.sounds.shift()<180)sound.deal(1);
+  }
+  if(plan.prize!=null&&elapsed>=plan.prize&&$('announcement').hidden){
+    shown=view;updateSeats();
+    payout(view,me(),promotion,true);controls();
+  }
+  if(done){
+    motion=null;
+    if(queued){
+      const next=queued;queued=null;
+      paint(next,true);return;
+    }
+    if(shown!==view){shown=view;updateSeats()}
+    if(plan.end)ready();
+  }
+}
 function paint(next,animate){
+  // Other players may use reduced motion and act before our last card lands.
+  // Coalesce their snapshots without cutting the current deal or payout short.
+  if(room&&motion?.end&&animate&&next.hand===view.hand){
+    queued=next;return;
+  }
+  queued=null;
   const old=view;view=next;
   $('lobby').hidden=true;
   $('app').classList.add('playing');
-  $('home').lastChild.textContent=room?'Leave':'Lobby';
+  $('home').lastChild.textContent='Leave';
   for(const id of ['hud','stakes','controls','history-btn'])$(id).hidden=false;
-  $('stakes').replaceChildren(el('b','',money(view.small)+' / '+money(view.big)),el('span','','Hand '+view.hand+' · '+streetName(view.street)));
-  const message=$('announcement');message.hidden=!view.result;
-  if(view.result){
+  // A heartbeat, a reconnect or a peer joining the room can repeat a view.
+  // Preserve the original projection and timeline for those updates.
+  if(old&&!animate){
+    if(!motion?.end){shown=view;updateSeats()}
+    controls();if(room)clock();return;
+  }
+  previous=old;
+  const plan=animate&&!BDB.reduced?dealPlan(old,view,me()):null;
+  motion=plan;
+  if(plan&&!plan.end){
+    if(old?.pot!==view.pot)plan.chip=true;
+    else motion=null;
+  }
+  const busy=!!motion?.end;
+  if(!old||view.hand!==old.hand)promotion='';
+  const firstResult=view.result&&(!old?.result||old.hand!==view.hand);
+  if(firstResult){
     const oldRank=rank(prefs.profile.wins);
-    const won=credit(prefs,matchId,view.hand,me(),view.result.awards);
-    if(won){savePrefs();sound.win()}
-    const localWin=view.result.awards.some(a=>a.seat===me());
-    message.className=localWin?'win':'';
-    const label=view.result.uncontested?'Everyone else folded':view.result.awards[0].rank;
-    const promotion=rank(prefs.profile.wins)!==oldRank?' · Promoted to '+rank(prefs.profile.wins):'';
-    message.replaceChildren(el('strong','',resultText(view,me())),el('span','',label+promotion));
-    if(localWin&&won&&!BDB.reduced){
-      message.animate([{opacity:0,scale:.72},{opacity:1,scale:1.09,offset:.6},{scale:1}],{duration:520});
+    const balance=prefs.wallet;
+    if(credit(prefs,matchId,view.hand,me(),view.result.awards)){
+      savePrefs();promotion=prefs.wallet>balance?' · +'+money(prefs.wallet-balance)+' to wardrobe':'';
+      if(rank(prefs.profile.wins)!==oldRank)promotion+=' · Promoted to '+rank(prefs.profile.wins);
     }
   }
-  if(animate){
-    if(!old||view.hand!==old.hand)sound.deal(Math.min(7,view.players.length*2));
-    else if(old.board.length<view.board.length)sound.deal(view.board.length-old.board.length);
-    else if(old.pot!==view.pot)sound.chips();
+  // Do not advertise the winning hand, strength or final stacks before the
+  // board lands. The engine and win receipt are already durable at this point.
+  shown=busy?{...view,actor:null,board:plan.fresh?[]:old.board,result:null,pot:view.result?.pot??view.pot,
+    players:view.players.map((p,i)=>firstResult&&old?.hand===view.hand?old.players[i]:p)}:view;
+  $('hud').classList.toggle('dealing',busy);
+  $('history-btn').disabled=busy;
+  $('stakes').replaceChildren(el('b','',money(view.small)+' / '+money(view.big)),el('span','','Hand '+view.hand+' · '+(busy?'Dealing':streetName(view.street))));
+  $('announcement').hidden=!view.result||!!firstResult;
+  if(animate&&!busy){
+    if(old?.pot!==view.pot)sound.chips();
     else sound.tick();
   }
-  draw(animate);controls();schedule();
+  if(busy){turnClock(0);clearTimeout(botTimer);controls()}
+  draw();
+  if(!busy){
+    if(view.result){
+      payout(view,me(),promotion,false);
+      if(firstResult&&view.result.awards.some(a=>a.seat===me()))sound.win();
+    }
+    ready();
+  }
 }
-
 
 function lobby(){
   if(!room)return;
@@ -301,22 +418,43 @@ function enter(role,code,settings){
     sessionStorage.setItem(key,matchId);
   }catch{}
   const current={role,code,profiles:[],connected:[],seat:role==='host'?0:null,status:'waiting',settings};
+  try{current.restored=!!JSON.parse(sessionStorage.getItem('velvet-ace-poker:v1:'+role+':'+code))?.started}catch{}
   room=current;
   history.replaceState(null,'','#'+role+'='+code);
   lobby();
-  current.link=connect({role,code,settings,profile:myProfile(),local,onUpdate(update){
+  current.link=connect({role,code,settings,profile:myProfile(),local,onChat(message){
+    if(room===current)table.receive(message);
+  },onUpdate(update){
     if(room!==current)return;
+    if(update.status==='left'||(update.status==='ended'&&(host()||!update.view))){
+      goHome();return;
+    }
+    if(['error','disconnected','ended'].includes(update.status)||update.message)leaving=false;
     const before=room.status;
     const paused=view&&!canPlay();
-    current.nextAt=0;
-    Object.assign(current,update);
+    current.nextAt=update.nextAt??0;
+    current.turnAt=update.turnAt;
+    current.seat=update.seat;
+    current.status=update.status;
+    current.connected=update.connected;
+    current.profiles=update.profiles;
+    current.settings=update.settings;
     sending=false;
     if(update.message)toast(update.message);
     if(update.view){
       const changed=JSON.stringify(update.view)!==JSON.stringify(view);
       if((!view||(paused&&canPlay()&&$('modal').dataset.page==='room'))&&$('modal').open)close();
-      if(changed&&$('modal').open&&['raise','confirm'].includes($('modal').dataset.page))close();
-      paint(update.view,changed);
+      if(changed&&$('modal').open){
+        if(['raise','confirm'].includes($('modal').dataset.page))close();
+        else if($('modal').dataset.page==='leave')$('content').firstChild.textContent=departure(update.view.players[me()],host(),false);
+      }
+      if(update.status==='ended'&&$('modal').open)close();
+      paint(update.view,changed&&!!(view||!current.restored));
+      current.restored=false;
+      if(update.status==='ended'||(!canPlay()&&view.result?.champion!=null)){
+        if($('modal').open)close();
+        return;
+      }
       if(!canPlay()||($('modal').open&&$('modal').dataset.page==='room'))lobby();
       else if(before==='disconnected')toast('Reconnected');
     }else if(!view)lobby();

@@ -2,10 +2,10 @@ import * as T from '../chess/vendor/three.module.min.js';
 import {cardFace,chipArt,buttonArt,denominations} from './cards.js';
 import {felt,oval,hideTexture,shadowTexture} from './felt.js';
 import {hand} from './hands.js';
+import {cardPose,prizePose,ease,progress} from './deal.mjs';
 
 const tau=Math.PI*2;
-const ease=t=>1-(1-t)**3;
-const clamp=t=>Math.max(0,Math.min(1,t));
+const mix=T.MathUtils.lerp;
 
 // Perspective camera looking down on the cushion. Project fixed seat anchors
 // back onto the felt so that nameplates and stacks stay together on resize.
@@ -47,7 +47,7 @@ export function createScene(canvas){
   const dark=new T.MeshLambertMaterial({color:'#140f18',side:T.DoubleSide});
   const shade=new T.MeshBasicMaterial({map:tex(shadowTexture()),transparent:true,depthWrite:false,opacity:.84});
   const dealer=flat(buttonArt());
-  let view,layout,prefs,distance,tilt,cos,sin,home,baseKey,cloth,animation,frame,anims=[];
+  let view,layout,prefs,distance,tilt,cos,sin,home,baseKey,cloth,deckWidth,anims=[];
   function plane(u,v){
     const sy=(.5-v)*layout.h;
     const y=sy/(cos-sy*sin/distance),factor=1+y*sin/distance;
@@ -120,7 +120,7 @@ export function createScene(canvas){
     const o=mesh(live,geometry('shadow',()=>new T.PlaneGeometry(1,1)),shade);
     o.position.copy(point(u,v,.6));
     const k=plane(u,v).factor;
-    o.rotation.x=-tilt;o.scale.set(k*w,k*h,1);
+    o.rotation.x=-tilt;o.scale.set(k*w,k*h,1);return o;
   }
   function cardObject(id,thick=false){
     const o=new T.Group();
@@ -135,7 +135,7 @@ export function createScene(canvas){
     }
     live.add(o);return o;
   }
-  function chips(u,v,value,diameter,count){
+  function chips(u,v,value,diameter,count,moving=false){
     const factor=plane(u,v).factor;
     const isButton=value===-1;
     const side=isButton?ivory:mat('edge'+value,()=>new T.MeshLambertMaterial({map:tex(chipArt(value,true))}));
@@ -152,7 +152,7 @@ export function createScene(canvas){
     pile.rotation.x=Math.PI/2-tilt;
     pile.rotation.y=Math.PI/2;
     pile.position.copy(point(u,v,diameter*.068*count+1));
-    shadow(u+.003,v+.005,diameter*1.42,diameter*1.42);
+    if(!moving)shadow(u+.003,v+.005,diameter*1.42,diameter*1.42);
     return pile;
   }
   function stack(x,y,value,d,limit=3){
@@ -167,48 +167,58 @@ export function createScene(canvas){
     }
     if(!col)chips(x,y,0,d,1);
   }
-  function tween(delay,ms,fn){
-    if(!animation){fn(1);return}
-    fn(0);anims.push({delay,ms,fn});
-  }
-  function deal(id,u,v,w,rotation,delay,reveal=false,depth=2){
-    const o=cardObject(id);
-    const target=point(u,v,depth),start=point(...layout.deck,22);
-    const k=w*plane(u,v).factor;
-    o.scale.set(k,k*1.02/cos,k);
-    shadow(u+.003,v+.006,w*1.41,w*2.1);
-    const draw=t=>{
-      o.visible=t>0;
-      const a=ease(t);
-      o.position.lerpVectors(start,target,a);
-      o.position.z+=Math.sin(t*Math.PI)*w*.87;
-      o.rotation.set(-tilt,reveal?Math.PI*(1-a):0,rotation+(.52*(1-t)));
-    };
-    if(delay==null)draw(1);else tween(delay,420,draw);
-    return o;
-  }
-  function privateCards(ids,delay){
-    const scale=layout.hole*(home?1.08:1);
-    const z=distance*.35;
-    for(let i=0;i<2;i++){
-      const sign=i?1:-1,o=cardObject(ids[i]);
-      const key=prefs.skin+':'+i;
+  function deal(id,u,v,w,rotation,cue,depth=2,handIndex=null){
+    const o=cardObject(id),isHand=handIndex!==null;
+    const sign=handIndex?1:-1;
+    const start=point(...layout.deck,deckWidth*.25),target=point(u,v,depth);
+    const size=w*plane(u,v).factor,fromSize=deckWidth*plane(...layout.deck).factor;
+    const shade=shadow(u+.003,v+.006,w*1.41,w*2.1);
+    const ground=shade.position.clone();
+    let fingers,held,grip;
+    if(isHand){
+      const key=prefs.skin+':'+handIndex;
       if(!hands.has(key))hands.set(key,hand(sign,prefs.skin));
-      o.add(hands.get(key));
-      const dest=screen(.5+sign*.419*scale/layout.w,home ? 0.905:.895,z+i*4);
-      o.scale.setScalar(scale*(1-z/distance));
-      const draw=t=>{
-        o.position.copy(dest);
-        o.position.y-=(1-ease(t))*scale;
-        o.rotation.set(-.135,sign*.08,sign*(-.145-.32*(1-t)));
-      };
-      if(delay==null)draw(1);else tween(delay+i*135,580,draw);
+      fingers=hands.get(key);o.add(fingers);
+      const scale=layout.hole*(home?1.08:1),z=distance*.35;
+      held=screen(.5+sign*.419*scale/layout.w,home ? 0.905:.895,z+handIndex*4);
+      grip=scale*(1-z/distance);
     }
+    function draw(ms){
+      const {visible,travel,arc,turn,up,lift}=cardPose(cue,ms,isHand);
+      o.visible=visible;
+      shade.visible=visible&&(!isHand||lift<.75);
+      if(!visible)return;
+      const bend=arc*layout.h*.054;
+      o.position.lerpVectors(start,target,travel);
+      o.position.y+=bend;
+      o.position.z+=arc*deckWidth*.8+up*w*.62;
+      shade.position.lerpVectors(start,ground,travel);
+      shade.position.y+=bend;
+      const k=mix(fromSize,size,travel);
+      o.scale.set(k,k*mix(1,1.02/cos,travel),k);
+      o.rotation.set(-tilt,id>=0?Math.PI*(1-turn):0,mix(-.23,rotation,travel)+arc*.55);
+      if(isHand){
+        o.position.lerp(held,lift);
+        o.position.y+=up*grip*.16;
+        o.scale.lerp(new T.Vector3(grip,grip,grip),lift);
+        o.rotation.x=mix(-tilt,-.135,lift);
+        o.rotation.y=sign*(Math.PI*(1-turn)+.08*turn);
+        o.rotation.z=mix(o.rotation.z,-sign*.145,lift);
+        fingers.visible=turn>.54;
+        fingers.position.y=-Math.max(0,(1-turn)*2.6);
+      }
+    }
+    if(cue?.pitch!=null||cue?.turn!=null)anims.push(draw);
+    else draw(0);
+  }
+  function privateCards(ids,pair){
+    const width=layout.rival*1.42;
+    ids.forEach((id,i)=>deal(id,.5+(i-.5)*width/layout.w,.811,width,(.5-i)*.15,pair?.[i],5+i*3,i));
   }
   function build(old,change){
     live.clear();
     const {w,h,seats,chip,rival,deck,center,portrait,gap}=layout;
-    const deckWidth=Math.min(h*.132,w*(portrait ? 0.102:.066));
+    deckWidth=Math.min(h*.132,w*(portrait ? 0.102:.066));
     const pack=cardObject(-1,true);
     pack.position.copy(point(...deck,deckWidth*.215));pack.rotation.set(-tilt,0,-.23);
     pack.scale.setScalar(deckWidth*plane(...deck).factor);
@@ -220,16 +230,14 @@ export function createScene(canvas){
       }
       privateCards([51,38],null);return;
     }
-    const {state,me}=view;
+    const {state,me,plan}=view;
     const newHand=!old||old.hand!==state.hand;
     const pot=state.pot||state.result?.pot||0;
     if(pot)stack(.5-chip/w*3.05,layout.pot[1],pot,chip*.59,2);
     for(let i=0;i<state.board.length;i++){
       const [u,v]=layout.board[i];
-      const added=change&&i>=(old?.board.length||0);
-      deal(state.board[i],u,v,gap*.89,0,added?(i-(old?.board.length||0))*145:null,true,6);
+      deal(state.board[i],u,v,gap*.89,0,plan?.board[i],6);
     }
-    const handOver=state.street==='result';
     const previous=old?.players||[];
     for(let seat=0;seat<state.players.length;seat++){
       const p=state.players[seat],loc=seats[seat];
@@ -241,23 +249,22 @@ export function createScene(canvas){
       }
       if(seat===me){
         if(!portrait)stack(.245,.817,p.stack,chip*1.1);
-        if(p.hole.length===2&&!p.folded)privateCards(p.hole,newHand&&change?265:null);
+        if(p.hole.length===2&&!p.folded)privateCards(p.hole,plan?.holes[seat]);
       }else if(p.hole.length===2&&!p.folded){
         const [cx,cy]=loc.cards;
         for(let j=0;j<2;j++){
-          const wasHidden=previous[seat]?.hole?.[j]===-1;
           const id=p.hole[j],d=rival*(id<0 ? 1 : 1.08);
-          const delay=newHand&&change?(seat*40+j*180):id>=0&&wasHidden?120:null;
-          deal(id,cx+(j-.5)*(id<0 ? .63 : 1.04)*d/w,cy,d,(.5-j)*.20,delay,id>=0,4+2*j);
+          deal(id,cx+(j-.5)*(id<0 ? .63 : 1.04)*d/w,cy,d,(.5-j)*.20,plan?.holes[seat][j],4+2*j);
         }
       }
       if(p.bet>0){
         const [u,v]=loc.bet;
         stack(u,v,p.bet,chip*.68,1);
         if(change&&!newHand&&p.bet>previous[seat]?.bet){
-          const token=chips(u,v,1,chip*.71,1);
+          const token=chips(u,v,1,chip*.71,1,true);
           const target=token.position.clone(),origin=point(...loc.pos,10);
-          tween(0,320,t=>{
+          anims.push(ms=>{
+            const t=progress(ms,0,320);
             token.position.lerpVectors(origin,target,ease(t));
             token.position.z+=Math.sin(t*Math.PI)*chip;
             token.rotation.z=5*t;token.visible=t<1;
@@ -266,40 +273,38 @@ export function createScene(canvas){
       }
       if(seat===state.button)chips(...loc.dealer,-1,chip*.86,1);
     }
-    if(handOver&&change&&old?.street!=='result'){
-      for(const [i,award] of state.result.awards.entries()){
-        for(let j=0;j<4;j++){
-          const o=chips(.5,center,2+j%3,chip*.76,1);
-          const origin=point(.50,center,20),end=point(...seats[award.seat].pos,10);
-          tween(450+170*(state.board.length-(old?.board.length||0))+j*60,580,t=>{
-            o.position.lerpVectors(origin,end,ease(t));o.visible=t>0&&t<1;
-            o.rotation.z=i+.9*t;
+    if(plan?.prize!=null){
+      for(const award of state.result.awards){
+        const origin=point(...layout.pot,18);
+        const to=award.seat===me?[.26,.84]:seats[award.seat].pos;
+        for(let i=0;i<12;i++){
+          const token=chips(.5,center,1+i%5,chip*.94,1,true);
+          const end=point(...to,8+i*1.6);
+          anims.push(ms=>{
+            const {travel,arc,spread,visible}=prizePose(ms,plan.prize,i);
+            token.visible=visible;
+            if(!visible)return;
+            token.position.lerpVectors(origin,end,travel);
+            token.position.x+=spread*chip*2.3;
+            token.position.y+=arc*chip*(1+i%4);
+            token.position.z+=arc*chip*2.5;
+            token.rotation.z=i+travel*5;
+            token.rotation.x=Math.PI/2-tilt+arc*2;
           });
         }
       }
     }
   }
   function show(data){
-    const old=view?.state;
     const nextKey=[data.layout.w,data.layout.h,data.lobby,data.prefs.felt].join(':');
-    const reframe=baseKey!==nextKey;
     layout=data.layout;view=data;prefs=data.prefs;home=data.lobby;
-    cancelAnimationFrame(frame);anims=[];
-    animation=!BDB.reduced&&!!data.animate;
-    if(reframe){baseKey=nextKey;rebuild()}
-    build(old,!!data.animate);
-    const start=performance.now();
-    function render(now){
-      let more=false;
-      for(const a of anims){
-        const t=clamp((now-start-a.delay)/a.ms);
-        if(t<1)more=true;
-        a.fn(t);
-      }
+    anims=[];
+    if(baseKey!==nextKey){baseKey=nextKey;rebuild()}
+    build(data.previous,!!data.plan);
+    return ms=>{
+      for(const draw of anims)draw(ms);
       renderer.render(scene,camera);
-      if(more)frame=requestAnimationFrame(render);
-    }
-    render(start);
+    };
   }
   return {show};
 }

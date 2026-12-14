@@ -9,3 +9,5 @@
 - A networked duel must conceal future draws and face-down cards → synchronizing the complete engine state would give a guest the hidden cards in developer tools → send each player only their legal actions and seat-specific view. Test redaction after a reconnect as well as on the first deal.
 
 - An oversized wager made an otherwise legal call disappear on a guest table → snapshot validation rejected a minimum raise greater than the player’s stack even when raising was unavailable → enforce the raise range only when the seat has a full raise option, and round-trip every seat’s view after all-ins.
+
+- Velvet Ace showed a full hand immediately → the first resize after opening the betting bar cancelled the only scheduled frame → keep the hand timeline independent of layout and renderer changes. Check actual frames before, during and after a deal.

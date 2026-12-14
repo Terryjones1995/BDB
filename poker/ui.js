@@ -68,16 +68,19 @@ export function choice(title,question,action,fn){
 }
 
 const palette=['#eec16c','#46daba','#fb8f84','#71c3ff','#e1abff','#f8c6aa','#92ce73','#d7e2f9'];
-const tiers=[[0,'Rookie'],[1,'Bronze'],[5,'Silver'],[15,'Gold'],[30,'Platinum'],[60,'Diamond'],[100,'Royal']];
+export const tiers=[[0,'Rookie'],[1,'Bronze'],[5,'Silver'],[15,'Gold'],[30,'Platinum'],[60,'Diamond'],[100,'Royal']];
 export const rank=wins=>tiers.filter(([n])=>n<=wins).at(-1)[1];
 export function avatar(player){
   const av=el('span','avatar');
   av.style.setProperty('--accent',palette[player.color]);
-  if(player.avatar===16){
-    av.classList.add('mono');
-    av.textContent=Array.from(player.name.trim()).slice(0,2).join('').toUpperCase();
-  }else av.style.backgroundPosition=(player.avatar%4)*100/3+'% '+Math.floor(player.avatar/4)*100/3+'%';
-  av.setAttribute('aria-hidden','true');return av;
+  av.setAttribute('aria-hidden','true');
+  import('./characters.js').then(({character})=>{
+    if(!av.isConnected)return;
+    const seat=av.closest('.seat');
+    const x=seat?parseFloat(seat.style.left):50;
+    character(av,player,x<40 ? .37 : x>60 ? -.37 : 0);
+  });
+  return av;
 }
 export function showRanks(person){
   const list=el('div');
@@ -96,11 +99,10 @@ export function editProfile(current,commit){
   const grid=options(Array.from({length:17},()=>''),p.avatar,i=>{p.avatar=i},'avatars');
   function refresh(){
     [...grid.children].forEach((b,i)=>{
-      b.setAttribute('aria-label',i===16?'Use initials':'Portrait '+(i+1));
+      b.setAttribute('aria-label','Character '+(i+1));
       b.replaceChildren(avatar({...p,avatar:i,name:field.value.trim()||'Me'}));
     });
   }
-  field.oninput=refresh;
   const shades=options(palette.map(()=>''),p.color,i=>{p.color=i;refresh()},'swatches');
   [...shades.children].forEach((b,i)=>{
     b.style.setProperty('--swatch',palette[i]);b.setAttribute('aria-label','Frame '+(i+1));
@@ -111,7 +113,7 @@ export function editProfile(current,commit){
     b.className='skin';b.style.setProperty('--swatch',colors[i]);b.setAttribute('aria-label','Hand tone '+(i+1));
   });
   refresh();
-  modal('profile','Player profile',nickname,group('Choose a portrait or initials',grid),group('Frame color',shades),group('Hand tone',skin),
+  modal('profile','Player profile',nickname,group('Choose your character',grid),group('Frame color',shades),group('Hand tone',skin),
     btn('Save profile',()=>{
       p.name=field.value.replace(/[\x00-\x1f\x7f]/g,'').trim();
       if(!p.name){field.focus();return}
@@ -150,7 +152,7 @@ export function tableSetup(initial,offline,commit){
   const error=el('p','error');error.hidden=true;error.setAttribute('role','alert');
   const seats=offline?[group('Players including you',size),group('Computer skill',skill)]:[];
   modal('setup',offline?'Offline table':'Host a private table',
-    text('$10,000 per seat · Play money only','info'),...seats,
+    text('$10,000 per seat · 30s turns · Play money only','info'),...seats,
     group('Blinds · choose a preset or enter your own',chips),row(sb,bb),error,
     btn(offline?'Deal me in':'Create room',()=>{
       const s=sb.lastChild.valueAsNumber,b=bb.lastChild.valueAsNumber;
@@ -176,6 +178,8 @@ export function rules(){
   const list=el('ol');
   for(const rule of [
     'Each player starts with '+money(10000)+' in play chips. The two players to the left of the dealer post the blinds. Heads up, the dealer posts the small blind.',
+    'Each turn lasts 30 seconds. If time runs out, you check when it’s free or fold to a bet. Leaving gives up your stack and keeps your bets in the pot. If the host leaves, the table closes.',
+    'Tap a portrait to see player stats. Open table chat to send a quick line to everyone.',
     'You get two private cards. Combine them with the board to make your best five. You can use both, one or neither private card.',
     'Bet before the flop, then after the three-card flop, the turn and the river. Check for free, call a bet, raise the total or fold. All-in players can win only the pots they contributed to.',
     'The last player left after folds can show or muck. Contested pots go to the best hand, with ties split. The last player with chips wins the table.'

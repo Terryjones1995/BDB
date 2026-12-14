@@ -74,6 +74,12 @@ export function seats(v,me,L,connections,localWins){
     const hero=i===me;
     const pos=L.seats[i];
     const b=hero?$('hero'):el('div','seat');
+    b.dataset.seat=String(i);
+    if(!hero){
+      b.toggleAttribute('data-center',pos.pos[0]===.5);
+      b.setAttribute('role','button');b.tabIndex=0;
+      b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();b.click()}}
+    }
     b.replaceChildren(avatar(p),seatBadge(hero?{...p,wins:localWins}:p));
     b.classList.toggle('active',v.actor===i);
     b.classList.toggle('folded',p.folded);
@@ -81,7 +87,7 @@ export function seats(v,me,L,connections,localWins){
     const title=posTitle(v,i);
     if(title)b.append(el('span','flag',title));
     if(!hero){
-      const last=connections&&!connections[i]?'Away':winners.has(i)?'Winner':p.folded&&p.stack===0?'Out':
+      const last=p.last==='Left'?'Left':connections&&!connections[i]?'Away':winners.has(i)?'Winner':p.folded&&p.stack===0?'Out':
         p.folded?'Folded':v.actor===i?'To act':p.stack===0?'All in':p.last.replace(/(\d+)$/,n=>money(Number(n)));
       if(last)b.append(el('span','move',last));
       locate(b,pos.pos);group.append(b);

@@ -61,8 +61,8 @@ h1{font:700 clamp(52px,min(8.15vw,12.6vh),152px)/1 var(--serif);text-transform:u
 #profile small,#hero small{display:block;font-size:10px;letter-spacing:.1em;margin-top:3px}
 .rank-link{top:20px;right:2%;color:var(--gold);padding-inline:13px}
 .rank-link svg{width:18px;height:18px}
-.avatar{position:relative;width:47px;aspect-ratio:1;flex:none;border-radius:50%;background-color:#112134;background-image:url(art/portraits.webp);background-repeat:no-repeat;background-size:400% 400%;border:2px solid var(--accent,#deb363);box-shadow:0 0 0 2px #100c10;display:grid;place-items:center;font:900 19px/1 var(--f-body)}
-.avatar.mono{background:none;color:#131722;background-color:var(--accent);text-shadow:none}
+.avatar{position:relative;width:47px;aspect-ratio:1;flex:none;border-radius:50%;background:radial-gradient(ellipse at center,#635449,#151420 73%);border:2px solid var(--accent,#deb363);box-shadow:0 0 0 2px #100c10;display:grid;place-items:center;font:900 19px/1 var(--f-body)}
+.avatar canvas{display:block;width:100%;height:auto;aspect-ratio:1;pointer-events:none;border-radius:inherit}
 .sr{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
 dialog{border:1px solid #b69054;border-radius:20px;box-shadow:0 0 0 4px #171114,0 16px 55px #020308cf,inset 0 2px #fff1;background:radial-gradient(ellipse at 35% -15%,#45372a,#211d22 36%,#121419);padding:0;color:var(--ivory);width:min(460px,94vw);max-width:none;max-height:calc(100dvh - 32px);scrollbar-width:thin}
 dialog::backdrop{background:#05070bb5;backdrop-filter:blur(6px)}
@@ -337,4 +337,81 @@ dialog::backdrop{background:#05070bb5;backdrop-filter:blur(6px)}
   #logo .crest img{width:31px}
   #logo h1{font-size:12.6vw}
   #logo p{margin-top:5px}
+}
+
+/* Turn clock, visible even while choosing a bet. */
+#clock{--dial:#f2c87b;--time:100%;display:grid;place-items:center;flex:none;width:54px;aspect-ratio:1;border-radius:50%;font:1000 17px/1 var(--f-body);font-variant-numeric:tabular-nums;color:var(--dial);background:radial-gradient(closest-side,#17151a 82%,transparent 84%),conic-gradient(var(--dial) var(--time),#51463d 0);box-shadow:0 2px 6px #0006}
+#clock.urgent{--dial:#ff8f79}
+#dialog-clock{color:#ffdc93;position:absolute;right:62px;top:21px;font-size:15px;font-weight:1000}
+#announcement strong{display:flex;align-items:center;justify-content:center;gap:8px}
+#announcement svg{color:#ffc952}
+#hud .won{border-color:#ffe394;box-shadow:inset 0 0 13px #ffcd533d,0 0 0 2px #d39a43,0 0 25px #ffcb5787}
+.spark{pointer-events:none;position:absolute;left:50%;top:50%;width:7px;height:12px;background:linear-gradient(130deg,#fff9d2,#e99d33);clip-path:polygon(50% 0,65% 36%,100% 50%,65% 64%,50% 100%,35% 64%,0 50%,35% 36%);z-index:8}
+#hud.dealing #peek,#hud.dealing #strength{visibility:hidden}
+@media(max-width:1000px){
+  #clock{width:44px;font-size:15px}
+}
+@media(max-width:760px) and (orientation:portrait),(max-width:760px) and (min-height:541px){
+  #controls:has(#clock:not([hidden])){display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 9px}
+  #clock{width:34px;font-size:12px}
+  #moves{grid-column:1/-1}
+  #readout b{min-width:0;overflow-wrap:anywhere}
+  #readout span{flex-shrink:1;max-width:57%}
+}
+@media(max-width:675px) and (orientation:landscape) and (max-height:540px){
+  #clock{width:34px;font-size:12px}
+  #controls{gap:7px}
+  #moves button,#moves button.muted{min-width:64px;padding-inline:6px}
+  #readout span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+
+#wardrobe{position:absolute;top:76px;right:2%;min-height:43px;padding:0 12px;gap:7px;background:linear-gradient(#383034,#15151c);border-color:#98734b;font-size:14px}
+#wardrobe strong,#wardrobe svg{color:var(--gold)}
+#wardrobe svg{width:21px}
+#stage{container-type:size}
+#seats .seat{border-radius:11px;justify-content:center;gap:0;min-width:clamp(97px,9vw,146px);max-width:17%;padding:5px 10px;text-align:center;background:linear-gradient(#27252b,#0f1219);border-color:#a98353}
+#seats .seat .avatar{position:absolute;bottom:calc(100% - 1px);left:50%;translate:-50% 0;width:min(20cqh,14vw);border:none;background:none;box-shadow:none;border-radius:0;filter:drop-shadow(0 3px 4px #09030980);margin:0}
+#seats .seat[data-center] .avatar{width:min(13cqh,12vw,calc(16.9cqh - 22px))}
+#seats .seat .rank{display:none}
+#seats .seat .label{gap:1px;margin:0}
+#seats .seat .move{bottom:-13px;left:50%;right:auto;translate:-50% 0;width:max-content}
+#seats .seat .flag{top:-8px;right:-9px}
+#seats .seat.active{border-color:#fdda88}
+#seats .seat.active .avatar,#seats .seat.won .avatar{filter:drop-shadow(0 0 6px #ffcb67a6)}
+#hero .avatar{width:65px}
+@media(max-width:760px){
+  #wardrobe{top:66px;right:12px;min-height:36px;padding:0 8px;font-size:13px}
+  #wardrobe span{display:none}
+  #hero .avatar{width:41px}
+  #seats .seat{min-width:68px;max-width:21%;padding:3px 6px}
+  #seats .seat .avatar{width:min(18cqh,20vw)}
+  #seats .seat[data-center] .avatar{width:min(11cqh,19vw)}
+  #seats .seat .move{bottom:-11px}
+}
+@media(max-height:540px) and (orientation:landscape){
+  #wardrobe{top:49px;right:12px;min-height:32px;font-size:12px}
+  #seats .seat{padding:2px 6px}
+  #seats .seat .avatar{width:19cqh}
+  #seats .seat[data-center] .avatar{width:11cqh}
+}
+@media(max-aspect-ratio:1/1){
+  #seats .seat{min-width:17%;max-width:23%;padding:4px 7px}
+  #seats .seat .avatar{width:min(16cqh,22vw)}
+  #seats .seat[data-center] .avatar{width:min(10cqh,21vw,calc(12.2cqh - 17px))}
+  #seats .seat .flag{right:-7px}
+  #wardrobe{top:12px;right:12px}
+  #ranks{top:auto;bottom:3%;right:12px;min-height:34px}
+}
+@media(max-height:680px) and (orientation:portrait){
+  #seats .seat .avatar{width:14cqh}
+  #seats .seat[data-center] .avatar{width:min(9cqh,calc(12.2cqh - 16px))}
+}
+
+@media(max-width:490px){
+  #app.playing header{gap:7px;padding-inline:9px}
+  #stakes{min-width:0;grid-template-columns:minmax(0,1fr);font-size:11px}
+  #stakes span{overflow-wrap:anywhere;white-space:normal;line-height:1.05}
+  #hero .flag{top:-26px;right:auto;left:50%;translate:-50% 0;white-space:nowrap}
+  #hero .avatar{margin-top:0}
+  #hero{padding:4px 6px}
 }

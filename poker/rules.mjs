@@ -6,6 +6,10 @@ const STARTING_STACK = 10_000;
 const MAX_PLAYERS = 6;
 const CARD_COUNT = 52;
 const STREETS = new Set(['preflop', 'flop', 'turn', 'river', 'result']);
+const PROFILE_KEYS = ['name', 'avatar', 'color', 'wins'];
+const PROFILE_KEYS_WITH_OUTFIT = [...PROFILE_KEYS, 'outfit'];
+const PLAYER_KEYS = [...PROFILE_KEYS, 'stack', 'bet', 'total', 'folded', 'hole', 'last', 'revealed'];
+const PLAYER_KEYS_WITH_OUTFIT = [...PROFILE_KEYS, 'outfit', 'stack', 'bet', 'total', 'folded', 'hole', 'last', 'revealed'];
 const isRecord = (value) => value !== null && typeof value === 'object'
   && !Array.isArray(value);
 const isInt = (value, min = 0, max = Number.MAX_SAFE_INTEGER) =>
@@ -29,11 +33,13 @@ function clone(value) {
 function validProfile(profile) {
   return isRecord(profile) && typeof profile.name === 'string' && profile.name.length >= 1
     && profile.name.length <= 16 && isInt(profile.avatar, 0, 16)
-    && isInt(profile.color, 0, 7) && isInt(profile.wins, 0, 10_000_000);
+    && isInt(profile.color, 0, 7) && isInt(profile.wins, 0, 10_000_000)
+    && (!Object.hasOwn(profile, 'outfit') || isInt(profile.outfit, 0, 255));
 }
 
 function validProfileInput(profile) {
-  return ownKeys(profile, ['name', 'avatar', 'color', 'wins']) && validProfile(profile);
+  return (ownKeys(profile, PROFILE_KEYS) || ownKeys(profile, PROFILE_KEYS_WITH_OUTFIT))
+    && validProfile(profile);
 }
 
 function validSettings(settings) {
@@ -92,10 +98,12 @@ function currentLive(state) {
 }
 
 function createPlayer(profile, stack = STARTING_STACK) {
-  return {
+  const player = {
     name: profile.name, avatar: profile.avatar, color: profile.color, wins: profile.wins,
     stack, bet: 0, total: 0, folded: stack === 0, hole: [], last: '', revealed: false,
   };
+  if (Object.hasOwn(profile, 'outfit')) player.outfit = profile.outfit;
+  return player;
 }
 
 function initHand(profiles, settings, hand, button, random, stacks = profiles.map(() => STARTING_STACK)) {
@@ -218,7 +226,10 @@ function runout(state) {
 }
 
 function nextStreet(state) {
-  state.players.forEach((player) => { player.bet = 0; player.last = ''; });
+  state.players.forEach((player) => {
+    player.bet = 0;
+    if (player.last !== 'Left') player.last = '';
+  });
   state.currentBet = 0;
   state._lastRaise = state.big;
   state._actedAt.fill(-1);
@@ -250,14 +261,20 @@ function settle(state) {
     state.result = { uncontested: true, awards, pot: amount, champion: null, mucked: false };
     state.players[winner].revealed = false;
   } else {
+    const deepest = Math.max(...live.map((seat) => contributions[seat]));
+    const fallback = live.filter((seat) => contributions[seat] === deepest);
     for (let i = 0; i < levels.length; i += 1) {
       const previous = levels[i - 1] ?? 0;
       const contributors = state.players.map((player, seat) => player.total >= levels[i] ? seat : null)
         .filter((seat) => seat !== null);
       const amount = (levels[i] - previous) * contributors.length;
+      // A departed/folded contributor can leave a layer with no contributor
+      // eligible to win it. That money is still in the pot, so award it to
+      // the deepest remaining live contributors.
       const eligible = contributors.filter((seat) => !state.players[seat].folded);
-      if (!amount || !eligible.length) continue;
-      const scored = eligible.map((seat) => ({ seat, hand: evaluateHand([...state.players[seat].hole, ...state.board]) }));
+      const contenders = eligible.length ? eligible : fallback;
+      if (!amount || !contenders.length) continue;
+      const scored = contenders.map((seat) => ({ seat, hand: evaluateHand([...state.players[seat].hole, ...state.board]) }));
       const bestScore = Math.max(...scored.map(({ hand }) => hand.score));
       const winners = scored.filter(({ hand }) => hand.score === bestScore).map(({ seat }) => seat);
       const share = Math.floor(amount / winners.length);
@@ -303,9 +320,16 @@ function newHand(state, random) {
   const profiles = state.players.map((player) => ({
     name: player.name, avatar: player.avatar, color: player.color, wins: player.wins,
   }));
-  return initHand(profiles,
+  state.players.forEach((player, seat) => {
+    if (Object.hasOwn(player, 'outfit')) profiles[seat].outfit = player.outfit;
+  });
+  const next = initHand(profiles,
     { small: state.small, big: state.big }, state.hand + 1, button, random,
     state.players.map((player) => player.stack));
+  state.players.forEach((player, seat) => {
+    if (player.last === 'Left') next.players[seat].last = 'Left';
+  });
+  return next;
 }
 
 function actionText(player, action, amount = 0) {
@@ -369,6 +393,48 @@ function playBet(state, action, random) {
   return state;
 }
 
+function updateChampion(state) {
+  const solvent = state.players.filter((player) => player.stack > 0);
+  state.result.champion = solvent.length === 1 ? state.players.indexOf(solvent[0]) : null;
+}
+
+function advanceAfterForfeit(state, seat) {
+  const live = currentLive(state);
+  if (live.length <= 1) {
+    if (live.length === 0) return null;
+    returnUncalled(state);
+    state.street = 'result';
+    state.actor = null;
+    settle(state);
+    return state;
+  }
+
+  const solvent = live.filter((index) => state.players[index].stack > 0);
+  if (solvent.length <= 1) {
+    if (roundComplete(state)) runout(state);
+    else if (state.actor === seat) state.actor = nextActor(state, seat);
+    return state;
+  }
+
+  if (roundComplete(state)) {
+    returnUncalled(state);
+    if (state.street === 'river') {
+      state.street = 'result';
+      state.actor = null;
+      settle(state);
+    } else {
+      nextStreet(state);
+    }
+    return state;
+  }
+
+  if (state.actor === seat) {
+    state.actor = nextActor(state, seat);
+    if (state.actor === null) runout(state);
+  }
+  return state;
+}
+
 export function newGame(profiles, settings, random = randomFloat) {
   if (!Array.isArray(profiles) || profiles.length < 2 || profiles.length > MAX_PLAYERS
     || !profiles.every(validProfileInput) || !validSettings(settings) || typeof random !== 'function') return null;
@@ -400,6 +466,25 @@ export function play(state, action, random = randomFloat) {
     return null;
   }
   return playBet(next, action, random);
+}
+
+export function forfeit(state, seat) {
+  if (!isValid(state) || !isInt(seat, 0, state.players.length - 1)) return null;
+  const next = clone(state);
+  const player = next.players[seat];
+  if (player.last === 'Left') return null;
+
+  player.stack = 0;
+  player.folded = true;
+  player.revealed = false;
+  player.last = 'Left';
+  next.pot = next.players.reduce((sum, item) => sum + item.total, 0);
+
+  if (next.street === 'result') {
+    updateChampion(next);
+    return next;
+  }
+  return advanceAfterForfeit(next, seat);
 }
 
 function publicPlayer(player, own, revealed) {
@@ -454,7 +539,7 @@ export function validView(view, seat) {
   const seen = new Set(view.board);
   if (seen.size !== view.board.length) return false;
   for (const [index, player] of view.players.entries()) {
-    if (!ownKeys(player, ['name', 'avatar', 'color', 'wins', 'stack', 'bet', 'total', 'folded', 'hole', 'last', 'revealed'])
+    if (!(ownKeys(player, PLAYER_KEYS) || ownKeys(player, PLAYER_KEYS_WITH_OUTFIT))
       || !validProfile(player) || !isInt(player.stack, 0) || !isInt(player.bet, 0)
       || !isInt(player.total, 0) || player.bet > player.total || typeof player.folded !== 'boolean'
       || typeof player.last !== 'string' || typeof player.revealed !== 'boolean' || !Array.isArray(player.hole)
@@ -496,7 +581,8 @@ export function isValid(state) {
   }
   let pot = 0;
   for (const player of state.players) {
-    if (!validProfile(player) || !isInt(player.stack, 0) || !isInt(player.bet, 0)
+    if (!(ownKeys(player, PLAYER_KEYS) || ownKeys(player, PLAYER_KEYS_WITH_OUTFIT))
+      || !validProfile(player) || !isInt(player.stack, 0) || !isInt(player.bet, 0)
       || !isInt(player.total, 0) || player.bet > player.total || typeof player.folded !== 'boolean'
       || !Array.isArray(player.hole)
       || (player.hole.length !== 2 && !(player.hole.length === 0 && player.stack === 0))
