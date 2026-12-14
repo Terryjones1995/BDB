@@ -7,6 +7,7 @@ import {credit,loadPrefs} from './stats.mjs';
 import {$,el,btn,text,row,entry,input,icon,modal,close,toast,choice,avatar,rank,showRanks,editProfile,styleTable,tableSetup,rules} from './ui.js';
 import {seats,showHand,raisePanel,history as handHistory,streetName} from './hud.js';
 import {dealPlan} from './deal.mjs';
+import {autoHands} from './auto.mjs';
 import {turnClock,payout,departure} from './effects.js';
 import {social} from './social.js';
 import {shop} from './shop.js';
@@ -18,6 +19,7 @@ const local=new URLSearchParams(location.search).get('net')==='local';
 const read=key=>{try{return JSON.parse(BDB.store.get(key))}catch{return null}};
 let prefs=loadPrefs(read(PREF));
 let state=null,view=null,room=null,matchId,level='normal',botTimer,nextTimer,sending=false;
+let autoSeconds=null;
 const me=()=>room?.seat??0;
 const hero=()=>view?.players[me()];
 const host=()=>room?.role==='host';
@@ -29,6 +31,24 @@ const table=social({send(index){
   if(room)return room.link.chat(index);
   table.receive({seat:me(),index});return true;
 }});
+function canAutoDeal(){
+  return !!view?.result&&view.result.champion==null&&!leaving&&!sending&&!$('modal').open
+    &&(room?host()&&canPlay():!document.hidden&&hero().stack>0);
+}
+const hands=autoHands({
+  next(){
+    if(canAutoDeal()&&!motion?.end)act({type:'next'});
+    else{
+      hands.reset();
+      if(view)controls();
+    }
+  },
+  tick(seconds){
+    autoSeconds=seconds;
+    const label=$('next')||$('next-countdown');
+    if(label)label.textContent='Next hand · '+seconds;
+  },
+});
 let motion,previous,shown,layout,queued,promotion='',leaving=false;
 function updateSeats(){
   if(!shown||!layout)return;
@@ -65,8 +85,8 @@ function profileBadge(){
 function goHome(){
   const old=room;
   state=view=room=motion=previous=shown=queued=null;matchId=null;sending=leaving=false;
-  table.reset();turnClock(0);
-  $('hud').classList.remove('dealing');
+  hands.reset();autoSeconds=null;table.reset();turnClock(0);
+  $('hud').classList.remove('dealing','pitching');
   old?.link?.close();clearTimeout(botTimer);clearTimeout(nextTimer);
   if(location.hash)history.replaceState(null,'',location.pathname+location.search);
   if($('modal').open)close();
@@ -180,11 +200,15 @@ function schedule(){
     if(action)act(action);
   },BDB.reduced?260:780+Math.random()*480);
 }
-document.addEventListener('visibilitychange',schedule);
+document.addEventListener('visibilitychange',()=>{
+  schedule();
+  if(view&&!room)controls();
+});
 $('modal').addEventListener('close',()=>{
   if(!$('modal').open&&room&&!view&&$('modal').dataset.page==='room')goHome();
   else schedule();
 });
+new MutationObserver(()=>{if(view?.result)controls()}).observe($('modal'),{attributes:true,attributeFilter:['open']});
 
 const move=(type,label,style,note)=>{
   const b=btn(label,()=>act({type}),style,type);
@@ -199,8 +223,21 @@ function controls(){
   const v=view,p=hero(),moves=$('moves');
   const title=(a,b='')=>$('readout').replaceChildren(el('b','',a),el('span','',b));
   moves.replaceChildren();
+  autoSeconds=null;
+  const revealing=previous?.result&&previous.hand===v.hand;
+  hands.update({id:matchId+'/'+v.hand,canDeal:!room||host(),
+    enabled:canAutoDeal()&&(!motion?.end||revealing),waitUntil:room?.nextAt??0});
   if(leaving){title('Leaving table…');return}
   if(motion?.end){
+    const bet=motion.wagers.moves[0];
+    if(bet&&!motion.fresh&&!motion.landed){
+      title((bet.seat===me()?'You':v.players[bet.seat].name)+' · '+money(bet.amount),'Into the pot');
+      return;
+    }
+    if(motion.discards.length&&!motion.folded){
+      const i=motion.discards[0];title(i===me()?'You folded':v.players[i].name+' folded');
+      return;
+    }
     title(motion.prize!=null&&!$('announcement').hidden?'Paying the pot':motion.fresh?'Dealing cards…':
       v.result?'Showdown':'Dealing the '+streetName(v.street).toLowerCase()+'…',motion.fresh?'Two cards per player':'');
     return;
@@ -227,6 +264,10 @@ function controls(){
       v.result.awards.map(a=>a.rank).filter((r,i,arr)=>arr.indexOf(r)===i).join(' · '));
     if(show){
       for(const type of ['muck','show'])moves.append(btn(type==='show'?'Show cards':'Muck',()=>act({type,seat:me()}),type==='show'?'primary':'',type));
+      if(champion==null){
+        const note=text(autoSeconds==null?'Auto deal':'Next hand · '+autoSeconds,'waiting');
+        note.id='next-countdown';moves.append(note);
+      }
       return;
     }
     moves.append(btn('Results',$('history-btn').onclick,'solo','results'));
@@ -234,14 +275,15 @@ function controls(){
       moves.append(btn('Leave table',askLeave,'primary','finish'));
     }else if(!room||host()){
       const next=move('next','Next hand','primary');
+      if(autoSeconds!=null)next.textContent='Next hand · '+autoSeconds;
       const remaining=(room?.nextAt??0)-Date.now();
       if(remaining>0){
         next.disabled=true;
-        next.textContent='Next hand · '+Math.ceil(remaining/1000);
+        if(autoSeconds==null)next.textContent='Next hand · '+Math.ceil(remaining/1000);
         nextTimer=setTimeout(()=>{if(view===v)controls()},Math.min(1000,remaining+20));
       }
       moves.append(next);
-    }else moves.append(el('span','waiting','Host deals next'));
+    }else moves.append(el('span','waiting','Next hand starts automatically'));
     return;
   }
   if(v.actor!==me()){
@@ -284,15 +326,34 @@ function clock(){
   });
 }
 function ready(){
-  $('hud').classList.remove('dealing');
+  $('hud').classList.remove('dealing','pitching');
   $('history-btn').disabled=false;
   $('stakes').lastChild.textContent='Hand '+view.hand+' · '+streetName(view.street);
   controls();clock();schedule();
 }
 function advance(plan,elapsed,done){
   if(motion!==plan)return;
+  if(plan.discards.length&&!plan.folded&&elapsed>=455){
+    plan.folded=true;
+    if(!done)controls();
+  }
   while(plan.sounds.length&&plan.sounds[0]<=elapsed){
     if(elapsed-plan.sounds.shift()<180)sound.deal(1);
+  }
+  for(const move of plan.wagers.moves){
+    if(!move.arrived&&elapsed>=move.end-50){
+      move.arrived=true;
+      if(elapsed-move.end<200)sound.chips();
+      const pot=$('pot');
+      const remaining=plan.wagers.moves.reduce((sum,m)=>sum+(m.arrived?0:m.amount),0);
+      shown.pot=Math.max(0,(view.result?.pot??view.pot)-remaining);
+      pot.lastChild.textContent=money(shown.pot);
+      pot.animate([{scale:1},{scale:1.18,filter:'brightness(1.55)'},{scale:1}],{duration:310});
+      if(!remaining){
+        plan.landed=true;
+        if(!plan.fresh&&plan.end>plan.wagers.end)controls();
+      }
+    }
   }
   if(plan.prize!=null&&elapsed>=plan.prize&&$('announcement').hidden){
     shown=view;updateSeats();
@@ -304,6 +365,7 @@ function advance(plan,elapsed,done){
       const next=queued;queued=null;
       paint(next,true);return;
     }
+    $('hud').classList.remove('pitching');
     if(shown!==view){shown=view;updateSeats()}
     if(plan.end)ready();
   }
@@ -329,10 +391,7 @@ function paint(next,animate){
   previous=old;
   const plan=animate&&!BDB.reduced?dealPlan(old,view,me()):null;
   motion=plan;
-  if(plan&&!plan.end){
-    if(old?.pot!==view.pot)plan.chip=true;
-    else motion=null;
-  }
+  if(plan&&!plan.end)motion=null;
   const busy=!!motion?.end;
   if(!old||view.hand!==old.hand)promotion='';
   const firstResult=view.result&&(!old?.result||old.hand!==view.hand);
@@ -348,10 +407,14 @@ function paint(next,animate){
   // board lands. The engine and win receipt are already durable at this point.
   shown=busy?{...view,actor:null,board:plan.fresh?[]:old.board,result:null,pot:view.result?.pot??view.pot,
     players:view.players.map((p,i)=>firstResult&&old?.hand===view.hand?old.players[i]:p)}:view;
-  $('hud').classList.toggle('dealing',busy);
-  $('history-btn').disabled=busy;
-  $('stakes').replaceChildren(el('b','',money(view.small)+' / '+money(view.big)),el('span','','Hand '+view.hand+' · '+(busy?'Dealing':streetName(view.street))));
+  if(busy)shown.pot=Math.max(0,shown.pot-plan.wagers.moves.reduce((sum,m)=>sum+m.amount,0));
+  const cardsBusy=busy&&(plan.fresh||!!view.result||plan.board.length>0);
+  $('hud').classList.toggle('dealing',cardsBusy);
+  $('hud').classList.toggle('pitching',!!plan?.fresh);
+  $('history-btn').disabled=cardsBusy;
+  $('stakes').replaceChildren(el('b','',money(view.small)+' / '+money(view.big)),el('span','','Hand '+view.hand+' · '+(cardsBusy?(view.result?'Showdown':'Dealing'):streetName(view.street))));
   $('announcement').hidden=!view.result||!!firstResult;
+  if(plan?.discards.length)sound.deal(1);
   if(animate&&!busy){
     if(old?.pot!==view.pot)sound.chips();
     else sound.tick();

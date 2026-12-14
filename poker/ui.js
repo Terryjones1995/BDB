@@ -77,6 +77,7 @@ export function avatar(player){
   import('./characters.js').then(({character})=>{
     if(!av.isConnected)return;
     const seat=av.closest('.seat');
+    if(seat&&av.closest('.live-table'))return;
     const x=seat?parseFloat(seat.style.left):50;
     character(av,player,x<40 ? .37 : x>60 ? -.37 : 0);
   });
@@ -130,7 +131,19 @@ export function styleTable(prefs,commit){
     b.prepend(face);
   });
   const suit=options(['Red & black','Four colors'],p.four?1:0,i=>p.four=i===1);
-  modal('style','Table & deck',group('Felt',felt),group('Card backs',cards),group('Suit colors',suit),
+  const screen=[];
+  if(document.fullscreenEnabled){
+    const toggle=btn('',async()=>{
+      try{
+        if(document.fullscreenElement)await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+        close();
+      }catch{toast('Full screen is unavailable in this browser.')}
+    },'green','fullscreen');
+    toggle.textContent=document.fullscreenElement?'Exit full screen':'Play full screen';
+    screen.push(toggle);
+  }
+  modal('style','Table & deck',...screen,group('Felt',felt),group('Card backs',cards),group('Suit colors',suit),
     text('These choices change your view only.','hint'),btn('Apply',()=>{close();commit(p)},'primary','apply-style'));
 }
 export function tableSetup(initial,offline,commit){
@@ -182,7 +195,7 @@ export function rules(){
     'Tap a portrait to see player stats. Open table chat to send a quick line to everyone.',
     'You get two private cards. Combine them with the board to make your best five. You can use both, one or neither private card.',
     'Bet before the flop, then after the three-card flop, the turn and the river. Check for free, call a bet, raise the total or fold. All-in players can win only the pots they contributed to.',
-    'The last player left after folds can show or muck. Contested pots go to the best hand, with ties split. The last player with chips wins the table.'
+    'The last player left after folds can show or muck. Contested pots go to the best hand, with ties split. The last player with chips wins the table. A new hand starts automatically after seven seconds. If you don’t choose to show your cards, they stay private.'
   ])list.append(el('li','',rule));
   modal('rules','Texas Hold’em',list,text('Strongest to weakest','caps'),
     text('Royal flush · Straight flush · Four of a kind · Full house · Flush · Straight · Three of a kind · Two pair · One pair · High card'),

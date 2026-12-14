@@ -58,8 +58,21 @@ export function felt(layout,style,lobby){
   c.save();c.textAlign='center';c.fillStyle='#fce9ab99';
   c.font='bold '+Math.max(8,Math.min(w*.011,h*.024))+'px Georgia,serif';
   c.letterSpacing=portrait?'1px':'3px';
-  if(!lobby)c.fillText('NO LIMIT  •  TEXAS HOLD’EM',w*.50,h*(portrait ? 0.599:.665));
-  c.restore();grain(c,21);
+  if(!lobby&&portrait)c.fillText('NO LIMIT  •  TEXAS HOLD’EM',w*.50,h*.627);
+  c.restore();
+  if(!lobby){
+    c.save();
+    for(const seat of layout.seats){
+      if(!seat.rail)continue;
+      const [x,y]=seat.rail;
+      c.save();c.translate(x*w,y*h);c.scale(seat.body*.91,seat.body*.53);
+      const shade=c.createRadialGradient(0,0,0,0,0,1);
+      shade.addColorStop(0,'#00180fcc');shade.addColorStop(1,'#00180f00');
+      c.fillStyle=shade;c.fillRect(-1,-1,2,2);c.restore();
+    }
+    c.restore();
+  }
+  grain(c,21);
   return c.canvas;
 }
 export function hideTexture(){

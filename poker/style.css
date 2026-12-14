@@ -415,3 +415,45 @@ dialog::backdrop{background:#05070bb5;backdrop-filter:blur(6px)}
   #hero .avatar{margin-top:0}
   #hero{padding:4px 6px}
 }
+
+/* The table fills the viewport behind the in-game controls. */
+#app.playing{grid-template-rows:0 minmax(0,1fr) auto}
+#app.playing header{height:var(--bar);background:linear-gradient(#030409d9,transparent);border:0;box-shadow:none;pointer-events:none}
+#app.playing header :is(nav,a){pointer-events:auto}
+#app.playing .wordmark{display:none}
+#app.playing header :is(a,#stakes){text-shadow:0 2px 4px #000}
+#app.playing nav button:not(.social-chat-quip){background-color:#181419bd}
+#app.playing .lounge{background-size:cover;filter:contrast(1.06) saturate(.89) blur(1.7px) brightness(.68)}
+#app.playing #controls{background:linear-gradient(#16151b,#0c0d11);border-color:#a67d40;box-shadow:0 -14px 28px #05050966}
+#app.playing #stage:after{box-shadow:inset 0 -42px 50px #03020a5c,inset 0 0 62px #08050d25}
+#stage.live-table #seats .seat .avatar{width:var(--body);height:var(--body);pointer-events:auto;opacity:0}
+#stage.live-table #seats .seat{min-width:clamp(92px,8.45vw,140px);padding:4px 11px;background:linear-gradient(180deg,#262531ef,#0c0c14fa);box-shadow:0 3px 9px #000b,inset 0 1px #fff2}
+#stage.live-table #seats .seat.active,#stage.live-table #seats .seat.won{box-shadow:0 0 0 2px #e6a744,0 0 22px #ffa83a91}
+#app.playing #seats .seat.folded{opacity:.76}
+#app.playing #next-countdown{font-size:14px;color:#efd391;line-height:1.2}
+@media(max-width:760px){
+  #stage.live-table #seats .seat{min-width:16%;padding:3px 6px}
+  #app.playing #next-countdown{font-size:12px;max-width:29%}
+  #app.playing header{height:44px}
+}
+@media(max-height:540px) and (orientation:landscape){
+  #app.playing header{height:36px}
+  #stage.live-table #seats .seat{padding:2px 6px;min-width:65px}
+}
+#app.playing #announcement{top:73%;padding-block:6px}
+#app.playing #announcement strong{font-size:17px}
+#stage.live-table #seats .seat .avatar{max-width:21vw}
+@media(max-aspect-ratio:1/1){
+  #app.playing #announcement{top:69%}
+  #stage.live-table #seats .seat .avatar{max-width:29vw}
+}
+@media(max-height:560px) and (orientation:landscape){
+  #app.playing #announcement{top:74%;font-size:11px;padding-block:2px}
+  #app.playing #announcement strong{font-size:13px}
+}
+
+@media(max-height:680px) and (orientation:portrait){
+  #app.playing #strength em,#app.playing #strength .equity small{display:none}
+  #app.playing #strength{width:24%;padding:5px 3px;gap:2px}
+  #app.playing #strength b{line-height:1.08;overflow-wrap:anywhere}
+}

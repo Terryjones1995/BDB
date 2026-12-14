@@ -1,3 +1,4 @@
+import {wagerPlan} from './wagers.mjs';
 // Milliseconds from the start of a single table update. Both renderers use
 // the same clock, including when images load or the table changes size.
 export const FLIGHT=410, TURN=340, PICKUP=610, PAYOUT=1160;
@@ -25,10 +26,16 @@ export function dealPlan(old,v,me){
       end+=115+PICKUP;
     }
   }
+  const discards=fresh?[]:v.players.flatMap((p,i)=>p.folded&&!old.players[i].folded?[i]:[]);
+  if(discards.length)end=455;
+  const wagers=wagerPlan(old,v);
   const first=fresh?0:old.board.length;
+  // Let a closing call reach the center before turning the next street.
+  // The first two blinds can travel at the same time as the deal.
+  if(!fresh&&wagers.end)end=Math.max(end,wagers.end);
   for(let i=first;i<v.board.length;i++){
     // Leave a beat between streets even when an all-in runs out the board.
-    const pitch=i<3&&i>first?board[i-1].pitch+175:end+(end?185:35);
+    const pitch=i<3&&i>first?board[i-1].pitch+175:end+(end===wagers.end?35:185);
     board[i]={pitch,turn:pitch+FLIGHT-80};
     sounds.push(pitch);
     end=board[i].turn+TURN;
@@ -43,7 +50,7 @@ export function dealPlan(old,v,me){
     prize=end+110;
     end=prize+PAYOUT;
   }
-  return {fresh,holes,board,prize,sounds,end};
+  return {fresh,holes,board,prize,sounds,wagers,discards,end:Math.max(end,wagers.end)};
 }
 
 export function cardPose(cue,ms,hand=false){

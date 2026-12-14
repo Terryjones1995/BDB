@@ -64,3 +64,12 @@ All 75 repository tests passed. Six Chrome profiles played a full online hand, c
 - [x] Exercise multiple browsers and mobile layouts and prepare the update for release review.
 
 All 94 repository tests passed. Six Chrome players agreed on a full hand, payouts and a purchased outfit. A guest rejoined, another left out of turn and the host closed the five-player table. Two browsers verified the shared clock, timeout fold, chat, reveal choices and a called all-in. The standalone file passed wallet, outfit, bot chat, stats and leave checks. A Semgrep warning on room updates was resolved by applying only the expected fields. The rescan passed.
+
+# Velvet Ace 3D play
+
+- [x] Animate the chips for each bet into the central pot and keep the values in sync.
+- [x] Deal the next hand automatically after a visible reveal window.
+- [x] Seat live characters at the 3D table with held cards, blinks, breathing and changing focus.
+- [x] Check the rendered table, mobile and fallback views, real online hands and release readiness.
+
+All 111 repository tests passed. Chrome verified idle movement, staggered bets, an automatic second deal after a six-seat showdown, two consecutive automatic deals with WebRTC, full screen, reduced motion, modal pausing and WebGL loss. All 12 face cards recovered after delayed image decoding. Semgrep scanned the 19 changed paths without findings or errors.

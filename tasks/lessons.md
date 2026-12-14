@@ -11,3 +11,5 @@
 - An oversized wager made an otherwise legal call disappear on a guest table → snapshot validation rejected a minimum raise greater than the player’s stack even when raising was unavailable → enforce the raise range only when the seat has a full raise option, and round-trip every seat’s view after all-ins.
 
 - Velvet Ace showed a full hand immediately → the first resize after opening the betting bar cancelled the only scheduled frame → keep the hand timeline independent of layout and renderer changes. Check actual frames before, during and after a deal.
+
+- The chip transfer and players felt static → the UI placed a full wager immediately and rendered short avatar poses as cached pictures → animate the transfer from the contributing seat and keep the seated 3D characters alive while the game is waiting for input.

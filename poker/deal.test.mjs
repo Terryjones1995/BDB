@@ -35,3 +35,15 @@ test('an all-in stages three streets, flips rivals in place, then pays the winne
   const flop=dealPlan(table,{...table,board:[1,2,3]},0);
   assert.ok(flop.end<=1100);
 });
+
+test('last wager arrives before the flop and the payout animation',()=>{
+  const old={...table,players:table.players.map(()=>({stack:1000,total:0,folded:false}))};
+  const flop={...old,board:[1,2,3],players:old.players.map((p,i)=>i? p:{...p,stack:950,total:50})};
+  const plan=dealPlan(old,flop,0);
+  assert.equal(plan.wagers.moves[0].amount,50);
+  assert.ok(plan.board[0].pitch>plan.wagers.end);
+  const folded=dealPlan(old,{...old,players:old.players.map((p,i)=>i===2?{...p,folded:true}:p),
+    result:{awards:[]}},0);
+  assert.deepEqual(folded.discards,[2]);
+  assert.ok(folded.prize>=455);
+});

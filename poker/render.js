@@ -1,3 +1,4 @@
+import {wagerPose,potSpot} from './wagers.mjs';
 import {cardFace,chipArt,buttonArt,courtReady} from './cards.js';
 import {felt,oval} from './felt.js';
 import {layout} from './layout.js';
@@ -32,12 +33,13 @@ function planar(canvas){
         mix(pack,size,travel)*(1+up*.12),mix(.23,rot,travel)+arc*.55,Math.abs(Math.cos(Math.PI*turn)));
     }
     const button=buttonArt();
-    function stack(x,y,i,n=1){
-      const width=chip*(i<0 ? 0.8:1);
+    function stack(x,y,i,n=1,spin=0,size=1){
+      const width=chip*(i<0 ? 0.8:size);
       for(let j=0;j<n;j++){
         c.save();c.translate(x*w,y*h-width*.12*j);c.beginPath();
         c.ellipse(0,0,width*.5,width*.42,0,0,Math.PI*2);c.clip();
-        c.drawImage(i<0?button:chipArt(i),-width/2,-width*.42,width,width*.84);
+        c.scale(1,.84);c.rotate(spin);
+        c.drawImage(i<0?button:chipArt(i),-width/2,-width/2,width,width);
         c.restore();
       }
     }
@@ -61,14 +63,32 @@ function planar(canvas){
         state.players.forEach((p,i)=>{
           const loc=seats[i];
           if(i!==me&&!p.folded&&p.hole.length===2){
-            p.hole.forEach((id,j)=>deal(ms,plan?.holes[i][j],id,loc.cards[0]+(j-.5)*rival*(id<0 ? .83 : 1.1)/w,loc.cards[1],rival,(j-.5)*.24));
+            p.hole.forEach((id,j)=>{
+              const cue=plan?.holes[i][j];
+              if(id<0&&!plan?.fresh)return;
+              deal(ms,cue,id,loc.cards[0]+(j-.5)*rival*(id<0 ? .83:1.1)/w,loc.cards[1],rival,(j-.5)*.24);
+            });
           }
-          if(p.bet)stack(...loc.bet,3,2);
+
           if(state.button===i)stack(...loc.dealer,-1);
         });
       }
       if(lobby||!state.players[me].folded){
         cards.forEach((id,i)=>deal(ms,plan?.holes[me][i],id,.5+(i-.5)*hole*.85/w,.9,hole,(i-.5)*.31,true));
+      }
+      if(!lobby){
+        const bets=plan?.wagers.moves||[];
+        const balance=(state.result?.pot??state.pot)-bets.reduce((n,m)=>n+(ms<m.end?m.amount:0),0);
+        if(balance>0&&(plan?.prize==null||ms<plan.prize+355)){
+          stack(...potSpot(L),balance>=500?4:1,Math.min(8,Math.ceil(balance/100)),0,.73);
+        }
+        for(const move of bets)move.tokens.forEach(({index,count},i)=>{
+          const {x,y,lift,spin,visible}=wagerPose(L,me,move,i,move.tokens.length,ms);
+          if(!visible)return;
+          c.save();c.fillStyle='#0005';c.beginPath();
+          c.ellipse(x*w,y*h,chip*.51,chip*.32,0,0,Math.PI*2);c.fill();c.restore();
+          stack(x,y-lift*chip/h,index,count,spin,.91);
+        });
       }
       if(plan?.prize!=null)for(const {seat} of state.result.awards){
         const [x,y]=seat===me?[.22,.87]:seats[seat].pos;
@@ -83,7 +103,20 @@ function planar(canvas){
 
 export function renderer(stage,onLayout,onFrame){
   const flat=document.getElementById('flat'),canvas=document.getElementById('table');
-  let render=planar(flat),last,drawFrame,frame,start=0,elapsed=0;
+  let render=planar(flat),last,drawFrame,frame,start=0,elapsed=0,idle,previousTime=0;
+  // Keep the table alive without repainting the lobby, hidden tabs or the
+  // reduced-motion table. Deal timing is independent of the idle frame rate.
+  function breathe(now){
+    if(!last||last.lobby||last.plan||canvas.hidden||BDB.reduced)return;
+    if(now-previousTime>=1000/30){
+      drawFrame?.(elapsed,now);previousTime=now;
+    }
+    idle=requestAnimationFrame(breathe);
+  }
+  function resumeTable(){
+    cancelAnimationFrame(idle);
+    if(!last?.plan&&!last?.lobby&&!canvas.hidden&&!BDB.reduced)idle=requestAnimationFrame(breathe);
+  }
   flat.hidden=false;canvas.hidden=true;
   function repaint(){
     const w=stage.clientWidth,h=stage.clientHeight;
@@ -91,15 +124,19 @@ export function renderer(stage,onLayout,onFrame){
     const L=layout(w,h,last.state?.players.length||6,last.me,last.lobby);
     drawFrame=render({...last,layout:L});
     drawFrame(elapsed);
-    onLayout(L);
+    onLayout(L);resumeTable();
   }
   function tick(now){
     const plan=last.plan;
     elapsed=Math.max(0,now-start);
     drawFrame?.(elapsed);
-    const done=elapsed>=(plan.chip?320:plan.end);
+    const done=elapsed>=plan.end;
     if(!done)frame=requestAnimationFrame(tick);
-    else last.plan=null;
+    else{
+      last.plan=null;
+      if(plan.fresh&&!flat.hidden)repaint();
+      else resumeTable();
+    }
     onFrame(plan,elapsed,done);
   }
   function display(data){
@@ -114,6 +151,7 @@ export function renderer(stage,onLayout,onFrame){
   }
   function fallback(){
     render=planar(flat);
+    stage.classList.remove('live-table');
     canvas.hidden=true;flat.hidden=false;repaint();
   }
   canvas.addEventListener('webglcontextlost',fallback);
@@ -121,7 +159,7 @@ export function renderer(stage,onLayout,onFrame){
     import('./scene.js').then(({createScene})=>{
       const scene=createScene(canvas);
       render=scene.show;
-      canvas.hidden=false;flat.hidden=true;
+      canvas.hidden=false;flat.hidden=true;stage.classList.add('live-table');
       repaint();
     }).catch(error=>{console.warn('Using the flat table',error);fallback()});
   }

@@ -1,3 +1,4 @@
+import {CHIP_VALUES} from './wagers.mjs';
 // One set of canvas faces for the Three.js meshes and the low-power renderer.
 export const RANKS=['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
 export const SUITS=['♣','♦','♥','♠'];
@@ -8,7 +9,10 @@ export const felts=['Emerald','Sapphire','Merlot'];
 export const money=n=>'$'+Number(n).toLocaleString('en-US');
 const cache=new Map(),royals=new Image();
 royals.src='art/royals.webp';
-export const courtReady=royals.decode().catch(()=>{});
+// naturalWidth may be set before the WebP can actually be drawn. A
+// pre-decode cache entry must never hide the finished court illustration.
+let courtLoaded=false;
+export const courtReady=royals.decode().then(()=>{courtLoaded=true}).catch(()=>{});
 export function surface(w,h){
   const cv=document.createElement('canvas');
   cv.width=w;cv.height=h;return cv.getContext('2d');
@@ -48,7 +52,7 @@ const pips=[
   [0,1,15,13,14,6,7],[0,1,15,13,14,16,6,7],[0,1,2,3,10,4,5,6,7],[0,1,8,2,3,4,5,9,6,7]
 ];
 export function cardFace(id,style=0,four=false){
-  const key=id<0?'back'+style:id+'-'+four+'-'+royals.naturalWidth;
+  const key=id<0?'back'+style:id+'-'+four+'-'+courtLoaded;
   if(cache.has(key))return cache.get(key);
   const c=surface(300,420);
   const ivory=c.createLinearGradient(0,0,300,420);
@@ -72,7 +76,7 @@ export function cardFace(id,style=0,four=false){
       for(let k=0;k<2;k++){
         c.save();
         if(k){c.translate(300,420);c.rotate(Math.PI)}
-        if(royals.naturalWidth){
+        if(courtLoaded){
           const w=royals.naturalWidth/4,h=royals.naturalHeight/3;
           c.drawImage(royals,s*w+4,(r-9)*h+4,w-8,h-8,75,50,150,160);
         } else centered(c,suit,150,127,119,color);
@@ -89,8 +93,8 @@ export function cardFace(id,style=0,four=false){
   return c.canvas;
 }
 
-const chips=['#e9dfce','#c62c3f','#187f65','#25263b','#75539d','#bb722c'];
-export const denominations=[5,25,50,100,500,1000];
+const chips=['#e9dfce','#c62c3f','#187f65','#25263b','#75539d','#bb722c','#226fb0'];
+export const denominations=CHIP_VALUES.slice(0,6);
 export function chipArt(i,edge=false){
   const key='chip'+i+edge;
   if(cache.has(key))return cache.get(key);
@@ -111,7 +115,7 @@ export function chipArt(i,edge=false){
       c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.strokeStyle=c1;c.lineWidth=w;c.stroke();
     }
     c.beginPath();c.arc(0,0,69,0,Math.PI*2);c.fillStyle='#f6ecd7';c.fill();
-    centered(c,i===5?'1K':denominations[i],0,4,62,'#1b202b');
+    centered(c,i===5?'1K':CHIP_VALUES[i],0,4,62,'#1b202b');
   }
   cache.set(key,c.canvas);return c.canvas;
 }

@@ -2,7 +2,9 @@ import * as T from '../chess/vendor/three.module.min.js';
 import {cardFace,chipArt,buttonArt,denominations} from './cards.js';
 import {felt,oval,hideTexture,shadowTexture} from './felt.js';
 import {hand} from './hands.js';
-import {cardPose,prizePose,ease,progress} from './deal.mjs';
+import {cardPose,prizePose,ease,progress,FLIGHT} from './deal.mjs';
+import {seatedPlayer} from './characters.js';
+import {potSpot,wagerPose} from './wagers.mjs';
 
 const tau=Math.PI*2;
 const mix=T.MathUtils.lerp;
@@ -18,6 +20,7 @@ export function createScene(canvas){
     const light=new T.DirectionalLight(color,power);
     light.position.set(x,y,z);scene.add(light);
   }
+  const figures=new Map();
   const materials=new Map(),textures=new Map(),forms=new Map(),hands=new Map();
   const geometry=(key,make)=>{
     if(!forms.has(key))forms.set(key,make());
@@ -70,13 +73,13 @@ export function createScene(canvas){
     base.clear();
     if(cloth){cloth.map.dispose();cloth.dispose()}
     const {w,h,portrait}=layout;
-    distance=Math.max(h*1.95,w*1.05);
-    tilt=portrait ? 0.53:.80;sin=Math.sin(tilt);cos=Math.cos(tilt);
+    distance=home?Math.max(h*1.95,w*1.05):Math.max(h*1.61,w*.88);
+    tilt=home?(portrait ? .53:.80):(portrait ? .69:.975);sin=Math.sin(tilt);cos=Math.cos(tilt);
     Object.assign(camera,{aspect:w/h,fov:2*Math.atan(h/(2*distance))*180/Math.PI,far:distance*6});
     camera.position.z=distance;camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(devicePixelRatio,2,2250/w,1740/h));
+    renderer.setPixelRatio(Math.min(devicePixelRatio,1.65,1950/w,1480/h));
     renderer.setSize(w,h,false);
-    const detail=160,depth=Math.min(h*.054,w*.04);
+    const detail=160,depth=Math.min(h*.067,w*.04);
     const strip=(rows,material,isFelt=false)=>{
       const xyz=[],uv=[],indices=[];
       rows.forEach(([r,z],j)=>{
@@ -106,6 +109,8 @@ export function createScene(canvas){
     strip([[1.009,-.63],[1.019,-.52],[1.019,-.38],[1.006,-.3]],gold);
     strip([[1.01,-.3],[1.017,-.21],[1.02,.08],[1.016,.34],[1.004,.53],[.986,.68],[.952,.78],[.929,.72],[.912,.53],[.903,.19],[.908,-.1]],leather);
     strip([[.991,.654],[.994,.64]],walnut);
+    strip([[.943,.767],[.947,.782]],gold);
+    strip([[.925,.637],[.928,.705]],dark);
     strip([[.91,.01],[.902,.134],[.896,.136],[.89,.025]],gold);
     strip([[.889,.055],[.879,.022]],dark);
     // Small brass seat markers inset in the padded rail.
@@ -152,22 +157,22 @@ export function createScene(canvas){
     pile.rotation.x=Math.PI/2-tilt;
     pile.rotation.y=Math.PI/2;
     pile.position.copy(point(u,v,diameter*.068*count+1));
-    if(!moving)shadow(u+.003,v+.005,diameter*1.42,diameter*1.42);
+    if(!moving)shadow(u+.003,v+.005,diameter*1.68,diameter*1.68);
     return pile;
   }
-  function stack(x,y,value,d,limit=3){
+  function stack(x,y,value,d,limit=3,side=1){
     if(!value)return;
     let col=0;
     for(let i=denominations.length-1;i>=0&&col<limit;i--){
       const n=Math.floor(value/denominations[i]);
       if(!n)continue;
       value%=denominations[i];
-      chips(x+col*d*.91/layout.w,y+(col%2)*d*.21/layout.h,i,d,Math.min(10,n));
+      chips(x+side*col*d*.91/layout.w,y+(col%2)*d*.21/layout.h,i,d,Math.min(10,n));
       col++;
     }
-    if(!col)chips(x,y,0,d,1);
+    if(!col)chips(x,y,6,d,Math.min(4,value));
   }
-  function deal(id,u,v,w,rotation,cue,depth=2,handIndex=null){
+  function deal(id,u,v,w,rotation,cue,depth=2,handIndex=null,handoff=null){
     const o=cardObject(id),isHand=handIndex!==null;
     const sign=handIndex?1:-1;
     const start=point(...layout.deck,deckWidth*.25),target=point(u,v,depth);
@@ -183,7 +188,7 @@ export function createScene(canvas){
       held=screen(.5+sign*.419*scale/layout.w,home ? 0.905:.895,z+handIndex*4);
       grip=scale*(1-z/distance);
     }
-    function draw(ms){
+    function draw(ms,now){
       const {visible,travel,arc,turn,up,lift}=cardPose(cue,ms,isHand);
       o.visible=visible;
       shade.visible=visible&&(!isHand||lift<.75);
@@ -197,6 +202,16 @@ export function createScene(canvas){
       const k=mix(fromSize,size,travel);
       o.scale.set(k,k*mix(1,1.02/cos,travel),k);
       o.rotation.set(-tilt,id>=0?Math.PI*(1-turn):0,mix(-.23,rotation,travel)+arc*.55);
+      if(handoff){
+        const take=id<0?progress(ms,handoff.at,245):1-progress(ms,cue?.turn,300);
+        if(take>0){
+          o.position.lerp(handoff.position,ease(take));
+          o.rotation.x=mix(o.rotation.x,0,take);
+          o.scale.multiplyScalar(1-.52*take);
+          shade.visible=false;
+        }
+        if(take>=1)o.visible=false;
+      }
       if(isHand){
         o.position.lerp(held,lift);
         o.position.y+=up*grip*.16;
@@ -204,18 +219,114 @@ export function createScene(canvas){
         o.rotation.x=mix(-tilt,-.135,lift);
         o.rotation.y=sign*(Math.PI*(1-turn)+.08*turn);
         o.rotation.z=mix(o.rotation.z,-sign*.145,lift);
+        if(!home&&!BDB.reduced&&now){
+          o.position.y+=Math.sin(now*.00179+sign*.17)*grip*.014*lift;
+          o.rotation.z+=Math.sin(now*.00113+sign)*.009*lift;
+        }
         fingers.visible=turn>.54;
         fingers.position.y=-Math.max(0,(1-turn)*2.6);
       }
     }
-    if(cue?.pitch!=null||cue?.turn!=null)anims.push(draw);
+    if(cue?.pitch!=null||cue?.turn!=null||isHand&&!home)anims.push(draw);
     else draw(0);
   }
   function privateCards(ids,pair){
     const width=layout.rival*1.42;
     ids.forEach((id,i)=>deal(id,.5+(i-.5)*width/layout.w,.811,width,(.5-i)*.15,pair?.[i],5+i*3,i));
   }
-  function build(old,change){
+  // The player leans over the rail with both elbows above the felt. Match
+  // projected handoff points to the card flight while the live joints move.
+  function sit(p,seat,loc){
+    const {state,plan}=view;
+    const key=[p.avatar,p.outfit,prefs.deck].join(':');
+    let entry=figures.get(seat);
+    if(!entry||entry.key!==key){
+      entry?.dispose();
+      entry={key,...seatedPlayer(p,seat,prefs.deck)};
+      figures.set(seat,entry);
+    }
+    const [x,y]=loc.rail;
+    const z=point(x,y).z+layout.chip*.32;
+    const k=loc.body*(1-z/distance)/3.22;
+    const body=entry.group;entry.root.visible=p.last!=='Left';
+    body.position.copy(screen(x,y,z));body.position.y+=k*1.411;
+    body.scale.setScalar(k);
+    body.rotation.y=Math.atan((.5-x)*layout.w/distance)+loc.sign*(loc.close ? .68:.38);
+    body.rotation.x=.055;
+    live.add(body);
+    shadow(x+loc.sign*.024,y+.032,loc.body*.97,loc.body*.48);
+    const cue=plan?.holes[seat][1];
+    const take=cue?.pitch==null?null:cue.pitch+FLIGHT+35;
+    const show=plan?.holes[seat][0]?.turn;
+    const paid=plan?.wagers?.moves.find(m=>m.seat===seat);
+    const active=state.actor===seat;
+    const discard=plan?.discards.includes(seat);
+    const target=layout.seats[state.actor]?.pos[0]??.5;
+    const gaze=active?0:Math.max(-1,Math.min(1,(target-x)*1.34));
+    const won=state.result?.awards.some(a=>a.seat===seat);
+    anims.push((ms,now)=>{
+      let holding=p.folded||p.revealed?0:progress(ms,take,245);
+      if(show!=null)holding=1-progress(ms,show,135);
+      if(discard)holding=1-progress(ms,0,170);
+      const push=paid?Math.sin(progress(ms,paid.start,410)*Math.PI):0;
+      entry.pose({time:BDB.reduced?0:now,active,gaze,holding,push,folded:p.folded,won:won&&ms>=(plan?.prize??0)});
+    });
+    return {at:take,position:screen(x+loc.sign*(loc.close ? .15:.09)*loc.body/layout.w,y-.147*loc.body/layout.h,z+k*1.15)};
+  }
+  function foldCards(start,seat){
+    for(let i=0;i<2;i++){
+      const o=cardObject(-1);
+      const end=point(layout.deck[0]+.071,layout.deck[1]-.064,5+i*2);
+      const from=start||screen(.5+(i-.5)*layout.hole*.81/layout.w,.86,distance*.34);
+      anims.push(ms=>{
+        const t=progress(ms,i*55,400);
+        o.visible=t<1;
+        if(!o.visible)return;
+        o.position.lerpVectors(from,end,t*t*(3-2*t));
+        o.position.y+=Math.sin(Math.PI*t)*layout.chip*1.9;
+        o.rotation.set(-tilt*t,0,(i-.5)*.55+t*(seat%2?-1:1)*1.81);
+        o.scale.setScalar(mix(start?layout.rival:layout.hole*.67,layout.rival,t)*(1-progress(t,.78,.22)));
+      });
+    }
+  }
+  function pot(state,plan){
+    const {chip}=layout;
+    const total=state.result?.pot??state.pot;
+    if(!total)return;
+    const moves=plan?.wagers?.moves||[];
+    let amount=total-moves.reduce((n,m)=>n+m.amount,0);
+    // Update the physical stacks only as each set of chips arrives.
+    for(let i=0;i<=moves.length;i++){
+      const start=live.children.length;
+      if(amount>0)stack(...potSpot(layout),amount,chip*.73,3,-1);
+      const items=live.children.slice(start);
+      const begin=moves[i-1]?.end??0,end=moves[i]?.end??Infinity;
+      if(moves.length||plan?.prize!=null){
+        anims.push(ms=>{
+          const visible=ms>=begin&&ms<end&&(plan.prize==null||ms<plan.prize+355);
+          for(const o of items)o.visible=visible;
+        });
+      }
+      amount+=moves[i]?.amount??0;
+    }
+    for(const move of moves)move.tokens.forEach(({index,count},i)=>{
+      const d=chip*.91;
+      const token=chips(.5,.5,index,d,count,true),shade=shadow(.5,.5,d*1.48,d*1.48);
+      anims.push(ms=>{
+        const pose=wagerPose(layout,view.me,move,i,move.tokens.length,ms);
+        token.visible=shade.visible=pose.visible;
+        if(!pose.visible)return;
+        const {x,y,lift,spin}=pose;
+        const size=d*plane(x,y).factor;
+        token.scale.setScalar(size);
+        token.position.copy(point(x,y,1+d*(.068*count+lift)));
+        token.rotation.set(Math.PI/2-tilt+lift*.34,spin,lift*.2);
+        shade.position.copy(point(x+.002,y+.004,1.3));
+        shade.scale.set(size*(1.44+lift*.34),size*(1.44+lift*.34),1);
+      });
+    });
+  }
+  function build(){
     live.clear();
     const {w,h,seats,chip,rival,deck,center,portrait,gap}=layout;
     deckWidth=Math.min(h*.132,w*(portrait ? 0.102:.066));
@@ -224,6 +335,7 @@ export function createScene(canvas){
     pack.scale.setScalar(deckWidth*plane(...deck).factor);
     shadow(...deck,deckWidth*1.5,deckWidth*2.24);
     if(home){
+      figures.forEach(actor=>actor.dispose());figures.clear();
       for(const [x,y,values] of [[.218,.85,[9,6,3]],[.778,.85,[5,9,4]],[.725,.454,[4,6]],[.225,.49,[3,4]]]){
         if(portrait&&y<.7)continue;
         values.forEach((n,i)=>chips(x+(i-1)*chip*1.06/w,y+(i%2)*.021,(n+i)%6,chip*1.32,n));
@@ -231,51 +343,36 @@ export function createScene(canvas){
       privateCards([51,38],null);return;
     }
     const {state,me,plan}=view;
-    const newHand=!old||old.hand!==state.hand;
-    const pot=state.pot||state.result?.pot||0;
-    if(pot)stack(.5-chip/w*3.05,layout.pot[1],pot,chip*.59,2);
+    pot(state,plan);
     for(let i=0;i<state.board.length;i++){
       const [u,v]=layout.board[i];
       deal(state.board[i],u,v,gap*.89,0,plan?.board[i],6);
     }
-    const previous=old?.players||[];
     for(let seat=0;seat<state.players.length;seat++){
       const p=state.players[seat],loc=seats[seat];
-      if(p.stack&&seat!==me&&!p.revealed){
-        const [u,v]=loc.cards;
-        const direction=u>.5?1:-1;
-        const edge=Math.abs(u-.5)>.26;
-        if(!portrait||seat===state.button&&!edge)stack(u+direction*rival*1.32/w-(direction<0?chip*.46/w:0),v+.02,p.stack,chip*.64,2);
-      }
       if(seat===me){
-        if(!portrait)stack(.245,.817,p.stack,chip*1.1);
+        if(plan?.discards.includes(seat))foldCards(null,seat);
+        if(!portrait)stack(...loc.bank,p.stack,chip*1.07);
         if(p.hole.length===2&&!p.folded)privateCards(p.hole,plan?.holes[seat]);
-      }else if(p.hole.length===2&&!p.folded){
-        const [cx,cy]=loc.cards;
-        for(let j=0;j<2;j++){
-          const id=p.hole[j],d=rival*(id<0 ? 1 : 1.08);
-          deal(id,cx+(j-.5)*(id<0 ? .63 : 1.04)*d/w,cy,d,(.5-j)*.20,plan?.holes[seat][j],4+2*j);
-        }
-      }
-      if(p.bet>0){
-        const [u,v]=loc.bet;
-        stack(u,v,p.bet,chip*.68,1);
-        if(change&&!newHand&&p.bet>previous[seat]?.bet){
-          const token=chips(u,v,1,chip*.71,1,true);
-          const target=token.position.clone(),origin=point(...loc.pos,10);
-          anims.push(ms=>{
-            const t=progress(ms,0,320);
-            token.position.lerpVectors(origin,target,ease(t));
-            token.position.z+=Math.sin(t*Math.PI)*chip;
-            token.rotation.z=5*t;token.visible=t<1;
-          });
+      }else{
+        const hand=sit(p,seat,loc);
+        if(plan?.discards.includes(seat))foldCards(hand.position,seat);
+        if(p.stack&&!p.revealed&&!portrait)stack(...loc.bank,p.stack,chip*.79,2,loc.sign||-1);
+        if(p.hole.length===2&&!p.folded){
+          const [cx,cy]=loc.cards;
+          for(let j=0;j<2;j++){
+            const cue=plan?.holes[seat][j],id=p.hole[j];
+            if(id<0&&cue?.pitch==null)continue;
+            const d=rival*(id<0 ? 1:1.09);
+            deal(id,cx+(j-.5)*(id<0 ? .63:1.04)*d/w,cy,d,(.5-j)*.2,cue,5+2*j,null,hand);
+          }
         }
       }
       if(seat===state.button)chips(...loc.dealer,-1,chip*.86,1);
     }
     if(plan?.prize!=null){
       for(const award of state.result.awards){
-        const origin=point(...layout.pot,18);
+        const origin=point(...potSpot(layout),18);
         const to=award.seat===me?[.26,.84]:seats[award.seat].pos;
         for(let i=0;i<12;i++){
           const token=chips(.5,center,1+i%5,chip*.94,1,true);
@@ -296,13 +393,20 @@ export function createScene(canvas){
     }
   }
   function show(data){
-    const nextKey=[data.layout.w,data.layout.h,data.lobby,data.prefs.felt].join(':');
+    const nextKey=[data.layout.w,data.layout.h,data.lobby,data.prefs.felt,data.layout.seats.length].join(':');
     layout=data.layout;view=data;prefs=data.prefs;home=data.lobby;
     anims=[];
     if(baseKey!==nextKey){baseKey=nextKey;rebuild()}
-    build(data.previous,!!data.plan);
-    return ms=>{
-      for(const draw of anims)draw(ms);
+    build();
+    return (ms,now=performance.now())=>{
+      for(const draw of anims)draw(ms,now);
+      if(!home&&!BDB.reduced){
+        // A small seated point-of-view shift keeps the nearby rail and
+        // hands moving against the room, with the board steady and legible.
+        camera.position.x=Math.sin(now*.00069)*layout.chip*.158;
+        camera.position.y=Math.sin(now*.00111)*layout.chip*.087;
+        camera.lookAt(0,0,0);
+      }else{camera.position.x=camera.position.y=0;camera.rotation.set(0,0,0)}
       renderer.render(scene,camera);
     };
   }

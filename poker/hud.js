@@ -76,6 +76,7 @@ export function seats(v,me,L,connections,localWins){
     const b=hero?$('hero'):el('div','seat');
     b.dataset.seat=String(i);
     if(!hero){
+      b.style.setProperty('--body',pos.body+'px');
       b.toggleAttribute('data-center',pos.pos[0]===.5);
       b.setAttribute('role','button');b.tabIndex=0;
       b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();b.click()}}
@@ -96,9 +97,7 @@ export function seats(v,me,L,connections,localWins){
       const marker=el('span','wager',money(p.bet));
       const [x,y]=pos.bet;
       const direction=x<.5?1:-1;
-      if(L.portrait&&Math.abs(y-.343)<.01)locate(marker,[x+direction*.037,y-.018]);
-      else if(L.portrait&&Math.abs(y-.32)<.01)locate(marker,[x+.02,y-.023]);
-      else locate(marker,[x+direction*(L.portrait ? .065 : .032),y+.005]);
+      locate(marker,[x+direction*(hero ? .031:0),y]);
       group.append(marker);
     }
   }
