@@ -457,3 +457,70 @@ dialog::backdrop{background:#05070bb5;backdrop-filter:blur(6px)}
   #app.playing #strength{width:24%;padding:5px 3px;gap:2px}
   #app.playing #strength b{line-height:1.08;overflow-wrap:anywhere}
 }
+
+/* Lobby chips and player directory. */
+#balance{gap:11px;min-height:46px;padding:6px 18px 6px 9px;border-radius:26px;background:linear-gradient(#102f2c,#071c1d);border-color:#d6af68;box-shadow:inset 0 1px 3px #ebdaa838,0 4px 9px #040c0f85;white-space:nowrap}
+#balance i{width:31px;height:31px;border-radius:50%;border:1px solid #f6d985;box-shadow:0 2px #865121,inset 0 0 0 1px #684316;background:radial-gradient(circle,#f0c676 33%,#87551f 35%,#f2bb54 41%,transparent 43%),repeating-conic-gradient(#f9dda2 0 19deg,#9f5727 20deg 30deg)}
+#balance span{font-size:14px;font-weight:900;color:#f1e4c8}
+#balance strong{font:1000 24px/1 var(--f-body);color:#ffe4a1;font-variant-numeric:tabular-nums}
+#people{position:absolute;top:100px;left:2%;min-height:39px;padding:4px 12px;gap:8px;background:#0e1219ed;font-size:14px;box-shadow:0 3px 8px #02030885}
+#people.offered{border-color:var(--gold);color:var(--gold)}
+.presence-dot{width:8px;height:8px;display:block;background:#b6ad9e;border-radius:50%}
+.connected .presence-dot{background:#83e5bb;box-shadow:0 0 7px #54d89f99}
+.roster-faces{display:flex;align-items:center;padding-left:5px}
+.roster-faces:empty{display:none}
+.roster-faces .avatar{width:29px;margin-left:-7px;border-width:1px}
+#content .restore-options{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.restore-options button{font-size:14px;padding-inline:4px}
+.restore-options .primary{grid-column:1/-1}
+.lounge-list{border-block:var(--edge);padding:9px 0;display:grid;gap:8px;margin:3px 0}
+.roster-heading,.lounge-player{display:flex;align-items:center;gap:9px}
+.roster-heading{justify-content:space-between}
+#content .roster-heading .text-button{font-size:13px;min-height:29px}
+.roster{max-height:min(31vh,275px);overflow:auto;overscroll-behavior:contain}
+.roster:empty{display:none}
+.lounge-player{padding:8px 3px;min-height:54px}
+.lounge-player+.lounge-player{border-top:var(--edge)}
+.lounge-player .avatar{width:41px}
+.person-info{min-width:0;flex:1}
+.person-info>*{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.person-info span{margin-top:2px;font-size:12px;color:var(--faint)}
+#content .lounge-player button{min-height:36px;padding-inline:10px;font-size:14px;margin:0}
+#content .listing{display:flex;align-items:center;font-size:13px;margin:6px 0 10px;cursor:pointer}
+.listing input{width:18px;min-width:18px;height:18px;margin:0;accent-color:var(--gold)}
+#modal[data-page=online] .flex button{margin:0;font-size:16px;min-height:46px;padding-inline:9px}
+@media(max-width:760px){
+  #balance{gap:7px;padding:5px 13px 5px 7px;min-height:39px}
+  #balance i{width:25px;height:25px}
+  #balance span{font-size:12px}
+  #balance strong{font-size:19px}
+  #people{left:12px;top:74px;padding:4px 8px;font-size:12px;min-height:31px}
+  .roster-faces .avatar{width:24px}
+  #wardrobe{width:42px;min-height:38px;padding:0}
+  #content .lounge-player button{font-size:13px;padding-inline:7px}
+  .lounge-player{gap:6px}
+  .lounge-player .avatar{width:34px}
+}
+@media(max-aspect-ratio:1/1){
+  #people{left:12px;bottom:3%;top:auto}
+  #play{top:57%;width:min(76%,312px)}
+}
+@media(max-height:540px) and (orientation:landscape){
+  #people{top:57px;left:12px;font-size:11px;padding:2px 8px;min-height:28px}
+  #balance{min-height:29px;gap:7px;padding:3px 10px}
+  #balance i{width:20px;height:20px}
+  #balance strong{font-size:16px}
+  #balance span{font-size:12px}
+}
+@media(max-width:360px){
+  .roster-faces .avatar:nth-child(n+2){display:none}
+  #balance strong{font-size:17px}
+  #balance span{font-size:11px}
+  #modal[data-page=online] .flex button{font-size:14px}
+}
+#people:has(.player-preview){flex-wrap:wrap;justify-content:flex-start;width:190px;padding:8px 12px}
+#people .player-preview{width:100%;font-size:12px;color:#e6dac1;letter-spacing:0;text-align:left;text-transform:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:875px),(max-height:560px){
+  #people .player-preview{display:none}
+  #people:has(.player-preview){width:auto;flex-wrap:nowrap;padding:4px 9px}
+}

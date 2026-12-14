@@ -56,7 +56,7 @@ export function payout(v,me,promotion,animate){
 
 export function departure(p,hosting,solo){
   const bet=p.total?money(p.total)+' already in the pot stays there. ':'';
-  const stack=p.stack?'You give up your '+money(p.stack)+' stack. ':'';
+  const stack=p.stack?'You keep '+money(p.stack)+' in your chip balance. ':'';
   const end=hosting?'As host, you’ll end the table for everyone.':solo?'This clears your offline save.':'You can’t rejoin this table.';
   return bet+stack+end;
 }

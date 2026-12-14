@@ -32,7 +32,8 @@ class FakeNetwork {
 
 const wait = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 const settings = { small: 10, big: 20 };
-const person = (n) => ({ name: `Player ${n}`, avatar: n % 17, color: n % 8, wins: 0 });
+const person = (n, buyIn) => ({ name: `Player ${n}`, avatar: n % 17, color: n % 8, wins: 0,
+  ...(buyIn === undefined ? {} : { buyIn }) });
 const last = (events, status) => events.filter(event => !status || event.status === status).at(-1);
 
 test('createCode is a fresh 32-character lowercase hex invite', () => {
@@ -100,6 +101,48 @@ test('a host reload restores state and guests rejoin the same seats', async () =
     globalThis.sessionStorage = hostStorage; const reloaded = []; host = connect({ role: 'host', code, local: network.transport(), onUpdate: event => reloaded.push(event) });
     await wait(40); assert.equal(last(reloaded, 'connected').seat, 0); assert.equal(last(guestEvents, 'connected').seat, 1); assert.deepEqual(last(guestEvents, 'connected').view, before);
   } finally { guest.close(); host.close(); globalThis.sessionStorage = oldStorage; }
+});
+
+test('distinct buy-ins seed each seat and survive a guest reconnect', async () => {
+  const previous = globalThis.sessionStorage; const network = new FakeNetwork(); const code = createCode();
+  const stores = [new MemoryStorage(), new MemoryStorage(), new MemoryStorage()]; const events = [[], [], []]; const clients = [];
+  const buyIns = [60000, 10000, 59750];
+  try {
+    for (let i = 0; i < 3; i += 1) {
+      globalThis.sessionStorage = stores[i];
+      clients.push(connect({ role: i ? 'join' : 'host', code, profile: person(i, buyIns[i]), settings: i ? undefined : settings,
+        local: network.transport(), onUpdate: event => events[i].push(event) }));
+      await wait(20);
+    }
+    assert.equal(clients[0].submit({ type: 'start' }), true); await wait(35);
+    assert.deepEqual(last(events[0], 'connected').profiles.slice(0, 3).map(item => item.buyIn), buyIns);
+    for (const eventList of events) {
+      const view = last(eventList, 'connected').view;
+      assert.deepEqual(view.players.map(player => player.stack + player.total), buyIns);
+    }
+    clients[2].close(); await wait(10);
+    globalThis.sessionStorage = stores[2]; const rejoined = [];
+    clients[2] = connect({ role: 'join', code, local: network.transport(), onUpdate: event => rejoined.push(event) });
+    await wait(45);
+    assert.equal(last(rejoined, 'connected').seat, 2);
+    assert.equal(last(rejoined, 'connected').profiles[2].buyIn, 59750);
+    assert.deepEqual(last(rejoined, 'connected').view.players.map(player => player.stack + player.total), buyIns);
+  } finally { clients.forEach(client => client.close()); globalThis.sessionStorage = previous; }
+});
+
+test('invalid buy-ins never enter the signed lobby', async () => {
+  const previous = globalThis.sessionStorage; const network = new FakeNetwork(); const code = createCode();
+  const hostEvents = [], guestEvents = [];
+  let host, guest;
+  try {
+    globalThis.sessionStorage = new MemoryStorage();
+    host = connect({ role: 'host', code, profile: person(0), settings, local: network.transport(), onUpdate: event => hostEvents.push(event) });
+    globalThis.sessionStorage = new MemoryStorage();
+    guest = connect({ role: 'join', code, profile: person(1, 0), local: network.transport(), onUpdate: event => guestEvents.push(event) });
+    await wait(35);
+    assert.equal(last(guestEvents, 'error').message, 'Profile required');
+    assert.equal(last(hostEvents).connected[1], false);
+  } finally { guest?.close(); host?.close(); globalThis.sessionStorage = previous; }
 });
 
 test('a guest winner decides whether to show; the host and stale messages cannot force a reveal',async()=>{
@@ -188,8 +231,10 @@ test('guest leave is authenticated, permanent, and removes the guest save', asyn
   const guest = connect({ role: 'join', code, profile: person(1), local: network.transport(), onUpdate: event => guestEvents.push(event) });
   try {
     await wait(35); assert.equal(host.submit({ type: 'start' }), true); await wait(20);
+    const cashOut = last(guestEvents, 'connected').view.players[1].stack;
     assert.equal(guest.leave(), true); assert.equal(guest.leave(), false); await wait(30);
     assert.equal(last(guestEvents, 'left').status, 'left');
+    assert.equal(last(guestEvents, 'left').cashOut, cashOut);
     assert.equal(last(hostEvents, 'connected').connected[1], false);
     assert.equal(last(hostEvents, 'connected').view.players[1].last, 'Left');
     assert.equal(guestStorage.getItem(`velvet-ace-poker:v1:join:${code}`), null);
@@ -228,8 +273,10 @@ test('host leave ends a multi-seat hand with final guest views', async () => {
       await wait(20);
     }
     assert.equal(clients[0].submit({ type: 'start' }), true); await wait(20);
+    const cashOut = last(events[0], 'connected').view.players[0].stack;
     assert.equal(clients[0].leave(), true); await wait(40);
     assert.equal(last(events[0], 'ended').status, 'ended');
+    assert.equal(last(events[0], 'ended').cashOut, cashOut);
     assert.equal(last(events[1], 'ended').status, 'ended'); assert.equal(last(events[2], 'ended').status, 'ended');
     assert.equal(last(events[1], 'ended').view.street, 'result'); assert.equal(last(events[2], 'ended').view.street, 'result');
   } finally { clients.forEach(client => client.close()); globalThis.sessionStorage = previous; }
@@ -245,16 +292,19 @@ test('turn clock folds to a bet, checks a free option and restarts after dealing
     await wait(45);
     t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
     assert.ok(host.submit({type:'start'}));
+    await new Promise(resolve=>setImmediate(resolve));
     t.mock.timers.tick(32999);
     assert.equal(last(events).view.actor,0);
     t.mock.timers.tick(1);
     assert.equal(last(events).view.result.awards[0].seat,1);
     t.mock.timers.tick(6001);
     assert.ok(host.submit({type:'next'}));
+    await new Promise(resolve=>setImmediate(resolve));
     assert.equal(last(events).turnRemaining,33000);
     t.mock.timers.tick(33000);
     assert.equal(last(events).view.result.awards[0].seat,0);
     assert.ok(host.submit({type:'next'}));
+    await new Promise(resolve=>setImmediate(resolve));
     assert.ok(host.submit({type:'call'}));
     assert.equal(last(events).view.actor,1);
     t.mock.timers.tick(30000);
@@ -289,4 +339,138 @@ test('a failed guest forfeit keeps the seat, pairing, bets and original clock in
     assert.equal(last(h).view.result.champion,0);
     assert.ok(original.turnAt>0);
   }finally{guest.close();host.close();globalThis.sessionStorage=previous}
+});
+
+test('disconnected chips are removed before the next deal, including after a late reconnect',async()=>{
+  const previous=globalThis.sessionStorage,network=new FakeNetwork(),code=createCode();
+  const stores=[new MemoryStorage(),new MemoryStorage(),new MemoryStorage()];
+  const events=[[],[],[]],clients=[];
+  const failed=[];
+  const register=i=>{
+    globalThis.sessionStorage=stores[i];
+    const local=network.transport();
+    const join=local.join;
+    local.join=(id,onError)=>{failed[i]=onError;return join(id)};
+    return connect({role:i?'join':'host',code,profile:person(i),settings:i?undefined:{small:50,big:100},
+      local,onUpdate:e=>events[i].push(e)});
+  };
+  try{
+    for(let i=0;i<3;i++){clients.push(register(i));await wait(25)}
+    assert.ok(clients[0].submit({type:'start'}));await wait(15);
+    const amount=last(events[1]).view.players[1].stack;
+    assert.equal(amount,9950);
+    clients[1].close();await wait(12);
+    assert.ok(clients[0].submit({type:'call'}));
+    assert.ok(clients[0].submit({type:'skip'}));
+    await wait(20);
+    assert.ok(clients[2].submit({type:'check'}));await wait(20);
+    assert.equal(last(events[0]).view.actor,2);
+    assert.ok(clients[2].submit({type:'fold'}));await wait(22);
+    assert.equal(last(events[0]).view.result.awards[0].seat,0);
+    for(const i of [0,2]){
+      failed[i]({peerId:'fake-2'});
+      assert.equal(last(events[i]).status,'connected');
+    }
+    assert.ok(clients[0].submit({type:'next'}));await wait(30);
+    const next=last(events[0]).view;
+    assert.equal(next.hand,2);
+    assert.equal(next.players[1].last,'Left');
+    assert.equal(next.players[1].stack+next.players[1].total,0);
+    assert.equal(next.players.reduce((sum,p)=>sum+p.stack+p.total,0)+amount,30000);
+    clients[0].close();await wait(15);
+    clients[0]=register(0);await wait(45);
+    clients[1]=register(1);await wait(55);
+    assert.equal(last(events[1]).status,'left');
+    assert.equal(last(events[1]).cashOut,9950);
+    assert.equal(last(events[0]).connected[1],false);
+    assert.equal(clients[1].submit({type:'call'}),false);
+  }finally{clients.forEach(c=>c.close());globalThis.sessionStorage=previous}
+});
+
+test('a still connected tab without ownership of its chips cannot fund a later blind',async()=>{
+  const previous=globalThis.sessionStorage,network=new FakeNetwork(),code=createCode(),events=[],clients=[];
+  let owns=true;
+  try{
+    for(let i=0;i<3;i++){
+      globalThis.sessionStorage=new MemoryStorage();
+      clients.push(connect({role:i?'join':'host',code,profile:person(i),settings:i?undefined:settings,
+        local:network.transport(),canPost:()=>i!==1||owns,onUpdate:v=>{if(!i)events.push(v)}}));
+      await wait(23);
+    }
+    assert.ok(clients[0].submit({type:'start'}));await wait(15);
+    assert.ok(clients[0].submit({type:'call'}));await wait(15);
+    assert.ok(clients[1].submit({type:'fold'}));await wait(15);
+    assert.ok(clients[2].submit({type:'fold'}));await wait(15);
+    owns=false;
+    assert.ok(clients[0].submit({type:'next'}));await wait(25);
+    assert.equal(last(events).view.hand,1);
+    clients[1].close();await wait(25);
+    assert.equal(last(events).view.hand,2);
+    assert.equal(last(events).view.players[1].stack,0);
+    assert.equal(last(events).view.players[1].bet,0);
+  }finally{clients.forEach(c=>c.close());globalThis.sessionStorage=previous}
+});
+
+test('a second deal attempt invalidates earlier approvals and cancels the previous blind',async()=>{
+  const previous=globalThis.sessionStorage,network=new FakeNetwork(),code=createCode(),events=[],clients=[];
+  const owns=[true,true,true],holds=[],cancelled=[];
+  try{
+    for(let i=0;i<3;i++){
+      globalThis.sessionStorage=new MemoryStorage();
+      clients.push(connect({role:i?'join':'host',code,profile:person(i),settings:i?undefined:settings,
+        local:network.transport(),canPost:()=>owns[i],
+        reservePost:(hand,ticket,blind)=>{holds.push({i,hand,ticket,blind});return true},
+        cancelPost:ticket=>cancelled.push(ticket),onUpdate:v=>{if(!i)events.push(v)}}));
+      await wait(22);
+    }
+    assert.ok(clients[0].submit({type:'start'}));await wait(15);
+    assert.ok(clients[0].submit({type:'call'}));await wait(15);
+    assert.ok(clients[1].submit({type:'fold'}));await wait(15);
+    assert.ok(clients[2].submit({type:'fold'}));await wait(15);
+    holds.length=0;owns[2]=false;
+    assert.ok(clients[0].submit({type:'next'}));await wait(15);
+    assert.equal(holds[0].i,1);
+    owns[1]=false;owns[2]=true;
+    assert.ok(clients[0].submit({type:'next'}));await wait(15);
+    assert.equal(last(events).view.hand,1);
+    assert.ok(cancelled.includes(holds[0].ticket));
+    assert.notEqual(holds[1].ticket,holds[0].ticket);
+    assert.equal(holds[1].i,2);
+    assert.equal(holds[1].blind,settings.small);
+    owns[1]=true;
+    assert.ok(clients[0].submit({type:'next'}));await wait(25);
+    assert.equal(last(events).view.hand,2);
+    assert.equal(last(events).view.players[2].bet,holds[1].blind);
+  }finally{clients.forEach(client=>client.close());globalThis.sessionStorage=previous}
+});
+
+test('first deal needs ownership and reservation approval, even after lobby compaction',async()=>{
+  const previous=globalThis.sessionStorage,network=new FakeNetwork(),code=createCode(),events=[],clients=[];
+  let owns=false,approve=false;
+  const reservations=[];
+  try{
+    for(let i=0;i<4;i++){
+      globalThis.sessionStorage=new MemoryStorage();
+      clients.push(connect({role:i?'join':'host',code,profile:person(i),settings:i?undefined:{small:50,big:100},
+        local:network.transport(),canPost:()=>i!==2||owns,
+        reservePost:(hand,ticket,blind)=>{if(i===2)reservations.push([hand,blind]);return i!==2||approve},
+        onUpdate:v=>{if(!i)events.push(v)}}));
+      await wait(22);
+    }
+    clients[1].close();await wait(12);
+    assert.ok(clients[0].submit({type:'start'}));await wait(15);
+    assert.equal(last(events).view,null);
+    assert.deepEqual(reservations,[]);
+    owns=true;
+    assert.ok(clients[0].submit({type:'start'}));await wait(15);
+    assert.equal(last(events).view,null);
+    assert.deepEqual(reservations,[[0,50]]);
+    approve=true;
+    assert.ok(clients[0].submit({type:'start'}));await wait(25);
+    const v=last(events).view;
+    assert.equal(v.hand,1);
+    assert.equal(v.players[1].name,'Player 2');
+    assert.equal(v.players[1].bet,50);
+    assert.equal(v.players[2].bet,100);
+  }finally{clients.forEach(client=>client.close());globalThis.sessionStorage=previous}
 });

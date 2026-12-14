@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <title>Velvet Ace · Texas Hold’em · BDB Games</title>
-<meta name="description" content="A private casino lounge for no-limit Texas Hold’em. Sit down with friends or play against the computer, with $10,000 in play chips for every seat.">
+<meta name="description" content="A private casino lounge for no-limit Texas Hold’em. Sit down with friends or play against the computer, with one chip balance for poker and your wardrobe.">
 <link rel="icon" href="ace.svg">
 <link rel="stylesheet" href="../kart/vendor/fonts/fonts.css">
 <link rel="stylesheet" href="../assets/kit.css">
@@ -59,9 +59,12 @@
           <button id="online" class="green"><svg><use href="#users"/></svg>Play online</button>
         </div>
         <button class="text-button" id="resume" hidden>Resume offline table</button>
-        <div class="buyin">$10,000 in play chips <i>♦</i> 2–6 players</div>
+        <button id="balance" title="Chip balance and saved games">
+          <i aria-hidden="true"></i><span id="balance-note">Your chips</span><strong id="wallet"></strong>
+        </button>
       </div>
-      <button id="wardrobe"><svg><use href="#hanger"/></svg><span>Wardrobe</span><strong id="wallet"></strong></button>
+      <button id="people" aria-label="Online players and invitations">Who’s online</button>
+      <button id="wardrobe" aria-label="Wardrobe"><svg><use href="#hanger"/></svg><span>Wardrobe</span></button>
       <button class="rank-link" id="ranks"><svg><use href="#cup"/></svg>Ranks</button>
     </div>
     <section id="hud" hidden aria-label="Players and cards">

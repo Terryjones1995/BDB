@@ -2,7 +2,8 @@
 
 import { evaluate as evaluateHand } from './evaluate.mjs';
 
-const STARTING_STACK = 10_000;
+export const STARTING_STACK = 10_000;
+export const MAX_BUY_IN = Math.floor(Number.MAX_SAFE_INTEGER / 6);
 const MAX_PLAYERS = 6;
 const CARD_COUNT = 52;
 const STREETS = new Set(['preflop', 'flop', 'turn', 'river', 'result']);
@@ -435,10 +436,17 @@ function advanceAfterForfeit(state, seat) {
   return state;
 }
 
-export function newGame(profiles, settings, random = randomFloat) {
+export function newGame(profiles, settings, random = randomFloat, stacks) {
   if (!Array.isArray(profiles) || profiles.length < 2 || profiles.length > MAX_PLAYERS
     || !profiles.every(validProfileInput) || !validSettings(settings) || typeof random !== 'function') return null;
-  return initHand(profiles, settings, 1, 0, random);
+  const bankrolls = stacks === undefined ? profiles.map(() => STARTING_STACK) : stacks;
+  if (!Array.isArray(bankrolls) || bankrolls.length !== profiles.length) return null;
+  for (let seat = 0; seat < bankrolls.length; seat += 1) {
+    const stack = bankrolls[seat];
+    if (!Object.hasOwn(bankrolls, seat) || !Number.isSafeInteger(stack)
+      || stack <= 0 || stack > MAX_BUY_IN) return null;
+  }
+  return initHand(profiles, settings, 1, 0, random, bankrolls);
 }
 
 export function legal(state, seat = state?.actor) {

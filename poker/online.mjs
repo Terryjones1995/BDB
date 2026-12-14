@@ -1,5 +1,5 @@
 import { openTransport } from '../chess/net.js';
-import { forfeit, isValid, legal, newGame, play, validView, viewFor } from './rules.mjs';
+import { forfeit, isValid, legal, MAX_BUY_IN, newGame, play, STARTING_STACK, validView, viewFor } from './rules.mjs';
 
 const CODE = /^[0-9a-f]{32}$/;
 const MAX_SEATS = 6;
@@ -31,17 +31,50 @@ export function createCode() { return randomToken(); }
 const validInt = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 const validProfile = value => isRecord(value) && typeof value.name === 'string' && value.name.length >= 1 && value.name.length <= 16
   && validInt(value.avatar, 0, 16) && validInt(value.color, 0, 7) && validInt(value.wins, 0, 10000000)
-  && (value.outfit === undefined || validInt(value.outfit, 0, 255));
-const profile = value => validProfile(value) ? { name: value.name, avatar: value.avatar, color: value.color, wins: value.wins, outfit: value.outfit ?? 0 } : null;
+  && (value.outfit === undefined || validInt(value.outfit, 0, 255))
+  && (value.buyIn === undefined || validInt(value.buyIn, 1, MAX_BUY_IN));
+const profile = value => {
+  if (!validProfile(value)) return null;
+  const result = { name: value.name, avatar: value.avatar, color: value.color, wins: value.wins, outfit: value.outfit ?? 0 };
+  if (value.buyIn !== undefined) result.buyIn = value.buyIn;
+  return result;
+};
+const engineProfile = value => ({ name: value.name, avatar: value.avatar, color: value.color, wins: value.wins, outfit: value.outfit });
+const declaredBuyIn = value => value?.buyIn ?? STARTING_STACK;
 const validSettings = value => isRecord(value) && validInt(value.small, 1, 10000) && validInt(value.big, 1, 10000) && value.small < value.big;
 const settings = value => validSettings(value) ? { small: value.small, big: value.big } : null;
 
 function validState(value) { try { return isRecord(value) && jsonSizeOk(value) && isValid(value); } catch { return false; } }
 function validViewSnapshot(value, seat) { try { return isRecord(value) && jsonSizeOk(value) && validView(value, seat); } catch { return false; } }
+function validEconomyView(value, profiles, seat) {
+  try {
+    if (!validViewSnapshot(value, seat) || !Array.isArray(profiles) || profiles.length !== value.players.length
+      || profiles.some(item => !validProfile(item))) return false;
+    const initialTotal = profiles.reduce((sum, p) => sum + declaredBuyIn(p), 0);
+    let represented = 0, departed = 0;
+    for (const player of value.players) {
+      const chips = player.stack + player.total;
+      if (!Number.isSafeInteger(chips)) return false;
+      represented += chips;
+      if (player.last === 'Left') departed += 1;
+    }
+    if (!Number.isSafeInteger(represented) || represented > initialTotal || (!departed && represented !== initialTotal)) return false;
+    if (value.street !== 'result' && value.players.reduce((sum, player) => sum + player.total, 0) !== value.pot) return false;
+    return true;
+  } catch { return false; }
+}
+function stableSeats(previous, profiles) {
+  return previous.length === profiles.length && previous.every((player, i) => {
+    const other=profiles[i];
+    return player && other && player.name===other.name && player.avatar===other.avatar
+      && player.color===other.color && player.outfit===(other.outfit??0)
+      && declaredBuyIn(player)===declaredBuyIn(other);
+  });
+}
 function validActionShape(action) {
   if (!isRecord(action) || typeof action.type !== 'string') return false;
   if (['fold', 'check', 'call', 'allin', 'start', 'next', 'skip'].includes(action.type)) return Object.keys(action).length === 1;
-  if (action.type === 'raise') return Object.keys(action).length === 2 && validInt(action.to, 1, 100000000);
+  if (action.type === 'raise') return Object.keys(action).length === 2 && validInt(action.to, 1, Number.MAX_SAFE_INTEGER);
   if (action.type === 'show' || action.type === 'muck') return Object.keys(action).length === 2 && validInt(action.seat, 0, MAX_SEATS - 1);
   return false;
 }
@@ -68,7 +101,7 @@ function sameToken(a, b) {
 }
 function hasPeer(room, id) { try { return room.peers().includes(id); } catch { return true; } }
 
-export function connect({ role, code, profile: suppliedProfile, settings: suppliedSettings, local, onUpdate, onChat }) {
+export function connect({ role, code, profile: suppliedProfile, settings: suppliedSettings, local, onUpdate, onChat, canPost = () => true, reservePost = () => true, cancelPost = () => {} }) {
   const host = role === 'host';
   const callback = typeof onUpdate === 'function' ? onUpdate : () => {};
   const chatCallback = typeof onChat === 'function' ? onChat : () => {};
@@ -84,28 +117,35 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
   let lastSeen = Date.now();
   const invitations = new Set();
   const peers = new Map(); // seat -> { id, pair, lastSeen }
-  const tokens = [];
+  const tokens = [], retired = [];
+  let nextDeal = null, retryDeal = false;
   const challenges = new Map(); // transport peer id -> one-use host challenge
   const storageKey = `${PREFIX}:${role}:${code}`;
   const connected = () => Array.from({ length: MAX_SEATS }, (_, i) => i === 0 ? host && !ended : !!peers.get(i));
-  const emit = (next, view = currentView, message) => {
+  const emit = (next, view = currentView, message, extra) => {
     if (closed) return;
     status = next;
     callback({ status: next, seat, profiles: clone(currentProfiles), connected: clone(host ? connected() : currentConnected), settings: tableSettings ? clone(tableSettings) : null,
       view: view ? clone(view) : null, turnAt, turnRemaining: host && turnAt ? Math.max(0, turnAt - Date.now()) : turnRemaining,
-      ...(message ? { message } : {}), ...(nextBlockedUntil ? { nextAt: nextBlockedUntil } : {}) });
+      ...(message ? { message } : {}), ...(nextBlockedUntil ? { nextAt: nextBlockedUntil } : {}),
+      ...(extra && Object.hasOwn(extra, 'cashOut') ? { cashOut: extra.cashOut } : {}) });
   };
   const save = (quiet = false) => {
     try {
-      const value = host ? { state, started, rev, profiles: currentProfiles, settings: tableSettings, tokens, nextBlockedUntil, turnAt, turnRemaining }
-        : { seat, pair, rev, view: currentView, profiles: currentProfiles, settings: tableSettings, started, turnAt, turnRemaining };
+      const value = host ? { state, started, rev, profiles: currentProfiles, settings: tableSettings, tokens, retired,
+        nextBlockedUntil, turnAt, turnRemaining }
+        : { seat, pair, rev, view: currentView, profiles: currentProfiles, settings: tableSettings,
+          started, turnAt, turnRemaining };
       storage.setItem(storageKey, JSON.stringify(value)); return true;
     } catch { if (!quiet) emit('error'); return false; }
   };
   const send = (type, data, target) => { if (!closed && room && typeof target === 'string') room.send(type, data, target); };
   const viewForSeat = target => {
     if (!state || !validState(state)) return null;
-    try { const view = viewFor(state, target); return validViewSnapshot(view, target) ? view : null; } catch { return null; }
+    try {
+      const view = viewFor(state, target);
+      return validEconomyView(view, currentProfiles, target) ? view : null;
+    } catch { return null; }
   };
   const boardFor = target => {
     const view = viewForSeat(target);
@@ -179,18 +219,15 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
         updateTurnAvailability();
         if (state) broadcast(); else broadcastLobby();
         emit(peers.size ? 'connected' : 'waiting', currentView);
+        if(nextDeal)checkSeats();
       } else { clearPending(); if (leaveTimer) clearTimeout(leaveTimer); leaveTimer = null; leaving = false; peer = null; turnAt = 0; emit('disconnected'); } return;
     }
     if (!host && id === peer) { peer = null; currentConnected[0] = false; clearPending(); if (leaveTimer) clearTimeout(leaveTimer); leaveTimer = null; leaving = false; turnAt = 0; emit('disconnected'); }
   };
-  const lobbyAvailable = () => !started && peers.size < MAX_SEATS - 1;
+  const lobbyAvailable = () => !started && !nextDeal && peers.size < MAX_SEATS - 1;
 
   const applyAction = (action, actor) => {
     if (!state || !validActionShape(action) || !peers.size) return null;
-    if (action.type === 'next') {
-      if (state.street !== 'result') return null;
-      try { const next = play(state, action); return validState(next) ? next : null; } catch { return null; }
-    }
     if (action.type === 'show' || action.type === 'muck') {
       if (state.street !== 'result' || !state.result || uncontestedWinner(state.result) !== actor || action.seat !== actor) return null;
     } else if (action.type === 'skip') {
@@ -216,13 +253,21 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
     rev += 1; if (!revision(rev) || !save()) return false; broadcast(); return true;
   };
   const startGame = () => {
-    if (!host || started || !peers.size || peers.size >= MAX_SEATS) return false;
+    if (!host || started || !peers.size || peers.size >= MAX_SEATS || !canPost()) return false;
     // A guest who left the waiting room doesn't keep the table hostage.
     // Compact before the deal. In-play seat indices never change.
     const seated = [...peers].sort((a,b) => a[0]-b[0]);
     const players = [currentProfiles[0], ...seated.map(([i])=>currentProfiles[i])];
-    const next = newGame(players,tableSettings);
-    if (!validState(next))return false;
+    const stacks = players.map(declaredBuyIn);
+    const next = newGame(players.map(engineProfile), tableSettings, undefined, stacks);
+    if (!validState(next)) return false;
+    if (!validEconomyView(viewFor(next, 0), players, 0)) return false;
+    // Confirm against the waiting-room identities. Only renumber seats
+    // after all of them have reserved the blinds at their new positions.
+    prepare(next,new Map(seated),new Map(),players);
+    return true;
+  };
+  const firstDeal = (next,players,seated) => {
     const compact = players.length!==currentProfiles.length;
     if(compact){
       currentProfiles=players;
@@ -239,11 +284,77 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
     return true;
   };
 
+  // A tab may vanish before its transport closes. Prepare the next deal
+  // without publishing it, and reserve each guest's exact blind first.
+  const abortDeal = () => {
+    if(!nextDeal)return;
+    clearTimeout(nextDeal.timer);
+    for(const record of nextDeal.seats.values())send('deal-cancel',{challenge:nextDeal.challenge},record.id);
+    nextDeal=null;
+  };
+  const tryDeal = () => {
+    const deal=nextDeal;
+    if(!deal)return;
+    if(closed||ended||leaving||!canPost()||deal.rev!==rev||Date.now()>=deal.expiry){
+      abortDeal();return;
+    }
+    if(deal.ready.size!==deal.seats.size)return;
+    for(const [i,record] of deal.seats)if(peers.get(i)!==record||record.departing)return;
+    clearTimeout(deal.timer);
+    nextDeal=null;retryDeal=false;
+    if(deal.players){
+      firstDeal(deal.next,deal.players,[...deal.seats]);
+      return;
+    }
+    for(const [i,amount] of deal.departed)retired[i]=amount;
+    commit(deal.next);
+  };
+  const checkSeats = () => {
+    abortDeal();
+    if(closed||ended||leaving||!state?.result||state.result.champion!=null||!peers.size||!canPost()){
+      retryDeal=false;return;
+    }
+    const seats=new Map(),departed=new Map();
+    let settled=state;
+    for(let i=1;i<state.players.length;i++){
+      const p=state.players[i];
+      if(p.last==='Left')continue;
+      if(peers.has(i)){
+        if(p.stack>0)seats.set(i,peers.get(i));
+      }else{
+        departed.set(i,p.stack);
+        settled=forfeit(settled,i);
+      }
+    }
+    const next=settled.result.champion==null?play(settled,{type:'next'}):settled;
+    if(!next||!validState(next)){retryDeal=false;return}
+    prepare(next,seats,departed);
+  };
+  const prepare = (next,seats,departed,players=null) => {
+    abortDeal();
+    const challenge=createCode();
+    retryDeal=!players;
+    nextDeal={challenge,rev,next,seats,departed,players,ready:new Set(),expiry:Date.now()+3000,
+      timer:setTimeout(abortDeal,3000)};
+    let compactSeat=0;
+    for(const [index,record] of seats){
+      const target=players?++compactSeat:index;
+      const before=players?declaredBuyIn(players[target]):state.players[target].stack;
+      const payout=next.result?.awards.find(a=>a.seat===target)?.amount??0;
+      const blind=next.hand===state?.hand?0:before-next.players[target].stack+payout;
+      send('deal-check',{hand:state?.hand??0,challenge,blind},record.id);
+    }
+    tryDeal();
+  };
   const submit = action => {
     if (closed || leaving || ended || !validActionShape(action)) return false;
     if (host) {
       if (action.type === 'start') return startGame();
-      if (action.type === 'next' && (!state || state.street !== 'result' || Date.now() < nextBlockedUntil || connected().filter(Boolean).length < 2)) return false;
+      if (action.type === 'next') {
+        if(!state?.result||state.result.champion!=null||Date.now()<nextBlockedUntil||!peers.size||!canPost())return false;
+        checkSeats();
+        return true;
+      }
       const actor = action.type === 'skip' ? state?.actor : 0;
       const next = applyAction(action, actor); if (!next) return false;
       return commit(next);
@@ -302,7 +413,12 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
       leaveReject(record, target, from); return;
     }
     record.departing = true;
-    const expected = await hmac(record.pair, 'leave', target, rev, net.selfId, from);
+    const cashOut = state && started ? state.players[target]?.stack : undefined;
+    if (data.cashOut !== undefined && (!validInt(data.cashOut, 0, Number.MAX_SAFE_INTEGER) || data.cashOut !== cashOut)) {
+      record.departing = false; leaveReject(record, target, from); return;
+    }
+    const expected = await hmac(record.pair, 'leave', target, rev, net.selfId, from,
+      ...(data.cashOut === undefined ? [] : [data.cashOut]));
     if (!sameToken(expected, data.mac) || peers.get(target) !== record || closed || ended || leaving || data.rev !== rev) { record.departing = false; leaveReject(record, target, from); return; }
     const previous = state;
     const profileBefore = currentProfiles[target], deadline = turnAt, remaining = timerRemaining(), revealAt = nextBlockedUntil;
@@ -332,9 +448,12 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
     const leftView = state ? viewForSeat(target) : null;
     const payload = { seat: target, rev, view: leftView, profiles: currentProfiles, settings: tableSettings,
       connected: connected(), started, ...timerData(), ...(nextBlockedUntil ? { nextAt: nextBlockedUntil } : {}) };
-    try { payload.mac = await hmac(record.pair, 'left', target, rev, net.selfId, from); } catch { return; }
+    if (cashOut !== undefined) payload.cashOut = cashOut;
+    try { payload.mac = await hmac(record.pair, 'left', target, rev, net.selfId, from,
+      ...(cashOut === undefined ? [] : [cashOut])); } catch { return; }
     send('left', payload, from);
     if (state) broadcast(); else broadcastLobby();
+    if(nextDeal)checkSeats();
     emit(peers.size ? 'connected' : 'waiting', currentView);
   };
   const settleForEnd = initial => {
@@ -351,13 +470,14 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
   const hostLeave = async () => {
     if (closed || ended || leaving) return;
     leaving = true;
-    clearTurnTimer();
+    abortDeal();clearTurnTimer();
     const previous = state;
+    let cashOut;
     let next = state;
     if (state && started) {
       try { next = forfeit(state, 0); } catch { next = null; }
       if (next && validState(next)) next = settleForEnd(next);
-      if (next && validState(next)) { state = next; configureTurn(previous, state); rev += 1; }
+      if (next && validState(next)) { cashOut = state.players[0]?.stack; state = next; configureTurn(previous, state); rev += 1; }
     }
     ended = true;
     try { storage.removeItem(storageKey); } catch {}
@@ -373,7 +493,7 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
     }));
     if (closed) return;
     leaving = false;
-    emit('ended', state ? viewForSeat(0) : null);
+    emit('ended', state ? viewForSeat(0) : null, undefined, cashOut === undefined ? undefined : { cashOut });
     closed = true; clearPending(); clearInterval(heartbeat); clearTurnTimer(); room?.leave();
   };
   const leave = () => {
@@ -382,12 +502,16 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
     if (status !== 'connected' || !peer || seat === null || !pair) return false;
     leaving = true;
     const destination = peer, target = seat, version = rev;
+    const cashOut = currentView?.players?.[seat]?.stack;
     leaveTimer = setTimeout(() => {
       if (!closed && leaving && peer === destination) { leaving = false; emit('connected', currentView, 'Leave request timed out. Try again.'); }
       leaveTimer = null;
     }, 5000);
-    hmac(pair, 'leave', target, version, destination, net.selfId).then(mac => {
-      if (!closed && leaving && peer === destination && seat === target) send('leave', { seat: target, rev: version, mac }, destination);
+    hmac(pair, 'leave', target, version, destination, net.selfId,
+      ...(cashOut === undefined ? [] : [cashOut])).then(mac => {
+      if (!closed && leaving && peer === destination && seat === target) send('leave', {
+        seat: target, rev: version, ...(cashOut === undefined ? {} : { cashOut }), mac,
+      }, destination);
     }).catch(() => { if (leaveTimer) clearTimeout(leaveTimer); leaveTimer = null; leaving = false; emit('error', currentView, 'Unable to leave table'); });
     return true;
   };
@@ -412,7 +536,8 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
       if (target === undefined) { send('full', {}, from); return; }
       const secret=createCode(); tokens[target]=secret;
       if(currentProfiles.some(p=>p?.name===incoming.name))incoming.name=incoming.name.slice(0,13)+' #'+(target+1);
-      currentProfiles[target] = incoming; peers.set(target, { id: from, pair: secret, lastSeen: Date.now() }); save();
+      currentProfiles[target] = incoming;
+      peers.set(target, { id: from, pair: secret, lastSeen: Date.now() }); save();
       await sendWelcome(target, from); broadcastLobby(); emit('connected', currentView); return;
     }
     const target = data.seat, record = peers.get(target);
@@ -427,10 +552,26 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
     const expected = await hmac(secret, 'rejoin', target, challenge, net.selfId, from); if (!sameToken(expected, data.mac)) return;
     challenges.delete(from);
     if(closed || tokens[target]!==secret || !hasPeer(room,from))return;
+    if(retired[target]!=null){
+      const amount=retired[target];
+      const mac=await hmac(secret,'retired',target,amount,net.selfId,from);
+      send('retired',{seat:target,amount,mac},from);
+      return;
+    }
     peers.set(target, { id: from, pair: secret, lastSeen: Date.now() });
+    if(nextDeal)abortDeal();
     resumeTurn();
     await sendWelcome(target,from);
     if(state)broadcast();else {broadcastLobby();emit('connected',currentView)}
+  };
+
+  const returnStack=async(data,from)=>{
+    if(host||!pair||!invitations.has(from)||data.seat!==seat||!validInt(data.amount,0,Number.MAX_SAFE_INTEGER))return;
+    const expected=await hmac(pair,'retired',seat,data.amount,from,net.selfId);
+    if(closed||peer||!sameToken(expected,data.mac))return;
+    try{storage.removeItem(storageKey)}catch{}
+    emit('left',null,'Your previous table moved on. Your remaining chips were returned.',{cashOut:data.amount});
+    close();
   };
 
   const receiveChat = async (data, from) => {
@@ -443,12 +584,15 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
   const finishGuestStatus = async (next, data, from) => {
     if (host || from !== peer || !validRoomData(data) || data.seat !== seat || !revision(data.rev)
       || data.rev < rev || !Array.isArray(data.profiles) || data.profiles.length > MAX_SEATS
-      || data.profiles.some(item => item !== null && !validProfile(item)) || !validSettings(data.settings)
+      || data.profiles.some(item => item !== null && !validProfile(item)) || (started && !stableSeats(currentProfiles, data.profiles)) || !validSettings(data.settings)
       || !Array.isArray(data.connected) || data.connected.length !== MAX_SEATS
       || data.connected.some(item => typeof item !== 'boolean') || typeof data.mac !== 'string'
-      || (data.view !== null && !validViewSnapshot(data.view, seat))) return;
+      || (data.view !== null && !validEconomyView(data.view, data.profiles, seat))
+      || (data.cashOut !== undefined && !validInt(data.cashOut, 0, Number.MAX_SAFE_INTEGER))
+      || (next === 'left' && data.started === true && data.cashOut !== currentView?.players[seat]?.stack)) return;
     const origin = peer;
-    const expected = await hmac(pair, next, seat, data.rev, from, net.selfId);
+    const expected = await hmac(pair, next, seat, data.rev, from, net.selfId,
+      ...(data.cashOut === undefined ? [] : [data.cashOut]));
     if (!sameToken(expected, data.mac) || closed || (peer && peer !== origin) || data.rev < rev) return;
     currentProfiles = data.profiles.map(item => item && profile(item));
     tableSettings = settings(data.settings); currentConnected = data.connected.slice(); started = data.started === true;
@@ -458,7 +602,7 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
     clearPending(); if (leaveTimer) clearTimeout(leaveTimer); leaveTimer = null;
     try { storage.removeItem(storageKey); } catch {}
     leaving = false;
-    emit(next, currentView);
+    emit(next, currentView, undefined, data.cashOut === undefined ? undefined : { cashOut: data.cashOut });
     ended = next === 'ended'; closed = true;
     clearInterval(heartbeat); clearTurnTimer(); room?.leave();
   };
@@ -469,13 +613,21 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
     if (leaveTimer) clearTimeout(leaveTimer); leaveTimer = null; leaving = false; send('sync', { rev }, peer); emit('connected', currentView, 'The hand changed. Confirm again to leave.');
   };
 
+  // Before dealing, compaction may shift a guest's seat. Their own declared
+  // buy-in cannot change. Once started, all original seats are fixed.
+  const sameBuyIns = (profiles, target) => {
+    if (started) return stableSeats(currentProfiles, profiles);
+    const expected = currentProfiles[seat] || givenProfile;
+    return !!profiles[target] && !!expected && declaredBuyIn(expected) === declaredBuyIn(profiles[target]);
+  };
   const guestWelcome = async (data, from) => {
     if (peer && from!==peer || pair && (!sameToken(pair,data.pair) || data.rev<rev || started && data.seat!==seat))return;
     if(!pair&&!invitations.has(from))return;
     if (host || !validRoomData(data) || !validInt(data.seat, 1, MAX_SEATS - 1) || !token(data.pair) || !revision(data.rev) || !hasPeer(room, from)) return;
-    if (!Array.isArray(data.profiles) || data.profiles.length > MAX_SEATS || data.profiles.some(item => item !== null && !validProfile(item)) || !validSettings(data.settings)
+    if (!Array.isArray(data.profiles) || data.profiles.length > MAX_SEATS || data.profiles.some(item => item !== null && !validProfile(item))
+      || !sameBuyIns(data.profiles,data.seat) || !validSettings(data.settings)
       || !Array.isArray(data.connected) || data.connected.length !== MAX_SEATS || data.connected.some(item => typeof item !== 'boolean')) return;
-    if (data.view !== null && !validViewSnapshot(data.view, data.seat)) return;
+    if (data.view !== null && !validEconomyView(data.view, data.profiles, data.seat)) return;
     if ((data.turnAt !== undefined && !validInt(data.turnAt, 0, Number.MAX_SAFE_INTEGER))
       || (data.turnRemaining !== undefined && !validInt(data.turnRemaining, 0, MAX_TIMER_MS))) return;
     const expected = await hmac(data.pair, 'welcome', data.seat, data.rev, from, net.selfId); if (!sameToken(expected, data.mac)) return;
@@ -493,7 +645,7 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
   const receiveBoard = data => {
     if (host || !validRoomData(data) || !revision(data.rev) || data.rev < rev || !Array.isArray(data.profiles)
       || data.profiles.length > MAX_SEATS || data.profiles.some(item => item !== null && !validProfile(item)) || !validSettings(data.settings) || !Array.isArray(data.connected)
-      || data.connected.length !== MAX_SEATS || data.connected.some(item => typeof item !== 'boolean') || !validViewSnapshot(data.view, seat)
+      || data.connected.length !== MAX_SEATS || data.connected.some(item => typeof item !== 'boolean') || !sameBuyIns(data.profiles,seat) || !validEconomyView(data.view, data.profiles, seat)
       || (data.turnAt !== undefined && !validInt(data.turnAt, 0, Number.MAX_SAFE_INTEGER))
       || (data.turnRemaining !== undefined && !validInt(data.turnRemaining, 0, MAX_TIMER_MS))) return;
     // Full, seat-targeted snapshots can bridge missed revisions on reconnect.
@@ -509,6 +661,7 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
       || !Array.isArray(data.connected) || data.connected.length !== MAX_SEATS || data.connected.some(item => typeof item !== 'boolean') || typeof data.mac !== 'string'
       || (data.turnAt !== undefined && !validInt(data.turnAt, 0, Number.MAX_SAFE_INTEGER))
       || (data.turnRemaining !== undefined && !validInt(data.turnRemaining, 0, MAX_TIMER_MS))) return;
+    if (!sameBuyIns(data.profiles,seat)) return;
     const expected = await hmac(pair, 'lobby', seat, data.rev, from, net.selfId); if (!sameToken(expected, data.mac) || started || closed || data.rev<rev || from!==peer) return;
     currentProfiles = data.profiles.map(item => item && profile(item)); tableSettings = settings(data.settings); currentConnected = data.connected.slice(); started = data.started === true;
     nextBlockedUntil = validInt(data.nextAt, 0, Number.MAX_SAFE_INTEGER) ? data.nextAt : 0;
@@ -532,6 +685,7 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
       else emit('error', null, 'Profile required');
       return;
     }
+    if (type === 'retired' && !host) { returnStack(data,from); return; }
     if (type === 'knock' && host) { hostAccept(data, from); return; }
     if (type === 'rejoin' && host) { hostRejoin(data, from); return; }
     if (type === 'welcome' && !host) { guestWelcome(data, from); return; }
@@ -539,6 +693,22 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
     if (type === 'full' && !host && !peer) { emit('full', null); return; }
     if (from !== peer && !(host && [...peers.values()].some(record => record.id === from))) return;
     if (type === 'bye') { markDisconnected(from); return; }
+    if(type==='deal-check'&&!host&&from===peer&&token(data.challenge)){
+      const first=!started&&!currentView&&data.hand===0;
+      if(!first&&(!currentView?.result||data.hand!==currentView.hand))return;
+      const balance=first?declaredBuyIn(currentProfiles[seat]):currentView.players[seat].stack;
+      if(!leaving&&canPost()&&validInt(data.blind,0,Math.min(tableSettings.big,balance))
+        &&reservePost(data.hand,data.challenge,data.blind))send('deal-ready',{seat,challenge:data.challenge},peer);
+      return;
+    }
+    if(type==='deal-cancel'&&!host&&from===peer&&token(data.challenge)){
+      cancelPost(data.challenge);return;
+    }
+    if(type==='deal-ready'&&host&&nextDeal&&data.challenge===nextDeal.challenge){
+      const record=peers.get(data.seat);
+      if(record?.id===from&&nextDeal.seats.get(data.seat)===record&&!record.departing){nextDeal.ready.add(data.seat);tryDeal()}
+      return;
+    }
     if (type === 'leave' && host) { hostProcessLeave(data, from); return; }
     if (type === 'left' && !host) { finishGuestStatus('left', data, from); return; }
     if (type === 'ended' && !host) { finishGuestStatus('ended', data, from); return; }
@@ -584,6 +754,7 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
 
   const close = () => {
     if (closed || ended) return;
+    abortDeal();
     if (room) { if (host) peers.forEach(record => send('bye', {}, record.id)); else if (peer) send('bye', {}, peer); }
     closed = true; clearPending(); if (leaveTimer) clearTimeout(leaveTimer); leaveTimer = null; clearInterval(heartbeat); clearTurnTimer(); room?.leave();
   };
@@ -597,9 +768,20 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
       currentProfiles = saved.profiles.map(item => item && profile(item)); tableSettings = settings(saved.settings); if (!tableSettings) throw new Error('Invalid save');
       rev = saved.rev; started = saved.started === true;
       if (host) {
-        if (saved.state !== null && !validState(saved.state)) throw new Error('Invalid save'); state = saved.state;
+        if (saved.state !== null && (!validState(saved.state) || !currentProfiles.length
+          || !currentProfiles.every(Boolean) || !validEconomyView(viewFor(saved.state,0), currentProfiles,0))) throw new Error('Invalid save');
+        state = saved.state;
         if (!Array.isArray(saved.tokens) || saved.tokens.length > MAX_SEATS || saved.tokens.some(value => value !== undefined && value !== null && !token(value))) throw new Error('Invalid save');
-        saved.tokens.forEach((value, index) => { tokens[index] = value; }); currentView = state ? viewForSeat(0) : null;
+        saved.tokens.forEach((value, index) => { tokens[index] = value; });
+        if(saved.retired!=null){
+          if(!Array.isArray(saved.retired)||saved.retired.length>MAX_SEATS)throw Error('Invalid save');
+          saved.retired.forEach((amount,i)=>{
+            if(amount==null)return;
+            if(!validInt(amount,0,Number.MAX_SAFE_INTEGER)||state?.players[i]?.last!=='Left')throw Error('Invalid save');
+            retired[i]=amount;
+          });
+        }
+        currentView = state ? viewForSeat(0) : null;
         nextBlockedUntil=validInt(saved.nextBlockedUntil,0,Number.MAX_SAFE_INTEGER)?saved.nextBlockedUntil:0;
         // Legacy rooms had no clock. Restore a paused interval or honor the
         // saved deadline even if it passed while the host was reloading.
@@ -607,20 +789,28 @@ export function connect({ role, code, profile: suppliedProfile, settings: suppli
         if (validInt(saved.turnAt, 1, Number.MAX_SAFE_INTEGER)) turnRemaining = Math.max(0, Math.min(MAX_TIMER_MS, saved.turnAt - Date.now()));
         turnAt = 0;
       } else {
-        if (!validInt(saved.seat, 1, MAX_SEATS - 1) || !token(saved.pair) || (saved.view !== null && !validViewSnapshot(saved.view, saved.seat))) throw new Error('Invalid save');
+        if (!validInt(saved.seat, 1, MAX_SEATS - 1) || !token(saved.pair)
+          || (saved.view !== null && !validEconomyView(saved.view, currentProfiles, saved.seat))) throw new Error('Invalid save');
         seat = saved.seat; pair = saved.pair; currentView = saved.view;
         turnRemaining = validInt(saved.turnRemaining, 0, MAX_TIMER_MS) ? saved.turnRemaining : 0;
         turnAt = validInt(saved.turnAt, 0, Number.MAX_SAFE_INTEGER) && saved.turnAt > Date.now() ? saved.turnAt : 0;
       }
     } else if (host) {
       if (!givenProfile || !givenSettings) throw new Error('Profile required');
-      currentProfiles = [givenProfile]; tableSettings = givenSettings; state = null; started = false; rev = 0; if (!save()) return;
+      currentProfiles = [givenProfile]; tableSettings = givenSettings;
+      state = null; started = false; rev = 0; if (!save()) return;
     }
     emit(host ? (peers.size ? 'connected' : 'waiting') : (seat !== null ? 'disconnected' : 'waiting'), currentView);
     net = local && typeof local.join === 'function' ? local : await openTransport(local); if (closed) return;
-    room = net.join(`${ROOM_PREFIX}${code}`, () => { if (!closed) emit('error'); }); room.onMessage(message); room.onJoin(id => { if (!host) knock(id); }); room.onLeave(markDisconnected);
+    // A failed connection attempt is per peer. An old peer can fail to
+    // reconnect while the remaining players still have a healthy table.
+    room = net.join(`${ROOM_PREFIX}${code}`, () => {
+      if (!closed && !started && !peer && !peers.size) emit('waiting', null, 'Connection attempt failed. Waiting for players…');
+    });
+    room.onMessage(message); room.onJoin(id => { if (!host) knock(id); }); room.onLeave(markDisconnected);
     heartbeat = setInterval(() => {
       if (host) {
+        if(retryDeal&&!nextDeal)checkSeats();
         for (const [target, record] of peers) { if (Date.now() - record.lastSeen > 30000) { markDisconnected(record.id); continue; } send('pulse', { rev }, record.id); }
       } else if (peer && Date.now() - lastSeen > 30000) markDisconnected(peer);
       if (!host && peer) send('pulse', { rev }, peer);

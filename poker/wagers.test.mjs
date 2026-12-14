@@ -174,7 +174,7 @@ test('wager poses are normalized, lifted in motion, and hidden outside their fli
   }
 });
 
-test('wager tokens stagger their flights and reject impossible snapshot amounts', () => {
+test('wager tokens stagger their flights and bound large or malformed snapshots', () => {
   const state = newGame(profiles(2), settings, deterministic);
   const view = snapshot(state);
   const allIn = play(state, { type: 'allin' }, deterministic);
@@ -190,7 +190,24 @@ test('wager tokens stagger their flights and reject impossible snapshot amounts'
   const hostile = structuredClone(view);
   hostile.players[0].total += 1_000_000;
   hostile.players[0].bet += 1_000_000;
-  assert.deepEqual(wagerPlan(view, hostile).moves, []);
+  const large = wagerPlan(view, hostile);
+  assert.equal(large.moves.length, 1);
+  assert.equal(large.moves[0].amount, 1_000_000);
+  assert.ok(large.moves[0].tokens.length <= 12);
+  assert.ok(large.moves[0].tokens.every(({ count }) => count <= 6));
+
+  const enormous = structuredClone(view);
+  enormous.players[0].total = Number.MAX_SAFE_INTEGER;
+  enormous.players[0].bet = Number.MAX_SAFE_INTEGER;
+  const bounded = wagerPlan(view, enormous);
+  assert.equal(bounded.moves.length, 1);
+  assert.ok(bounded.moves[0].amount > 60_000);
+  assert.equal(bounded.moves[0].tokens.length, 12);
+
+  const malformed = structuredClone(view);
+  malformed.players[0].total = Infinity;
+  malformed.players[0].bet = Infinity;
+  assert.deepEqual(wagerPlan(view, malformed).moves, []);
 });
 
 test('short all-in animates the full call even when the uncalled excess comes back',()=>{

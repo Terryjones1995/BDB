@@ -56,6 +56,7 @@ export function shop(prefs, save) {
   let yaw = 0;
 
   function persist(message) {
+    if(prefs.solo)prefs.solo.state.players[0].outfit=prefs.profile.outfit;
     save?.();
     if (message) toast(message);
   }
@@ -73,7 +74,7 @@ export function shop(prefs, save) {
     preview.append(rotate);
 
     const balance = el('div', 'wardrobe-wallet');
-    balance.append(el('span', 'caps', 'Play wallet'), el('strong', '', money(prefs.wallet)));
+    balance.append(el('span', 'caps', 'Chip balance'), el('strong', '', money(prefs.chips)));
     const tabs = el('div', 'wardrobe-tabs');
     for (const key of categoryNames) {
       const button = btn(categories[key].label, () => {
@@ -109,8 +110,8 @@ export function shop(prefs, save) {
       prefs.profile.outfit = setPart(prefs.profile.outfit, tab, selected);
     };
     if (!selectedOwned) {
-      const affordable = prefs.wallet >= choice.price;
-      const buy = btn(affordable ? `Buy & equip · ${money(choice.price)}` : 'Not enough in wallet', () => {
+      const affordable = prefs.solo ? prefs.chips > choice.price : prefs.chips >= choice.price;
+      const buy = btn(affordable ? `Buy & equip · ${money(choice.price)}` : 'Not enough chips', () => {
         if (!purchase(prefs, tab, selected, choice.price)) return;
         commitSelected();
         persist(`Bought ${choice.name}`);
@@ -140,7 +141,7 @@ export function shop(prefs, save) {
 
     modal('shop', 'Wardrobe',
       balance,
-      text('Earn $250 per hand won. Your table chips stay separate.', 'hint'),
+      text('Outfits use the same chips you play with. Owned items are free to equip.', 'hint'),
       preview, tabs, actions, items,
       btn('Done', close, 'text-button wardrobe-done'),
     );

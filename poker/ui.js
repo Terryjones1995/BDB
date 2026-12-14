@@ -146,7 +146,7 @@ export function styleTable(prefs,commit){
   modal('style','Table & deck',...screen,group('Felt',felt),group('Card backs',cards),group('Suit colors',suit),
     text('These choices change your view only.','hint'),btn('Apply',()=>{close();commit(p)},'primary','apply-style'));
 }
-export function tableSetup(initial,offline,commit){
+export function tableSetup(initial,offline,commit,chipsAvailable){
   const settings={...initial};
   const size=options(['2','3','4','5','6'],settings.size-2,i=>settings.size=i+2);
   const levels=['easy','normal','hard'];
@@ -165,7 +165,7 @@ export function tableSetup(initial,offline,commit){
   const error=el('p','error');error.hidden=true;error.setAttribute('role','alert');
   const seats=offline?[group('Players including you',size),group('Computer skill',skill)]:[];
   modal('setup',offline?'Offline table':'Host a private table',
-    text('$10,000 per seat · 30s turns · Play money only','info'),...seats,
+    text('Your stack · '+money(chipsAvailable)+' in play chips · 30s turns','info'),...seats,
     group('Blinds · choose a preset or enter your own',chips),row(sb,bb),error,
     btn(offline?'Deal me in':'Create room',()=>{
       const s=sb.lastChild.valueAsNumber,b=bb.lastChild.valueAsNumber;
@@ -190,8 +190,8 @@ export function cardRow(ids,best,four){
 export function rules(){
   const list=el('ol');
   for(const rule of [
-    'Each player starts with '+money(10000)+' in play chips. The two players to the left of the dealer post the blinds. Heads up, the dealer posts the small blind.',
-    'Each turn lasts 30 seconds. If time runs out, you check when it’s free or fold to a bet. Leaving gives up your stack and keeps your bets in the pot. If the host leaves, the table closes.',
+    'New players start with '+money(10000)+' in play chips. You take your current balance to every table. Clothing purchases use these same chips. The two players to the left of the dealer post the blinds. Heads up, the dealer posts the small blind.',
+    'Each turn lasts 30 seconds. If time runs out, you check when it’s free or fold to a bet. Leaving returns your remaining stack to the lobby. Bets stay in the pot. Reconnect before the next deal to keep your seat. If the host leaves, the table closes.',
     'Tap a portrait to see player stats. Open table chat to send a quick line to everyone.',
     'You get two private cards. Combine them with the board to make your best five. You can use both, one or neither private card.',
     'Bet before the flop, then after the three-card flop, the turn and the river. Check for free, call a bet, raise the total or fold. All-in players can win only the pots they contributed to.',

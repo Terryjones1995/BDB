@@ -6,12 +6,12 @@ Play: https://terryjones1995.github.io/BDB/
 
 ## Velvet Ace (`/poker`)
 
-No-limit Texas Hold’em with $10,000 in play chips for each seat. Choose a two-to-six-seat offline table with computer opponents or host a private room for two to six people. Choose a preset or type in custom blinds. The last player with chips wins the table.
+No-limit Texas Hold’em with $10,000 in play chips for each new player. A single chip balance in this browser pays for bets and wardrobe items. Unbet chips carry over when you leave. Choose a two-to-six-seat offline table with computer opponents or host a private room for two to six people. Choose a preset or type in custom blinds. The last player with chips wins the table.
 
-- Open your profile to change your name, portrait or initials, frame and hand tone. Table settings offer three felt colors, three decks and four-color suits.
+- Open your profile to change your name, 3D character, frame and hand tone. Table settings offer three felt colors, three decks and four-color suits.
 - Tap your cards for a hand breakdown. The equity meter estimates your share against random unseen cards, including ties. It does not read opponents’ cards. Results include side pots and split pots. Win without a showdown to choose whether to show or muck.
 - Wins advance your rank on this device, once per hand regardless of the number of pots won. Offline tables resume in the same browser.
-- Share an invite link or paste the room code into **Play online**. The host deals and handles hidden state. Use a trusted host and keep your original tabs open to reconnect. Online play uses the arcade’s WebRTC transport and can be blocked by some networks. Use HTTPS or localhost. Use `?net=local` for a same-browser test, or `?2d=1` for the flat table.
+- Open **Play online** to see other visible players, host, request a seat, or join by code. Hosts can invite players directly or turn off seat requests. Go offline in the player list to hide your profile. The host deals and handles hidden state. Use a trusted host and keep your original tabs open to reconnect. Online play uses the arcade’s WebRTC transport and can be blocked by some networks. Use HTTPS or localhost. Use `?net=local` for a same-browser test, or `?2d=1` for the flat table.
 - Three.js comes from the arcade’s shared vendor folder. Run `node --test poker/*.test.mjs` to check gameplay, scoring and networking.
 
 ## Sigil Duel (`/duel`)

@@ -73,3 +73,12 @@ All 94 repository tests passed. Six Chrome players agreed on a full hand, payout
 - [x] Check the rendered table, mobile and fallback views, real online hands and release readiness.
 
 All 111 repository tests passed. Chrome verified idle movement, staggered bets, an automatic second deal after a six-seat showdown, two consecutive automatic deals with WebRTC, full screen, reduced motion, modal pausing and WebGL loss. All 12 face cards recovered after delayed image decoding. Semgrep scanned the 19 changed paths without findings or errors.
+
+# Velvet Ace balance and online lobby
+
+- [x] Keep one persistent play-chip balance for games and clothing, including old-save recovery.
+- [x] Carry each player's stack into new and resumed tables and return unbet chips after leaving.
+- [x] Show live online players, direct invites and host-approved seat requests.
+- [x] Verify chips, reloads, privacy, joins and mobile layouts and prepare release review.
+
+131 tests passed with serial test execution. Chrome played the last call of a six-way all-in, saved $60,000, reloaded and took the balance to a fresh table. Tests also covered legacy recovery and wardrobe purchases against a saved stack. Three WebRTC profiles verified host approval, an unlisted invitation, unequal stacks, rejoining and leaving after posting a blind. Review caught a disconnected guest whose chips could fund a later blind. Every deal, including the first, now needs a fresh response from every funded seat. A guest reserves the exact blind across reloads until the host deals or cancels. Three browsers verified that $9,950 transferred to a new game while the old table auto-dealt with no duplicate stack. Semgrep scanned all 21 changed paths and the follow-up edits without findings or errors.

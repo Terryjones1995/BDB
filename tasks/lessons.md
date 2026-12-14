@@ -13,3 +13,5 @@
 - Velvet Ace showed a full hand immediately → the first resize after opening the betting bar cancelled the only scheduled frame → keep the hand timeline independent of layout and renderer changes. Check actual frames before, during and after a deal.
 
 - The chip transfer and players felt static → the UI placed a full wager immediately and rendered short avatar poses as cached pictures → animate the transfer from the contributing seat and keep the seated 3D characters alive while the game is waiting for input.
+
+- A table winner returned to a small wardrobe wallet → the fixed starting stack and separate clothing bonus discarded the player's actual stack on exit → keep one balance, save the settled stack directly and charge wardrobe purchases to it. Only committed bets stay behind on departure.

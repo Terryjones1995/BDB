@@ -5,12 +5,24 @@ const CHIP_VALUES = [5, 25, 50, 100, 500, 1000, 1];
 const ACTION_DURATION = 720;
 const FRESH_DURATION = 780;
 const MAX_TABLE_CHIPS = 60_000;
+const MAX_REPRESENTATIVE_STACKS = 12;
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
 
 
 // Small wagers separate into individual pieces. Bigger bets leave the
 // rail as staggered groups, with no more than six chips in a stack.
 function chipTokens(amount) {
+  // A real table can now carry more than the old animation budget. Keep the
+  // wager's exact amount on the move for labels and pot accounting, but use a
+  // fixed visual sample so a large bankroll cannot allocate thousands of chip
+  // meshes or canvas stacks.
+  if (amount > MAX_TABLE_CHIPS) {
+    const units = Math.min(MAX_REPRESENTATIVE_STACKS * 6, Math.floor(amount / CHIP_VALUES[5]));
+    const stacks = Array.from({ length: Math.floor(units / 6) }, () => ({ index: 5, count: 6 }));
+    const remainder = units % 6;
+    if (remainder) stacks.push({ index: 5, count: remainder });
+    return stacks;
+  }
   const tokens=[];
   const order=amount<=100?[2,1,0,6]:[5,4,3,2,1,0,6];
   for(const index of order){
@@ -29,27 +41,31 @@ function chipTokens(amount) {
 }
 
 function paidMoves(old,next){
+  if (!Array.isArray(next?.players)) return [];
   const fresh=!old||old.hand!==next.hand;
   if(!fresh&&old.result)return [];
   const moves=[];
   next.players.forEach((player,seat)=>{
-    const before=old?.players[seat];
+    if (!player || typeof player !== 'object') return;
+    const before=Array.isArray(old?.players) ? old.players[seat] : undefined;
     if(player.last==='Left')return;
+    if(!fresh&&!before)return;
     // Settlement zeroes both bet and total. Recover each payment from
     // stacks before payout, including a short all-in with an uncalled refund.
     let amount;
     if(next.result&&before){
-      const won=next.result.awards?.find(a=>a.seat===seat)?.amount??0;
+      const awards=Array.isArray(next.result.awards) ? next.result.awards : [];
+      const won=awards.find(a=>a?.seat===seat)?.amount??0;
       amount=before.stack-player.stack+won;
     }else if(fresh)amount=player.bet;
     else amount=player.total-before.total;
-    if(Number.isSafeInteger(amount)&&amount>0&&amount<=MAX_TABLE_CHIPS)moves.push({seat,amount});
+    if(Number.isSafeInteger(amount)&&amount>0)moves.push({seat,amount});
   });
   return moves;
 }
 
 export function wagerPlan(old, next) {
-  if (!next?.players?.length) return { moves: [], end: 0 };
+  if (!Array.isArray(next?.players) || !next.players.length) return { moves: [], end: 0 };
   const fresh = !old || old.hand !== next.hand;
   const payments = paidMoves(old, next);
   const duration = fresh ? FRESH_DURATION : ACTION_DURATION;
