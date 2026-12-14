@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="An elemental card duel. Build a deck, set traps and combine your champions with Fusion. Play against BDB or invite a friend.">
+<title>Sigil Duel · BDB Games</title>
+<link rel="icon" href="sigil.svg">
+<link rel="stylesheet" href="../kart/vendor/fonts/fonts.css">
+<link rel="stylesheet" href="../assets/kit.css">
+<link rel="stylesheet" href="style.css">
+<script src="../assets/kit.js"></script>
+</head>
+<body class="k">
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M21 12H3m7-7-7 7 7 7"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 2 2 5v15q5-3 10 1 5-4 10-1V5q-5-3-10 1v15"/></symbol>
+  <symbol id="sound" viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5ZM15 9q3 3 0 6M18 5q7 7 0 14"/></symbol>
+  <symbol id="silence" viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5ZM16 9l6 6m-6 0 6-6"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="8.5" cy="7" r="4"/><path d="M1 21q0-8 7.5-8T16 21M16 3q7 3 0 8m2 3q5 1 5 7"/></symbol>
+  <symbol id="cards" viewBox="0 0 24 24"><rect x="9" y="5" width="12" height="16" rx="2"/><path d="m13 2-9 2q-3 0-2 3l2 11M15 10l2 3-2 3-2-3Z"/></symbol>
+  <symbol id="go" viewBox="0 0 24 24"><path d="m5 4 14 8-14 8Z" fill="currentColor"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="M12 1q1 10 11 11-10 1-11 11Q11 13 1 12 11 11 12 1Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path d="M12 21 3 12C-3 4 7 0 12 6 17 0 27 4 21 12Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="log" viewBox="0 0 24 24"><path d="M3 5v6h6m-5 0a8 8 0 1 1 1.6 6M12 8v5l3 2"/></symbol>
+</svg>
+<div id="shell">
+  <header>
+    <a id="back" href="../"><svg><use href="#arrow"/></svg><span>All games</span></a>
+    <div id="brand"><img src="sigil.svg" alt="">Sigil <b>Duel</b></div>
+    <nav>
+      <button id="journal" hidden aria-label="Duel log"><svg><use href="#log"/></svg><span>Log</span></button>
+      <button id="how"><svg><use href="#book"/></svg>Rules</button>
+      <button id="audio" aria-label="Mute sound"><svg><use href="#sound"/></svg></button>
+    </nav>
+  </header>
+  <main id="home">
+    <div class="intro">
+      <h1><span>Sigil</span><em>Duel</em></h1>
+      <div class="start-buttons">
+        <button id="computer" class="primary"><svg><use href="#go"/></svg>Play vs BDB</button>
+        <button id="online" class="cyan"><svg><use href="#users"/></svg>Play online</button>
+        <button id="library"><svg><use href="#cards"/></svg>Deck builder</button>
+        <button id="resume" hidden>Resume duel</button>
+      </div>
+    </div>
+    <div id="showcase">
+      <div class="halo" aria-hidden="true"></div>
+      <div id="fan"></div>
+      <button id="select-deck"><svg><use href="#cards"/></svg><span><small>Selected deck</small><b></b></span><span class="chev">›</span></button>
+    </div>
+  </main>
+  <main id="builder" hidden>
+    <div id="bookcase">
+      <div class="library-bar">
+        <h2>Deck builder</h2>
+        <select id="edit-deck" aria-label="Load a deck"></select>
+        <button id="blank">New</button>
+      </div>
+      <div class="filters">
+        <select id="type" aria-label="Card type">
+          <option value="">All types</option><option value="creature">Creatures</option><option value="spell">Spells</option><option value="trap">Traps</option><option value="fusion">Fusions</option>
+        </select>
+        <select id="element" aria-label="Element"><option value="">All elements</option><option>Fire</option><option>Water</option><option>Wind</option><option>Earth</option></select>
+        <input id="search" type="search" placeholder="Find a card" aria-label="Search names and effects">
+      </div>
+      <div class="shelf-heading"><b id="found"></b><span>All cards unlocked</span></div>
+      <div id="collection"></div>
+    </div>
+    <aside id="editor">
+      <input id="deck-name" maxlength="28" aria-label="Deck name" placeholder="Deck name" autocomplete="off">
+      <div id="counts"></div>
+      <div id="roster"></div>
+      <p id="deck-hint" role="status"></p>
+      <div class="flex"><button id="remove-deck">Delete</button><button id="save-deck" class="primary">Save &amp; equip</button></div>
+    </aside>
+    <button id="toggle-editor" class="cyan"></button>
+  </main>
+  <main id="duel" hidden>
+    <section id="arena" aria-label="Duel field">
+      <div id="rival" class="seat"></div>
+      <div id="rival-zone" class="zone"></div>
+      <div id="turn-bar"><span id="turn-summary"></span><span id="phase"></span></div>
+      <div id="my-zone" class="zone"></div>
+      <div id="my-seat" class="seat"></div>
+      <div id="hand" role="group" aria-label="Your hand"></div>
+    </section>
+    <aside id="console">
+      <div id="inspector"></div>
+      <div id="prompt" aria-live="polite"></div>
+      <div id="commands"></div>
+      <div id="flow"></div>
+    </aside>
+  </main>
+</div>
+<div id="fx" aria-hidden="true"></div>
+<div id="toast" role="status" hidden></div>
+<dialog id="modal" aria-labelledby="heading">
+  <div class="inset">
+    <button id="close" aria-label="Close dialog">×</button>
+    <h2 id="heading"></h2>
+    <div id="contents"></div>
+  </div>
+</dialog>
+<script type="module" src="game.js"></script>
+</body>
+</html>

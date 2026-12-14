@@ -32,3 +32,14 @@ All 22 Node tests passed. Independent Chrome profiles verified WebRTC orders and
 ## Draft verification
 
 The suite passed all 26 tests. Two Chrome profiles verified WebRTC picks, a mid-draft reload, all 48 reveals, manual and automatic placements, a host reload, 40 troops per player and a subsequent dice battle. Solo checks covered a previous campaign, keyboard picking, the four rulebook topics, touch at 320px, reduced motion and a mixed 17-troop army. Semgrep completed without findings or scan errors.
+
+# Sigil Duel
+
+- [x] Define original early-style rules and game scope.
+- [x] Build the engine, cards, computer strategy and private duels.
+- [x] Connect the deck builder, animated game board and arcade tile.
+- [x] Verify on desktop and phone and prepare the release for review.
+
+## Sigil Duel verification
+
+The initial 48 repository tests passed. Review found three edge cases involving defensive Drain, CPU overdraw and reconnection with a third visitor. The fixes passed all 25 duel tests, including the three new regressions. Semgrep reported no findings or errors. Chrome checks covered deck editing, filters, persistence, a complete solo duel and replay, reduced motion, eight screen sizes, and online turns across two independent profiles. Both seats rejoined. A standalone-file online match included six Fusions and six trap activations.

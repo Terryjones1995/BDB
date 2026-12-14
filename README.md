@@ -4,6 +4,16 @@ Games starring BDB. Made for laughs, all roasts are fictional.
 
 Play: https://terryjones1995.github.io/BDB/
 
+## Sigil Duel (`/duel`)
+
+A turn-based fantasy game with 48 original cards. All cards are unlocked. Choose one of three starters or use the deck builder to save custom decks on this device.
+
+- Bring 20 main cards with at least eight creatures and no more than two copies of a card, plus four different Fusions. The recipe list shows which elements you have. Summon a creature, set traps and combine a face-up creature with a second matching material from hand or field.
+- Each player starts with 24 life. The first turn skips battle. Bring an opponent to zero or outlast their deck. Open **Rules** for attack, defense and trap timing.
+- **Play vs BDB** offers three skill levels and saves the current duel. **Play online** creates a private two-player room. Share the invite link or room code. Both players choose a deck and can refresh their original tabs to resume.
+- Online play uses the arcade’s existing WebRTC transport. Trust the host, whose browser runs the match and handles both decks. The guest receives only their own hand and a public opponent view. Some networks block peer connections. For same-browser testing, open two tabs with `?net=local`.
+- Serve from the repository root over HTTPS or localhost. Run `node --test duel/*.test.mjs` for the engine, card effects, AI, decks and room checks.
+
 ## World Command (`/conquest`)
 
 Conquer 48 countries on a raised Three.js world map. Select a country to see its routes. Drag to pan, pinch or scroll to zoom, or open Regions to find any country and its bonus.

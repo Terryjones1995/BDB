@@ -5,3 +5,5 @@
 - A points race missed Taylor's request for country conquest → relying on a genre reference without preserving the expected player decisions led to a different game → establish the world map, victory condition, turn phases and visible dice before building the presentation.
 
 - World Command started after the deal and displayed only army totals → setup and tabletop pieces were treated as bookkeeping → make country selection playable and show how physical pieces add up alongside the authoritative count.
+
+- A networked duel must conceal future draws and face-down cards → synchronizing the complete engine state would give a guest the hidden cards in developer tools → send each player only their legal actions and seat-specific view. Test redaction after a reconnect as well as on the first deal.
