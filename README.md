@@ -1,8 +1,17 @@
 # BDB Games
 
-Two games starring BDB. Made for laughs, all roasts are fictional.
+Games starring BDB. Made for laughs, all roasts are fictional.
 
 Play: https://terryjones1995.github.io/BDB/
+
+## Crown Tide (`/crowntide`)
+
+A turn-based race across 19 islands. Recruit ships, sail along the dotted routes and hold the three lighthouses. Each lighthouse pays a crown at the start of your turn. Seven crowns or the last fleet afloat wins.
+
+- Play solo against BDB and Pip at three skill levels. Solo progress saves on this device.
+- Choose **Play online** and **Create invite link**. Send that link to one friend. Blue hosts, gold joins, and BDB plays red. Keep both tabs open. Refresh the original tab to rejoin a dropped game. Online games leave your solo save alone.
+- Uses the chess game's bundled Three.js and WebRTC transport. Public relays arrange the connection. Networks that block peer-to-peer traffic can prevent a match. Serve over HTTPS or localhost. Use `?net=local` for a same-browser two-tab test and `?2d=1` for the flat chart.
+- Run `node --test crowntide/*.test.mjs` for the rules and room tests.
 
 ## Charleston Solitaire (`/solitaire`)
 Klondike with BDB on all 52 cards. Draw 1 or 3, drag or tap to move, undo, hints, auto-finish,

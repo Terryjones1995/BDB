@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Crown Tide · BDB Games</title>
+<meta name="description" content="Set sail for 19 islands. Race BDB and Pip for the lighthouse crowns or invite a friend to take the gold fleet.">
+<link rel="icon" href="../assets/face.jpg">
+<link rel="stylesheet" href="../kart/vendor/fonts/fonts.css">
+<link rel="stylesheet" href="../assets/kit.css">
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="../chess/vendor/three.module.min.js">
+<script src="../assets/kit.js"></script>
+</head>
+<body class="k">
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+  <defs>
+    <linearGradient id="shimmer" x2="0" y2="1"><stop stop-color="#fff588"/><stop offset=".52" stop-color="#ffc32c"/><stop offset="1" stop-color="#ff8c13"/></linearGradient>
+    <symbol id="crown" viewBox="0 0 32 26">
+      <path d="M5 22 1 5l9 6 6-10 6 10 9-6-4 17Z" fill="url(#shimmer)" stroke="#7a3b13" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="m5 9 5 4 6-9 6 9 5-4" fill="none" stroke="#fff8a2" stroke-width="1.5"/>
+      <path d="m16 11 3 4-3 4-3-4" fill="#ef691a"/>
+      <rect x="4" y="20" width="24" height="5" rx="2.5" fill="url(#shimmer)" stroke="#7a3b13" stroke-width="1.3"/>
+    </symbol>
+    <symbol id="anchor" viewBox="0 0 32 32">
+      <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="16" cy="6" r="3.5"/><path d="M16 10v18M10 13h12M4 19q1 8 12 10 11-2 12-10M2 23l2-5 4 3m16 0 4-3 2 5"/>
+      </g>
+    </symbol>
+    <symbol id="gull" viewBox="0 0 44 44">
+      <path d="M4 45Q4 31 13 26C7 9 31 4 35 20L31 31Q31 39 36 45" fill="#fffbed" stroke="#44293b" stroke-width="2"/>
+      <path d="M25 20Q41 19 43 25L29 29 24 26Z" fill="#ff841c" stroke="#44293b" stroke-width="2"/>
+      <circle cx="22" cy="19" r="2.6" fill="#1f2341"/><path fill="#e34a28" d="M9 29q8 6 22 2l2 5q-12 6-24-2Z"/>
+      <path d="M12 18 7 13C-1 5 15 0 19 6q14-3 14 4L31 14Z" fill="#fbf9ee" stroke="#44293b" stroke-width="2"/>
+      <path d="M10 17q9-5 22-6l6 2q-2 4-14 3l-13 4" fill="#172e5c"/>
+    </symbol>
+    <symbol id="home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v10h-6v-7H9v7H3Z"/></symbol>
+    <symbol id="invite" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2m3-14v7m-3.5-3.5h7"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 2 2 5v15q5-3 10 1 5-4 10-1V5q-5-3-10 1v15"/></symbol>
+    <symbol id="gear" viewBox="0 0 24 24"><path d="m10 2-.7 2.8-2.4 1.4-2.7-.9L2 9.1 4.2 11v2L2 14.9l2.2 3.8 2.7-.9 2.4 1.4.7 2.8h4l.7-2.8 2.4-1.4 2.7.9 2.2-3.8-2.2-1.9v-2L22 9.1l-2.2-3.8-2.7.9-2.4-1.4L14 2Z"/><circle cx="12" cy="12" r="3.6"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9-12 6 6-6 6" stroke-width="3.5"/></symbol>
+    <symbol id="sail" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M11 1v14H2Q8 8 11 1Zm2 2 8 12h-8ZM1 17h22l-4 5H5Z"/></symbol>
+    <symbol id="log" viewBox="0 0 24 24"><path d="M5 4h13a2 2 0 0 1 2 2v15H6a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1Zm0 13h14M9 8h6m-6 4h4"/></symbol>
+  </defs>
+</svg>
+<div class="k-app">
+  <header class="k-top">
+    <a class="round" href="../" aria-label="All BDB games" title="All BDB games"><svg class="icon"><use href="#home"/></svg></a>
+    <h1><svg aria-hidden="true"><use href="#crown"/></svg>Crown <span>Tide</span></h1>
+    <div id="captains" aria-label="Scoreboard">
+      <div class="captain blue"><span class="portrait"><svg><use href="#anchor"/></svg></span><span class="name">You</span><span class="count"><svg><use href="#crown"/></svg><b>0</b><small>/7</small></span></div>
+      <div class="captain red"><span class="portrait bdb"></span><span class="name">BDB</span><span class="count"><svg><use href="#crown"/></svg><b>0</b><small>/7</small></span></div>
+      <div class="captain gold"><span class="portrait"><svg><use href="#gull"/></svg></span><span class="name">Pip</span><span class="count"><svg><use href="#crown"/></svg><b>0</b><small>/7</small></span></div>
+    </div>
+    <nav>
+      <button id="online" class="ocean" aria-label="Play online"><svg class="icon"><use href="#invite"/></svg><span>Play online</span></button>
+      <button id="help" class="round" aria-label="How to play" title="How to play"><svg class="icon"><use href="#book"/></svg></button>
+      <button id="settings" class="round" aria-label="Game options" title="Game options"><svg class="icon"><use href="#gear"/></svg></button>
+    </nav>
+  </header>
+  <main id="stage" class="k-stage">
+    <div id="chart" aria-label="Island chart">
+      <canvas id="water"></canvas><canvas id="lanes"></canvas><canvas id="land"></canvas>
+      <div id="sparkles" aria-hidden="true"></div>
+      <div id="islands" role="group" aria-label="Islands"></div>
+    </div>
+    <button id="journal" aria-label="Open voyage log"><svg class="icon"><use href="#log"/></svg><span>Round</span> <b id="round">1</b><small>/16</small></button>
+    <div class="compass" aria-hidden="true">
+      <svg viewBox="0 0 100 100"><g stroke="currentColor" fill="none">
+        <circle cx="50" cy="50" r="33"/><circle cx="50" cy="50" r="30"/><circle cx="50" cy="50" r="28" stroke-width="3" stroke-dasharray=".8 4.7"/>
+        <path d="M50 8 58 42 92 50 58 58 50 92 42 58 8 50 42 42Z"/>
+        <path fill="currentColor" d="M50 8V50L42 42ZM92 50H50L58 42ZM50 92V50L58 58ZM8 50H50L42 58Z"/>
+      </g></svg><b>N</b>
+    </div>
+    <div id="toast" role="status" hidden></div>
+    <section id="dock" aria-label="Orders">
+      <div class="turn">
+        <strong id="turn">Your turn</strong>
+        <div class="pips"><i></i><i></i><i></i><span>Orders</span></div>
+      </div>
+      <div id="message" aria-live="polite" aria-atomic="true">
+        <strong id="headline">Charting the islands…</strong>
+        <span id="detail"></span>
+      </div>
+      <div id="actions">
+        <button id="cancel" class="round" aria-label="Cancel selection" title="Cancel (Esc)" hidden>×</button>
+        <div id="amount" hidden><button id="less" aria-label="Send one fewer ship">−</button><span><svg class="icon"><use href="#sail"/></svg><b id="ships">1</b></span><button id="more" aria-label="Send one more ship">+</button></div>
+        <button id="primary" class="sun" disabled><span>End turn</span><svg class="icon"><use href="#next"/></svg></button>
+      </div>
+    </section>
+  </main>
+</div>
+<dialog id="sheet" aria-labelledby="title">
+  <div class="sheet-inner">
+    <button id="close" class="round" aria-label="Close">×</button>
+    <h2 id="title"></h2>
+    <div id="instructions" hidden>
+      <p><b>Reach 7 crowns first.</b> Each lighthouse you hold at the start of your turn pays 1 crown. You also win if you’re the last captain afloat.</p>
+      <ol>
+        <li><b>Pick your island.</b> The number is its fleet. Each turn gives you three orders. Recruit up to three ships on one island once a turn, up to 12.</li>
+        <li><b>Follow a dotted route.</b> Choose a neighbor, adjust the ships and confirm. One ship stays behind. Sail to your own island to reinforce it.</li>
+        <li><b>Bring support.</b> Each other island you own beside the target adds 1 strength, up to 2. Exceed the defenders to capture it. You lose one ship per defender after support. A raid spends all the ships you send and leaves at least one defender.</li>
+      </ol>
+      <p>At the end of round 16, lighthouses pay once more. Crowns, then islands, then ships break ties between surviving captains.</p>
+      <p class="fine">Use Tab or arrow keys to explore, Enter to choose, and Esc to cancel.</p>
+      <button class="sun" id="understood">Got it</button>
+    </div>
+    <div id="options" hidden>
+      <button class="ocean" id="mute"></button>
+      <fieldset><legend>Rival skill for a new game</legend>
+        <label><input type="radio" name="skill" value="easy">Easy</label>
+        <label><input type="radio" name="skill" value="normal" checked>Normal</label>
+        <label><input type="radio" name="skill" value="hard">Hard</label>
+      </fieldset>
+      <p id="new-warning"></p>
+      <button class="sun" id="newGame">Start new solo game</button>
+    </div>
+    <div id="lobby" hidden>
+      <p id="net-note"></p>
+      <div id="linkBox" hidden><label for="share">Private invite link</label><input id="share" type="text" readonly spellcheck="false"><button id="copy" class="sun">Copy link</button></div>
+      <p id="net-detail" class="fine"></p>
+      <button class="sun" id="host">Create invite link</button>
+      <button class="ocean" id="retry" hidden>Reconnect</button>
+      <button class="ocean" id="leave" hidden>Return to solo</button>
+    </div>
+    <div id="history" hidden><p id="summary"></p><ol id="events"></ol></div>
+    <div id="finish" hidden>
+      <p id="outcome"></p>
+      <ol id="scores"></ol>
+      <p id="quip"></p>
+      <button class="sun" id="again">Play again</button>
+      <a href="../">All BDB games</a>
+    </div>
+  </div>
+</dialog>
+<script type="module" src="game.js"></script>
+</body>
+</html>
