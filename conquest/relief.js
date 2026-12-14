@@ -55,9 +55,9 @@ export function relief(canvas, shapes, width, height) {
     }
     if(current)current.visible=false;
     if(piece){
-      const key=piece.owner+'-'+piece.value;
+      const key=String(piece.owner);
       if(!models.has(key)){
-        const model=createPiece(piece.value,piece.owner);
+        const model=createPiece(piece.owner);
         models.set(key,model);
         scene.add(model);
       }

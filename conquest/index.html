@@ -32,7 +32,7 @@
     <section id="players" aria-label="Standings"></section>
     <nav>
       <button id="online" class="blue" aria-label="Play online"><svg><use href="#add"/></svg><span>Play online</span></button>
-      <button id="help" title="Game rules and army pieces"><svg viewBox="0 0 24 24"><path d="M12 5Q7 2 2 4v15q5-2 10 1 5-3 10-1V4q-5-2-10 1v15"/></svg>Rules</button>
+      <button id="help" title="Game rules and troops"><svg viewBox="0 0 24 24"><path d="M12 5Q7 2 2 4v15q5-2 10 1 5-3 10-1V4q-5-2-10 1v15"/></svg>Rules</button>
       <button id="settings" class="tool" title="Settings and new game" aria-label="Settings and new game"><svg><use href="#gear"/></svg></button>
     </nav>
   </header>
@@ -71,14 +71,15 @@
       <div id="phases"><span>Deploy</span><i>›</i><span>Attack</span><i>›</i><span>Fortify</span></div>
     </div>
     <div id="message" aria-live="polite"><strong id="title">Opening the map…</strong><span id="detail"></span><span id="figures" hidden></span></div>
-    <div id="palette" role="group" aria-label="Choose troops to place" hidden>
-      <button data-value="1" title="Infantry · 1 troop" aria-label="Infantry, place 1 troop">1</button>
-      <button data-value="5" title="Horse · 5 troops" aria-label="Horse, place 5 troops">5</button>
-      <button data-value="10" title="Cannon · 10 troops" aria-label="Cannon, place 10 troops">10</button>
-    </div>
     <div id="actions">
       <button id="cancel" class="tool" aria-label="Clear selection" title="Cancel selection" hidden>×</button>
-      <div class="step" id="step" hidden><button id="less" aria-label="Decrease amount">−</button><output id="amount"></output><button id="more" aria-label="Increase amount">+</button></div>
+      <div class="step" id="step" hidden>
+        <button id="less" aria-label="Decrease amount">−</button>
+        <input id="amount" type="number" step="1" inputmode="numeric" enterkeyhint="done" autocomplete="off" aria-label="Troops to move" aria-describedby="detail">
+        <output id="dice-count" aria-label="Attack dice" hidden></output>
+        <button id="more" aria-label="Increase amount">+</button>
+      </div>
+      <button id="maximum" title="Move the maximum number of troops" hidden>Max</button>
       <button id="spread" hidden>Auto-place</button>
       <button id="primary" class="primary" disabled>Deploy</button>
       <button id="auto" class="blue" hidden>Auto-roll</button>
@@ -99,12 +100,12 @@
       </div>
       <div id="pieces" class="rule-page">
         <div id="display-case">
-          <canvas id="models" hidden tabindex="0" title="Drag or use the arrow keys to rotate" role="img" aria-label="Infantry, horse and cannon miniatures"></canvas>
-          <div id="piece-fallback" aria-hidden="true"><span data-seat="0" data-value="1"></span><span data-seat="1" data-value="5"></span><span data-seat="2" data-value="10"></span></div>
-          <div class="captions"><span>Infantry<b>1 troop</b></span><span>Horse<b>5 troops</b></span><span>Cannon<b>10 troops</b></span></div>
+          <canvas id="models" hidden tabindex="0" title="Drag or use the arrow keys to rotate" role="img" aria-label="Blue, red and gold troop markers"></canvas>
+          <div id="piece-fallback" aria-hidden="true"><span data-seat="0" data-value="1"></span><span data-seat="1" data-value="1"></span><span data-seat="2" data-value="1"></span></div>
+          <div class="captions"><span>Blue<b>Solo or host</b></span><span>Red<b>BDB</b></span><span>Gold<b>Pip or guest</b></span></div>
         </div>
-        <p>All three colors use the same values. Pieces combine as your army grows. <b>17 troops</b> is one cannon, one horse and two infantry.</p>
-        <p>The map shows the largest piece and the full troop count. When placing troops, select a country, tap a piece to choose its value, then confirm. Use + or − for other amounts.</p>
+        <p><b>Read the map.</b> The color tells you who controls a country. The number on its marker is the total number of troops there.</p>
+        <p><b>Choose an amount.</b> Type the number of troops to place or move, or use − and +. Confirm with the gold button or press Enter.</p>
       </div>
       <div id="deal" class="rule-page" hidden>
         <p><b>Pick a card.</b> Take turns choosing from the 48 face-down cards. Each reveals a country and gives you one troop there. Everyone gets 16 countries. Tap a revealed card to check the full country name and region.</p>
@@ -126,7 +127,7 @@
           <span>Defense</span><b>5</b><b>4</b>
         </div>
         <p>Here, the 6 beats the 5. The defender wins the 4–4 tie. Both sides lose one troop. The 2 has no match.</p>
-        <p><b>Capture.</b> Defeat the last defender, then move in at least as many troops as dice you rolled. Auto-roll repeats until you stop, win, or can’t attack.</p>
+        <p><b>Capture.</b> After defeating the last defender, type how many troops to move in and choose <b>Occupy</b>. Move at least as many troops as dice you rolled and leave one behind. Auto-roll repeats until you stop, win, or can’t attack.</p>
       </div>
       <p class="fine">Drag to pan. Pinch or scroll to zoom. Use Tab, arrow keys and Enter to select, Esc to cancel. Grey land is outside the campaign.</p>
       <button class="primary" id="ok">Got it</button>

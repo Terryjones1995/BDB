@@ -10,7 +10,7 @@ BDB.init({game:'conquest'});
 const $=id=>document.getElementById(id);
 const SAVE='bdb-world-command-v1';
 const local=new URLSearchParams(location.search).get('net')==='local';
-const modal=$('modal');
+const modal=$('modal'),quantity=$('amount');
 const dice=createDice($('rolls'));
 const map=createBoard(select,clearSelection);
 const draft=createDraft(slot=>{
@@ -157,10 +157,14 @@ function bounds(){
   const mobile=army(from).troops-1;
   return [1,state.phase==='attack'?Math.min(mobile,3):mobile];
 }
+function setAmount(value){
+  amount=value;
+  quantity.value=String(value);
+}
 function prepare(){
   from=to=null;automatic=false;
   if(state.phase==='occupy'&&mine())({from,to}=state.occupation);
-  amount=bounds()[1];
+  setAmount(bounds()[1]);
 }
 function hideDice(){clearTimeout(diceTimer);$('battle').hidden=true}
 $('dismiss').onclick=hideDice;
@@ -184,7 +188,7 @@ function select(id){
       from=null;
     }
   }
-  automatic=false;amount=state.phase==='setup'?Math.min(5,state.reserve):bounds()[1];
+  automatic=false;setAmount(state.phase==='setup'?1:bounds()[1]);
   BDB.sfx.tick();paint();
 }
 $('cancel').onclick=clearSelection;
@@ -194,15 +198,27 @@ document.addEventListener('keydown',e=>{
   if(to!==null&&state.phase!=='occupy'&&!rolling&&!pending){to=null;hideDice();paint()}
   else clearSelection();
 });
-function step(delta) {
+function step(delta){
   const [min,max]=bounds();
-  amount=Math.max(min,Math.min(max,amount+delta));BDB.sfx.tick();paint();
+  const value=amount===null?min:amount+delta;
+  setAmount(Math.max(min,Math.min(max,value)));
+  BDB.sfx.tick();paintControls();
 }
 $('less').onclick=()=>step(-1);
 $('more').onclick=()=>step(1);
-for(const b of $('palette').children){
-  b.onclick=()=>step(Number(b.dataset.value)-amount);
-}
+$('maximum').onclick=()=>{setAmount(bounds()[1]);BDB.sfx.tick();paintControls()};
+quantity.onfocus=()=>quantity.select();
+quantity.oninput=()=>{
+  // Keep partial edits on screen. Never submit the previous value while
+  // the current entry is empty, fractional or outside the legal range.
+  amount=/^[0-9]+$/.test(quantity.value)?quantity.valueAsNumber:null;
+  paintControls();
+};
+quantity.onkeydown=e=>{
+  if(e.key!=='Enter'||e.isComposing)return;
+  e.preventDefault();
+  if(!e.repeat&&!quantity.disabled&&!$('primary').disabled)$('primary').click();
+};
 function order(){
   if(placing())return {type:'deploy',to:from,amount};
   if(state.phase==='attack')return {type:'attack',from,to,dice:amount};
@@ -214,7 +230,7 @@ function paintControls(){
   const {phase,turn,reserve,round,winner}=state;
   const locked=rolling||pending;
   const active=mine();
-  const aiming=phase==='attack'&&to!==null;
+  const aiming=(phase==='attack'||rolling)&&to!==null;
   const ready=placing()?from!==null:to!==null;
   const drawing=phase==='draft', setup=phase==='setup';
   $('orders').classList.toggle('dealing',drawing);
@@ -224,14 +240,7 @@ function paintControls(){
   $('start-progress').textContent=drawing?tally(me()).length+' / 16 countries':setup?'Starting armies':'';
   $('spread').hidden=!setup||!active;
   $('spread').disabled=locked;
-  const choosing=active&&placing()&&from!==null;
-  $('palette').hidden=!choosing;
-  $('palette').dataset.seat=turn;
-  if(choosing)for(const b of $('palette').children){
-    b.disabled=locked||Number(b.dataset.value)>reserve;
-    b.setAttribute('aria-pressed',Number(b.dataset.value)===amount);
-  }
-  describeArmy(from!==null&&active&&!rolling&&!aiming?army(from):null);
+  describeArmy(active&&to!==null&&!aiming?army(from):null);
   $('turn').textContent=winner!==null?'Game over':turn===me()?'Your turn':names()[turn]+'’s turn';
   $('turn').dataset.seat=turn;$('round').textContent='Round '+round;
   const phases=['deploy','attack','fortify'];
@@ -248,16 +257,27 @@ function paintControls(){
   $('auto').textContent=automatic?'Stop':'Auto-roll';
   $('auto').disabled=locked&&!automatic;
   for(const id of ['next','cancel','less','more'])$(id).disabled=locked||automatic;
-  $('amount').textContent=amount;
   const [min,max]=bounds();
-  $('less').disabled||=amount<=min;
-  $('more').disabled||=amount>=max;
+  const moving=active&&ready&&!aiming&&!locked;
+  const invalid=moving&&(!Number.isSafeInteger(amount)||amount<min||amount>max);
+  quantity.hidden=aiming;
+  quantity.disabled=!moving;
+  quantity.min=min;quantity.max=max;
+  quantity.style.setProperty('--digits',String(max).length);
+  quantity.setAttribute('aria-label',placing()?'Troops to place':'Troops to move');
+  quantity.setAttribute('aria-invalid',String(invalid));
+  $('dice-count').hidden=!aiming;
+  $('dice-count').textContent=amount;
+  $('maximum').hidden=phase!=='occupy'||!active||rolling||min===max;
+  $('maximum').disabled=locked||amount===max;
+  $('less').disabled||=amount!==null&&amount<=min;
+  $('more').disabled||=amount!==null&&amount>=max;
   function tell(title,detail,button,enabled=true) {
     $('title').textContent=title;
-    $('detail').textContent=detail;
+    $('detail').textContent=invalid?'Enter '+(min===max?units(min):'a whole number from '+min+' to '+max)+'.':detail;
     $('primary').textContent=button||'';
     $('primary').hidden=!button;
-    $('primary').disabled=!enabled;
+    $('primary').disabled=!enabled||invalid;
   }
   if(winner!==null)return tell('World conquered',names()[winner]+' won the campaign.','Results');
   if(!connected())return tell('Online game paused','Both players must be connected.','Room');
@@ -286,7 +306,8 @@ function paintControls(){
       tell(country(from)+' · '+units(army(from).troops),units(reserve)+' available · Choose how many to place.','Deploy');
   }
   if(phase==='occupy'){
-    return tell(country(to)+' captured','Move '+(min===max?min:min+'–'+max)+' from '+country(from)+'.','Occupy');
+    const range=min===max?units(min):min+'–'+max+' troops';
+    return tell(country(to)+' captured','Move '+range+' from '+country(from)+' · '+(army(from).troops-amount)+' left behind','Occupy');
   }
   if(phase==='attack'){
     if(from===null)return tell('Choose a country to attack from','Use a border with two or more troops, or go to Fortify.');
@@ -399,7 +420,7 @@ async function accept(next,a){
   records.unshift({seat:prev.turn,text:note(prev,a)});
   records.length=Math.min(40,records.length);
   if(a.type==='attack'&&mine()&&state.phase==='attack'&&army(a.from).troops>1){
-    from=a.from;to=a.to;amount=Math.min(a.dice,bounds()[1]);
+    from=a.from;to=a.to;setAmount(Math.min(a.dice,bounds()[1]));
   }else {
     prepare();
     if(mine()&&a.type==='occupy'&&army(prev.occupation.to).troops>1){
@@ -411,6 +432,10 @@ async function accept(next,a){
     BDB.sfx.good();
   }
   paint();
+  if(a.type==='attack'&&state.phase==='occupy'&&mine()&&!modal.open&&matchMedia('(pointer:fine)').matches){
+    quantity.focus({preventScroll:true});
+    quantity.select();
+  }
   if(state.winner!==null){
     if(!room)BDB.addScore(tally(me()).length);
     if(state.winner===me())BDB.sfx.big();else BDB.sfx.bad();

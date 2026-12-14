@@ -19,3 +19,5 @@
 - The next-hand countdown could finish without a deal or jump back to seven seconds → expiry was treated as success even if the action was temporarily refused, and a dialog cleared the deadline → keep the original deadline through interruptions, retry refusals and verify the hand number changes without input.
 
 - Computer players called large bets with weak hands → the easy bot assumed 50% equity and the other bots treated a pair as playable at any price → compare the call against the chips the player can win and how much of their stack is at risk. Test identical cards at several raise sizes.
+
+- Moving into a captured country required repeated button presses and the large-unit pieces obscured simple troop totals → the command panel only exposed a stepper and the artwork switched at five and ten → accept a typed whole troop count, preview the remaining garrison and use one troop marker with the exact count at every army size.

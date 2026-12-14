@@ -73,7 +73,13 @@ nav{display:flex;gap:9px}
 #actions,.step{display:flex;gap:10px;align-items:center}
 .step{height:47px;border-radius:13px;background:#07182d;padding:4px;gap:5px;font:400 20px/1 var(--f-display)}
 .step button{font-size:24px;width:37px;height:39px;padding:0;box-shadow:inset 0 2px #ffffff25;border-radius:11px;border:0}
-#amount{min-width:30px;text-align:center}
+#dice-count{min-width:30px;text-align:center}
+#amount{appearance:textfield;-moz-appearance:textfield;user-select:text;-webkit-user-select:text;background:#102e4c;border:1px solid #70acda;border-radius:8px;color:#fff6ca;text-align:center;height:100%;font:inherit;min-width:52px;width:calc((var(--digits,2) + 1.6)*1ch);padding:0 5px;cursor:text}
+#amount::-webkit-inner-spin-button,#amount::-webkit-outer-spin-button{appearance:none;margin:0}
+#amount:focus{outline:2px solid var(--sun);outline-offset:1px;background:#143c60}
+#amount[aria-invalid=true]{outline:2px solid #ff957f;outline-offset:1px}
+#orders:has(#amount[aria-invalid=true]) #detail{color:#ffb6a8}
+#maximum{padding-inline:12px;color:var(--sun)}
 #battle{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:grid;width:min(478px,90%);border:3px solid var(--rim);background:linear-gradient(#183b57,#071d34);border-radius:22px;padding:11px 16px 12px;box-shadow:inset 0 2px #ffffff30,0 4px var(--rim),0 12px 28px #0011256b;z-index:6;pointer-events:none}
 #battle.low{top:auto;bottom:12px}
 .duel{display:grid;grid-template-columns:1fr 28px 1fr;align-items:center;text-align:center;font:400 19px/1 var(--f-display)}
@@ -153,7 +159,8 @@ input[type=radio]{width:17px;height:17px;accent-color:var(--sun);margin:0 4px 2p
   #actions>button:not(.tool){height:40px;padding:0 13px;font-size:16px}
   .step{height:40px;margin-right:auto;font-size:18px}
   .step button{height:33px;width:32px}
-  #amount{min-width:21px}
+  #amount{min-width:47px}
+  #dice-count{min-width:21px}
   #notice{font-size:13px;bottom:8px}
   #battle{padding:9px 8px;top:10px}
   #rolls{height:58px}
@@ -179,7 +186,8 @@ input[type=radio]{width:17px;height:17px;accent-color:var(--sun);margin:0 4px 2p
   .step{padding-inline:2px}
   #actions .step{gap:1px}
   #actions{gap:3px}
-  #amount{min-width:17px}
+  #amount{min-width:40px}
+  #dice-count{min-width:17px}
   #cancel{width:28px}
   .content{padding:18px}
 }

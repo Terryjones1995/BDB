@@ -275,7 +275,7 @@ export function createBoard(select,clear){
     };
     const origin=from===null?null:state.countries[from];
     const piece=origin?.troops?{
-      position:anchors[from],owner:origin.owner,value:origin.troops>=10?10:origin.troops>=5?5:1,
+      position:anchors[from],owner:origin.owner,
       scale:clamp(.87/scale,.62,1.19)
     }:null;
     world.classList.toggle('live-piece',!!(draw3D&&piece));
@@ -295,7 +295,7 @@ export function createBoard(select,clear){
     buttons.forEach((b,id)=>{
       const {owner,troops}=state.countries[id];
       b.dataset.seat=owner;
-      b.dataset.value=troops>=10?10:troops>=5?5:troops>0?1:0;
+      b.dataset.value=troops>0?1:0;
       if(b.firstElementChild.textContent!==String(troops)){
         if(b.firstElementChild.textContent&&!BDB.reduced){
           b.firstElementChild.animate([{transform:'translateY(-6px) scale(1.18)'},{transform:'none'}],{duration:325,easing:'ease-out'});

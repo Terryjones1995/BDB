@@ -165,11 +165,18 @@ test('binding occupation, connected transfers and campaign medals conserve troop
   state=play(state,battle);
   assert.equal(state.phase,'occupy');
   assert.deepEqual(state.occupation,{from:0,to:1,min:3,max:7});
+  assert.equal(validOrder(state,{type:'occupy',amount:3}),true);
+  assert.equal(validOrder(state,{type:'occupy',amount:7}),true);
+  assert.equal(validOrder(state,{type:'occupy',amount:8}),false);
+  assert.equal(validOrder(state,{type:'occupy',amount:3.5}),false);
+  assert.equal(validOrder(state,{type:'occupy',amount:Number.MAX_SAFE_INTEGER}),false);
   assert.equal(play(state,{type:'occupy',amount:2}),null);
   assert.equal(play(state,{type:'end'}),null);
   assert.ok(isValid(copy(state)));
   state=play(state,{type:'occupy',amount:5});
   assert.equal(state.countries[0].troops+state.countries[1].troops,8);
+  assert.equal(state.countries[0].troops,3);
+  assert.equal(state.countries[1].troops,5);
   assert.equal(state.countries[1].owner,0);
   state=play(state,{type:'fortify'});
   assert.deepEqual(reachable(state,0),[1,2]);
@@ -224,14 +231,41 @@ test('seeded bots return legal intents and resolve bounded matches', () => {
   }
 });
 
-test('piece values represent the exact army size including mixed stacks and losses', async () => {
-  const {composition}=await import('./armory.js');
+test('troop pieces represent each army exactly without denomination breakdowns', async () => {
+  const {composition,describeArmy}=await import('./armory.js');
   assert.deepEqual(composition(0),[]);
-  for(const n of [1,4,5,6,9,10,11,17,24,26,90,111]){
+  for(const n of [1,4,5,6,9,10,11,17,24,26,90,111,1000000]){
     const parts=composition(n);
-    assert.equal(parts.reduce((sum,p)=>sum+p.value*p.count,0),n);
-    assert.equal(parts[0].value,n>=10?10:n>=5?5:1);
+    assert.equal(parts.length,1);
+    assert.equal(parts[0].value,1);
+    assert.equal(parts[0].count,n);
+    assert.equal(parts[0].name,n===1?'troop':'troops');
   }
-  assert.deepEqual(composition(17).map(p=>p.count),[1,1,2]);
-  assert.deepEqual(composition(9).map(p=>p.count),[1,4]);
+  assert.deepEqual(composition(1),[{value:1,count:1,name:'troop'}]);
+  assert.deepEqual(composition(17),[{value:1,count:17,name:'troops'}]);
+  assert.deepEqual(composition(9),[{value:1,count:9,name:'troops'}]);
+
+  const row={hidden:true,dataset:{},children:[],setAttribute(name,value){this[name]=value},replaceChildren(...children){this.children=children}};
+  const oldDocument=globalThis.document;
+  globalThis.document={
+    getElementById(id){assert.equal(id,'figures');return row},
+    createElement(tag){
+      assert.ok(tag==='b'||tag==='i');
+      return {tagName:tag,children:[],dataset:{},append(...children){this.children=children}};
+    },
+  };
+  try{
+    describeArmy({owner:2,troops:17});
+    assert.equal(row.title,'17 troops');
+    assert.equal(row['aria-label'],'17 troops');
+    assert.equal(row.dataset.seat,2);
+    assert.equal(row.children.length,1);
+    assert.equal(row.children[0].children[0].dataset.value,1);
+    assert.equal(row.children[0].children[1],'17 troops');
+    describeArmy({owner:0,troops:1});
+    assert.equal(row.title,'1 troop');
+    assert.equal(row.children[0].children[1],'1 troop');
+  }finally{
+    globalThis.document=oldDocument;
+  }
 });

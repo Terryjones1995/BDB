@@ -127,11 +127,8 @@
 [data-seat="0"]{--row:0%}
 [data-seat="1"]{--row:50%}
 [data-seat="2"]{--row:100%}
-[data-value="1"]{--col:0%}
-[data-value="5"]{--col:50%}
-[data-value="10"]{--col:100%}
-.army[data-value]:not([data-value="0"])::before,#figures i[data-value],#palette button::before,#piece-fallback span[data-value]{
-  background-image:url(army.webp);background-size:300% 300%;background-position:var(--col) var(--row);background-repeat:no-repeat
+.army[data-value]:not([data-value="0"])::before,#figures i[data-value],#piece-fallback span[data-value]{
+  background-image:url(army.webp);background-size:100% 300%;background-position:center var(--row);background-repeat:no-repeat
 }
 #piece-fallback span[data-value]{width:94%;aspect-ratio:12/11;max-height:100%;place-self:center}
 #figures i[data-value]{filter:drop-shadow(0 2px 1px #03142895)}
@@ -155,39 +152,4 @@
   #orders.placing #cancel{display:none}
   #orders.placing #spread{font-size:14px}
   #figures{font-size:12px;gap:8px}
-}
-
-#palette{display:flex;gap:5px}
-#palette button{position:relative;padding:0 6px 4px 0;align-items:end;justify-content:end;flex:none;height:55px;width:55px;font-size:16px;text-shadow:0 2px 2px #011125;border-color:#061930;box-shadow:inset 0 2px #fff2,0 2px #051529;isolation:isolate}
-#palette button:before{content:"";position:absolute;left:-5px;top:-2px;width:53px;height:48px;z-index:-1;filter:drop-shadow(0 2px 1px #04162985)}
-#palette button[aria-pressed=true]{border-color:var(--sun);background:#1e4973;box-shadow:inset 0 1px #fff3,0 0 8px #ffca464f}
-#palette button:disabled{opacity:.45}
-@media(max-width:1140px){
-  #orders:has(#palette:not([hidden])) #progress{display:none}
-  #palette button{width:44px;height:47px;font-size:14px;padding:0 3px 3px 0}
-  #palette button:before{width:46px;height:42px}
-}
-@media(max-width:930px){
-  #orders:has(#palette:not([hidden])) #cancel{display:none}
-}
-@media(max-width:760px) and (min-height:551px){
-  #orders:has(#palette:not([hidden])){grid-template-columns:minmax(0,1fr) auto;gap:5px}
-  #orders:has(#palette:not([hidden])) #actions{grid-column:1/-1}
-  #orders:has(#palette:not([hidden])) #title{font-size:17px}
-  #orders:has(#palette:not([hidden])) #detail{font-size:12px}
-  #orders:has(#palette:not([hidden])) #figures{gap:4px;font-size:11px;flex-wrap:wrap}
-  #orders:has(#palette:not([hidden])) #figures i{width:19px;height:19px}
-  #palette{gap:4px}
-  #palette button{width:42px;height:44px}
-}
-@media(max-width:375px){
-  #palette button{width:37px;height:41px}
-  #palette button:before{width:39px;height:36px}
-  #orders:has(#palette:not([hidden])) #figures{gap:4px;font-size:11px}
-}
-@media(max-height:550px) and (orientation:landscape){
-  #orders:has(#palette:not([hidden])) #spread{display:none}
-  #orders:has(#palette:not([hidden])) #message{min-width:90px}
-  #palette button{width:38px;height:38px}
-  #palette button:before{width:36px;height:34px}
 }

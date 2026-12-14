@@ -1,23 +1,20 @@
 const $=id=>document.getElementById(id);
-const ranks=[[10,'cannon','cannons'],[5,'horse','horses'],[1,'infantry','infantry']];
 
-// An army always has one source of truth: its troop count. The miniatures
-// are just denominations, including when a loss breaks up a larger piece.
+// An army always has one source of truth: its troop count. Keep one icon per
+// army, even when a large count would otherwise produce many miniatures.
 export function composition(troops){
-  return ranks.flatMap(([value,single,plural])=>{
-    const count=Math.floor(troops/value);
-    troops%=value;
-    return count?[{value,count,name:count===1?single:plural}]:[];
-  });
+  if(!Number.isInteger(troops)||troops<1)return [];
+  return [{value:1,count:troops,name:troops===1?'troop':'troops'}];
 }
 
 export function describeArmy(army){
   const row=$('figures');
-  row.hidden=!army||!army.troops;
+  const troops=army?.troops||0;
+  row.hidden=troops<1;
   if(row.hidden)return;
   row.dataset.seat=army.owner;
-  const list=composition(army.troops);
-  row.title=list.map(p=>p.count+' '+p.name).join(' + ');
+  const list=composition(troops);
+  row.title=troops+' '+list[0].name;
   row.setAttribute('aria-label',row.title);
   row.replaceChildren(...list.map(({count,value,name})=>{
     const item=document.createElement('b'),model=document.createElement('i');
@@ -39,8 +36,8 @@ async function display(){
     const light=new T.DirectionalLight(0xfff7ea,intensity);
     light.position.set(x,y,z);scene.add(light);
   }
-  const pieces=[1,5,10].map((value,i)=>{
-    const piece=createPiece(value,i);
+  const pieces=[0,1,2].map(seat=>{
+    const piece=createPiece(seat);
     scene.add(piece);
     return piece;
   });

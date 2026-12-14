@@ -91,3 +91,11 @@ All 111 repository tests passed. Chrome verified idle movement, staggered bets, 
 - [x] Verify the changed controls and regression tests and prepare the release diff.
 
 All 145 tests passed on the final run. An unrelated Crown Tide reconnect check missed its 10 ms window on an earlier run. Semgrep found no issues. Chrome reproduced the countdown resetting after the Results dialog. The patched game dealt hand two on dismissal and recovered a dropped guest confirmation without clicking Next. Against the same $3,000 raise, a bot folded seven-deuce offsuit and defended pocket aces. Review also caught a guaranteed split that a bot folded. The test now covers unbeatable boards at every difficulty.
+
+# World Command troop controls
+
+- [x] Accept a typed amount for occupation, deployment and fortification and enforce the existing army limits.
+- [x] Use troop markers at every army size on the map and in the guide.
+- [x] Check touch and keyboard entry, saved games and online transfers.
+
+All 145 tests passed. Chrome checked typed transfers, invalid entries, the minimum-only case, six screen sizes, both renderers and touch input. Two WebRTC players agreed on a 17-troop transfer and retained it after the guest reconnected. Semgrep scanned all 13 changed paths without findings or errors.
