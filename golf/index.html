@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Teko:wght@500;600&family=Figtree:wght@400;600;700;800&display=swap">
 <link rel="stylesheet" href="../assets/kit.css">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <link rel="modulepreload" href="../chess/vendor/three.module.min.js">
 <script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js"}}</script>
 <script src="../assets/roasts.js"></script>
@@ -52,7 +52,8 @@
 
     <ul class="k-how">
       <li><b>Aim:</b> hold A or D (or the arrow keys), drag left and right, or click the spot you want to hit. Clicking the map works too.</li>
-      <li><b>Swing:</b> press Space (or the Swing button) to start, again at the mark to set your power, and once more on the white line to hit it straight.</li>
+      <li><b>Power:</b> drag the bar (or hold Z and X) to pick how hard you hit it. The yards update as you go.</li>
+      <li><b>Swing:</b> press Space (or the Swing button), then press once more on the white line to hit it straight. If you didn’t set the power first, press at the mark on the way up. Esc restarts the swing.</li>
       <li><b>Look around:</b> Q flies to the hole, E to where your shot lands, V looks down from above.</li>
       <li><b>In a hurry?</b> Space speeds up the ball after you hit it, Enter skips to the result.</li>
       <li><b>Stats:</b> every player gets 25 points for Power, Accuracy, Control, Putting and Recovery. Go big off the tee and shaky on the greens, or the other way round.</li>
@@ -117,6 +118,7 @@
         </div>
         <div class="hint" id="mHint" aria-live="polite"></div>
       </div>
+      <button type="button" class="restart" id="restartBtn" hidden><span>Restart swing</span><kbd>Esc</kbd></button>
       <button type="button" class="swing" id="swingBtn"><span>Swing</span><kbd>Space</kbd></button>
     </div>
 
@@ -220,6 +222,6 @@
 
 <div class="loading" id="loading" hidden><div class="spin"></div><span id="loadingTxt">Mowing the fairway…</span></div>
 
-<script type="module" src="game.js?v=3"></script>
+<script type="module" src="game.js?v=4"></script>
 </body>
 </html>

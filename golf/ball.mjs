@@ -228,6 +228,7 @@ export function simulate(H, x, z, l, wind, keepPath = false){
 const PUTT_RANGES = [3, 6, 11, 19, 31];
 const flatRoll = v => { const k = .04, r = GROUND[GREEN].roll; return v / k - r / (k * k) * Math.log(1 + k * v / r); };   // how far a putt rolls on the flat
 export function puttPower(dist){ let lo = 0, hi = 1.1; for (let i = 0; i < 22; i++){ const m = (lo + hi) / 2; if (flatRoll(m * PUTT_MAX) < dist) lo = m; else hi = m; } return hi; }
+export const rollOf = power => flatRoll(power * PUTT_MAX);      // and the other way round: metres a putt of this power rolls
 export function puttRange(dist){ return PUTT_RANGES.find(r => r >= dist * 1.3) || PUTT_RANGES[PUTT_RANGES.length - 1]; }
 // the power that reaches the hole on this line with a little pace left, slopes included (a light copy of the roll in step())
 export function puttNeed(H, x, z, ang){

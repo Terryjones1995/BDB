@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {HOLES, holeYards} from './course.mjs';
 import {buildHole, heightAt, surfaceAt, LIE, YD, GREEN, FRINGE, TEE, WATER, OB, SAND, ROUGH, DEEP, PATH, FAIRWAY} from './terrain.mjs';
-import {CLUBS, launch, newBall, strike, step, simulate, DT, STATS, STAT_BUDGET, STAT_MIN, STAT_MAX, DEFAULT_STATS, cleanStats, mods, carries, puttNeed, puttRange, puttPower, powerTable, powerFor, distAt, CUP} from './ball.mjs';
+import {CLUBS, launch, newBall, strike, step, simulate, DT, STATS, STAT_BUDGET, STAT_MIN, STAT_MAX, DEFAULT_STATS, cleanStats, mods, carries, puttNeed, puttRange, puttPower, rollOf, powerTable, powerFor, distAt, CUP} from './ball.mjs';
 import {plan, shake, LEVELS} from './bot.mjs';
 import {buildWorld, makeSky, rng} from './world.js';
 import {makeGolfer} from './golfer.js';
@@ -95,10 +95,11 @@ let round = null;            // {mode, holes, hi, players, turn, phase, room, se
 let H = null, world = null, wind = {dir: 0, speed: 0}, windV = {x: 0, z: 0};
 let phaseT = 0, introT = 0, loadingHole = false;
 const cam = {mode: 'title', pos: new THREE.Vector3(0, 40, -60), look: new THREE.Vector3(), view: 'ball', follow: null, holdT: 0, yawOff: 0, pitch: 0, orbit: 0};
-const meter = {stage: 0, u: 0, power: 0, acc: 0, hitU: 0, scale: 1, tm: 0, who: null, auto: null};
+const meter = {stage: 0, u: 0, power: 0, acc: 0, hitU: 0, pow: u => u, tm: 0, who: null, auto: null};
 const LATE = .2;                                     // how far past the line the marker runs before the ball is hit anyway
 const BAR = u => 16 + u * 76;                         // meter value to % along the bar
-const aimHelp = {key: '', need: null, table: null, full: 1, target: null};
+// the bar is even in distance: halfway along is half as far. R is what a full bar is worth in metres, pow() turns a spot on it into club power
+const aimHelp = {key: '', need: null, table: null, R: 1, pow: u => u, at: u => u};
 let keys = new Set(), botJob = null;
 
 const holeNo = () => round.hi + 1;
@@ -203,23 +204,26 @@ const pinDist = p => Math.hypot(H.pin.x - p.ball.x, H.pin.z - p.ball.z);
 
 /* what the meter should show for this shot: the power that gets to the target, and what a full bar is worth */
 function updateHelp(p){
-  const t = p.target || null, key = [p.id, p.strokes, p.ball.x.toFixed(2), p.ball.z.toFixed(2), p.club, p.lie, isPutt(p) ? p.aim.toFixed(3) : '', t ? t.x.toFixed(1) + t.z.toFixed(1) : ''].join();
+  const t = p.target || null, key = [p.id, p.strokes, p.ball.x.toFixed(2), p.ball.z.toFixed(2), p.club, p.lie, isPutt(p) ? p.aim.toFixed(3) : '', t ? t.x.toFixed(1) + t.z.toFixed(1) : '', p.lock == null ? '' : p.lock.toFixed(4)].join();
   if (aimHelp.key === key) return aimHelp;
   aimHelp.key = key;
   if (isPutt(p)){
-    aimHelp.full = puttPower(puttRange(pinDist(p)));
-    aimHelp.table = null; aimHelp.need = Math.min(1.08, puttNeed(H, p.ball.x, p.ball.z, p.aim) / aimHelp.full);
+    const R = aimHelp.R = puttRange(pinDist(p));
+    aimHelp.table = null; aimHelp.pow = u => puttPower(u * R); aimHelp.at = w => rollOf(w) / R;
+    aimHelp.need = Math.min(1.08, aimHelp.at(puttNeed(H, p.ball.x, p.ball.z, p.aim)));
   } else {
-    aimHelp.full = 1; aimHelp.table = powerTable(p.club, p.lie, p.stats);
+    const T = aimHelp.table = powerTable(p.club, p.lie, p.stats), R = aimHelp.R = distAt(T, 1);
+    aimHelp.pow = u => u > 1 ? Math.min(1.1, u) : powerFor(T, u * R) ?? 1; aimHelp.at = w => w > 1 ? w : distAt(T, w) / R;
     const g = t || H.pin, d = Math.hypot(g.x - p.ball.x, g.z - p.ball.z), rise = heightAt(H, g.x, g.z) - p.ball.y;
-    const n = powerFor(aimHelp.table, Math.max(3, d + rise * .9));
-    aimHelp.need = n !== null && n <= 1.04 ? n : null;
+    const n = Math.max(3, d + rise * .9) / R; aimHelp.need = n <= 1.03 ? n : null;
   }
+  aimHelp.reach = aimHelp.need;                       // what gets to the target; need is where the mark sits
+  if (p.lock != null) aimHelp.need = p.lock;
   return aimHelp;
 }
 function updatePreview(p){
   const putt = isPutt(p), help = updateHelp(p), mine = meter.who === p && meter.stage > 0;
-  const uu = mine ? (meter.stage === 1 ? Math.max(.03, meter.u) : meter.power) : (help.need ?? 1), pw = uu * help.full;
+  const uu = mine ? (meter.stage === 1 ? Math.max(.03, meter.u) : meter.power) : (help.need ?? 1), pw = help.pow(uu);
   const key = [p.id, p.ball.x.toFixed(2), p.ball.z.toFixed(2), p.club, p.aim.toFixed(4), pw.toFixed(3)].join();
   if (key !== preview.key){
     preview.key = key;
@@ -254,16 +258,26 @@ function hidePreview(){ for (const o of [arc.mesh, puttLine.mesh, rulers.mesh, r
 // aim at a spot on the ground: turn to it, and pick the club that gets there
 function aimAtSpot(x, z){
   const p = active(); if (!p || !canSwing()) return;
-  const dx = x - p.ball.x, dz = z - p.ball.z, d = Math.hypot(dx, dz); if (d < 1.5 && !isPutt(p) || d < .15) return;
-  p.aimTo = Math.atan2(dx, dz);
-  if (isPutt(p)) return void sfx.tick();
-  const nearPin = Math.hypot(x - H.pin.x, z - H.pin.z) < 10;
-  p.target = nearPin ? null : {x, z};
-  if (nearPin) p.aimTo = Math.atan2(H.pin.x - p.ball.x, H.pin.z - p.ball.z);
-  const want = nearPin ? pinDist(p) : d; let best = null;
+  const dx = x - p.ball.x, dz = z - p.ball.z, d = Math.hypot(dx, dz); if (d < .15) return;
+  const nearPin = Math.hypot(x - H.pin.x, z - H.pin.z) < 10, pd = pinDist(p);
+  p.aimTo = nearPin ? Math.atan2(H.pin.x - p.ball.x, H.pin.z - p.ball.z) : Math.atan2(dx, dz); sfx.tick();
+  if (isPutt(p) || d < 32 && pd > 55) return;          // a click close by only turns you
+  const want = nearPin ? pd : d;
+  if (p.handClub){      // you picked this club, so it stays: aim there, and mark the power if it can reach
+    p.target = nearPin || distAt(powerTable(p.club, p.lie, p.stats), 1.04) < want ? null : {x, z}; p.lock = null; return;
+  }
+  p.target = nearPin ? null : {x, z}; p.lock = null; let best = null;
   for (let i = PUTTER - 1; i >= 0; i--) if (allowed(i, p.lie) && !(p.lie === SAND && i < 6)){ const t = powerTable(i, p.lie, p.stats); if (distAt(t, 1) >= want * .99){ best = i; break; } }
-  setClub(p, best ?? (p.lie === TEE ? 0 : p.lie === SAND ? 6 : 1)); sfx.tick();
+  setClub(p, best ?? (p.lie === TEE ? 0 : p.lie === SAND ? 6 : 1));
 }
+// back to the suggested club, aim and power
+function resetShot(){
+  const p = active(); if (!p) return;
+  if (meter.stage === 1 || meter.stage === 2){ cancelSwing(); return; }
+  if (!canSwing()) return;
+  p.target = null; p.lock = null; p.handClub = false; p.aimTo = null; turn.v = 0; setClub(p, pickClub(p)); p.aimTo = pickAim(p); sfx.tick();
+}
+const changed = p => p.lock != null || p.handClub || !!p.target;
 function setClub(p, i){ if (p.club === i) return; p.club = i; if (p.golfer) p.golfer.club(clubKind(i)); updateClubCard(); }
 // where a click on the picture meets the ground
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -349,7 +363,7 @@ function loadHole(hi){
     for (const p of round.players){
       p.strokes = 0; p.done = round.mode === 'online' && p.cards[hi] != null;
       p.ball = newBall(H.tee.x, H.tee.z, H); p.ball.y += .03; p.lie = TEE; p.prev = null; p.trailN = 0; p.holedT = 0;
-      p.target = null; p.aimTo = null; p.club = pickClub(p); p.aim = pickAim(p);
+      p.target = null; p.aimTo = null; p.lock = null; p.handClub = false; p.club = pickClub(p); p.aim = pickAim(p);
       if (p.trail) p.trail.material.opacity = 0;
       if (p.golfer){ p.golfer.swing = 0; p.golfer.club(clubKind(p.club)); p.golfer.react(null); }
     }
@@ -386,7 +400,7 @@ function beginTurn(){
   const p = active();
   if (!p || p.done){ refreshUI(); return; }
   round.phase = 'aim';
-  p.target = null; p.aimTo = null; p.club = pickClub(p); p.aim = pickAim(p); if (p.kind !== 'bot') boost = false;
+  p.target = null; p.aimTo = null; p.lock = null; p.handClub = false; p.club = pickClub(p); p.aim = pickAim(p); if (p.kind !== 'bot') boost = false;
   if (p.golfer){ p.golfer.club(clubKind(p.club)); p.golfer.swing = 0; }
   cam.mode = 'address'; cam.view = 'ball'; cam.yawOff = 0;
   world.arrows.visible = p.lie === GREEN || p.lie === FRINGE;
@@ -412,13 +426,14 @@ function press(ts){
   if (meter.stage === 0){
     if (!canSwing()) return;
     if (p.aimTo != null){ p.aim = p.aimTo; p.aimTo = null; }
-    meter.scale = updateHelp(p).full; meter.stage = 1; meter.u = 0; meter.power = 0; meter.who = p; meter.tm = ts || performance.now(); round.phase = 'swing'; cam.view = 'ball'; turn.v = 0; sfx.tick();
+    meter.pow = updateHelp(p).pow; meter.stage = 1; meter.u = 0; meter.power = 0; meter.who = p; meter.tm = ts || performance.now(); round.phase = 'swing'; cam.view = 'ball'; turn.v = 0; sfx.tick();
   }
-  else if (meter.stage === 1){ meter.power = Math.max(.03, meter.u); meter.stage = 2; sfx.tick(); }
+  else if (meter.stage === 1){ if (p.lock != null) return; meter.power = Math.max(.03, meter.u); meter.stage = 2; sfx.tick(); }
   else if (meter.stage === 2) impact(p, meter.u);
 }
+// stop a swing before the ball is hit: club, aim and power stay as they were
 function cancelSwing(){
-  if (meter.stage === 1 && round){ meter.stage = 0; round.phase = 'aim'; const p = active(); if (p && p.golfer) p.golfer.swing = 0; }
+  if ((meter.stage === 1 || meter.stage === 2) && round && !meter.auto){ meter.stage = 0; round.phase = 'aim'; const p = active(); if (p && p.golfer) p.golfer.swing = 0; }
 }
 // how fast the marker moves: Control (full swings) and Putting (the putter) slow it down
 function meterSpeed(p){ return isPutt(p) ? .55 * p.mods.puttMeter : .82 * p.mods.meter; }
@@ -427,7 +442,7 @@ function returnSpeed(p){ return isPutt(p) ? .85 * p.mods.puttMeter : 1.12 * p.mo
 function catchUp(ts){
   if (!ts || !meter.tm || meter.auto) return;
   const d = Math.max(-.08, Math.min(.12, (ts - meter.tm) / 1000)); meter.tm = ts;
-  if (meter.stage === 1) meter.u = Math.max(0, Math.min(1.1, meter.u + meterSpeed(meter.who) * d)); else if (meter.stage === 2) meter.u -= returnSpeed(meter.who) * d;
+  if (meter.stage === 1){ if (meter.who.lock == null) meter.u = Math.max(0, Math.min(1.1, meter.u + meterSpeed(meter.who) * d)); } else if (meter.stage === 2) meter.u -= returnSpeed(meter.who) * d;
 }
 function runMeter(dt, now){
   const p = meter.who;
@@ -435,7 +450,8 @@ function runMeter(dt, now){
   meter.tm = now;
   if (meter.stage === 1){
     const was = meter.u, need = aimHelp.need;
-    meter.u += meterSpeed(p) * dt;
+    meter.u += meterSpeed(p) * dt * (p.lock != null ? 1.35 : 1);
+    if (p.lock != null && meter.u >= p.lock){ meter.u = meter.power = p.lock; meter.stage = 2; sfx.tick(); return; }   // power was set on the slider
     if (need && was < need && meter.u >= need) sfx.tick();   // a tick as it passes the mark
     if (meter.u >= 1.1){ meter.u = 1.1; meter.power = 1.1; meter.stage = 2; }
   } else if (meter.stage === 2){
@@ -452,11 +468,11 @@ function impact(p, u){
   if (meter.power > 1.02) acc += (Math.random() - .5) * (meter.power - 1.02) * 4;
   const a = Math.abs(acc), side = acc > 0 ? 'right' : 'left';
   meter.note = {txt: a === 0 ? 'Perfect' : a < .18 ? 'Good' : a < .5 ? `A bit ${side}` : `Way ${side}`, cls: a === 0 ? 'great' : a < .18 ? 'good' : a < .5 ? 'ok' : 'bad', t: 1.6};
-  swingNow(p, {club: p.club, power: Math.min(1.1, meter.power) * meter.scale, ang: p.aim, acc});
+  swingNow(p, {club: p.club, power: meter.pow(Math.min(1.1, meter.power)), ang: p.aim, acc});
 }
 // a swing happens (mine, BDB's, or a friend's replayed from the network)
 function swingNow(p, sh, fromNet){
-  if (!fromNet){ meter.stage = 3; meter.acc = sh.acc; p.target = null; p.aimTo = null; }
+  if (!fromNet){ meter.stage = 3; meter.acc = sh.acc; p.target = null; p.aimTo = null; p.lock = null; }
   p.prev = {x: p.ball.x, z: p.ball.z, lie: p.lie};
   const l = launch(CLUBS[sh.club], sh.power, sh.ang, sh.acc, p.lie, p.stats);
   p.club = sh.club; p.aim = sh.ang;
@@ -658,9 +674,8 @@ function runBot(dt){
   botJob.wait -= dt;
   if (botJob.wait > 0) return;
   p.aim = sh.ang;
-  meter.scale = CLUBS[sh.club].putter ? puttPower(puttRange(pinDist(p))) : 1;
-  const win = sweet(p);
-  round.phase = 'swing'; meter.who = p; meter.stage = 1; meter.u = 0; meter.power = sh.power / meter.scale; meter.auto = {sh, top: Math.min(1.1, sh.power / meter.scale), target: Math.abs(sh.acc) < .02 ? 0 : sh.acc * (LATE - win) + Math.sign(sh.acc) * win};
+  const win = sweet(p), top = Math.max(.04, Math.min(1.1, updateHelp(p).at(sh.power)));
+  round.phase = 'swing'; meter.who = p; meter.stage = 1; meter.u = 0; meter.power = top; meter.auto = {sh, top, target: Math.abs(sh.acc) < .02 ? 0 : sh.acc * (LATE - win) + Math.sign(sh.acc) * win};
 }
 function runBotMeter(dt){
   const m = meter.auto; if (!m) return;
@@ -865,12 +880,12 @@ function meterMarks(p){
   // what a quarter, half, three quarters and all of the bar are worth
   const h = updateHelp(p), key = aimHelp.key;
   if (key === meterKey) return; meterKey = key;
-  const val = u => isPutt(p) ? `${Math.round(rollFeet(u * h.full))} ft` : `${Math.round(distAt(h.table, u) / YD)}`;
+  const val = u => isPutt(p) ? `${+(u * h.R * 3.281).toFixed(h.R < 5 ? 1 : 0)} ft` : `${Math.round(u * h.R / YD)}`;
   $('mTicks').innerHTML = [.25, .5, .75, 1].map(u => `<span style="left:${BAR(u)}%"><b>${val(u)}</b></span>`).join('');
   const w = sweet(p);
   $('mSweet').style.left = BAR(-w) + '%'; $('mSweet').style.width = (BAR(w) - BAR(-w)) + '%';
 }
-const rollFeet = pw => { let lo = 0, hi = 40; for (let i = 0; i < 18; i++){ const m = (lo + hi) / 2; if (puttPower(m) < pw) lo = m; else hi = m; } return hi * 3.281; };
+const farText = (p, u) => isPutt(p) ? `${Math.round(u * aimHelp.R * 3.281)} ft` : `${Math.round((u > 1 && aimHelp.table ? distAt(aimHelp.table, u) : u * aimHelp.R) / YD)} yds`;
 function drawMeter(p){
   const mt = $('meter'), mine = canSwing() || meter.stage > 0 && meter.who === p;
   const flying = waiting(), showing = flying && meter.note && meter.note.t > .75 && !boost;   // leave the meter up a moment so you see where you stopped it
@@ -883,19 +898,23 @@ function drawMeter(p){
   $('mFill').style.width = Math.max(0, fill) * 76 + '%';
   $('mSet').hidden = st < 2; if (st >= 2) $('mSet').style.left = BAR(meter.power) + '%';
   const nd = $('mNeed'); nd.hidden = need === null; if (need !== null){ nd.style.left = BAR(need) + '%'; nd.classList.toggle('hit', st === 1 && Math.abs(meter.u - need) < .035); }
-  const tgt = isPutt(p) ? 'Hole' : p.target ? 'Target' : 'Pin'; if ($('mNeedTxt').textContent !== tgt) $('mNeedTxt').textContent = tgt;
+  const far = u => farText(p, u);
+  nd.classList.toggle('locked', p.lock != null);
+  const goal = isPutt(p) ? 'hole' : p.target ? 'target' : 'pin', tgt = p.lock != null ? far(p.lock) : `${goal[0].toUpperCase() + goal.slice(1)} ${need !== null ? far(need) : ''}`; if ($('mNeedTxt').textContent !== tgt) $('mNeedTxt').textContent = tgt;
   // how far this much power goes, right on the marker
   const rd = $('mRead'), shown = st === 1 || st === 2;
-  rd.hidden = !shown; if (shown){ rd.style.left = BAR(st === 1 ? meter.u : meter.power) + '%'; const q = st === 1 ? meter.u : meter.power; rd.textContent = isPutt(p) ? `${Math.round(rollFeet(q * meter.scale))} ft` : `${Math.round(distAt(aimHelp.table || powerTable(p.club, p.lie, p.stats), q) / YD)} yds`; }
+  rd.hidden = !shown; if (shown){ rd.style.left = BAR(st === 1 ? meter.u : meter.power) + '%'; const q = st === 1 ? meter.u : meter.power; rd.textContent = farText(p, q); }
   const h = $('mHint'); let t = '', c = '';
   if (meter.auto) t = 'BDB is swinging';
-  else if (st === 0) t = isPutt(p) ? (preview.drops ? 'On line. Match the mark to drop it.' : 'Turn until the line goes green') : need !== null ? 'Stop at the mark to reach the ' + tgt.toLowerCase() : 'Full swing. You can’t reach it from here.';
-  else if (st === 1) t = 'Press again to set the power';
+  else if (st === 0) t = isPutt(p) && p.lock == null ? (preview.drops ? 'On line. Match the mark to drop it.' : 'Turn until the line goes green') : p.lock != null ? `Power set to ${Math.round(p.lock * 100)}%. Swing, then press once on the white line.` : need !== null ? `Stop at the mark to reach the ${goal}, or drag the bar to set your own power` : 'Too far to reach. Swing full, or drag the bar to set your power';
+  else if (st === 1) t = p.lock != null ? 'Get ready for the white line' : 'Press again to set the power';
   else if (st === 2) t = 'Press on the white line to hit it straight';
   else if (meter.note){ t = meter.note.txt; c = meter.note.cls; }
   if (h.textContent !== t) h.textContent = t; if (h.className !== 'hint ' + c) h.className = 'hint ' + c;
-  const b = $('swingBtn'), bt = st === 0 ? (isPutt(p) ? 'Putt' : 'Swing') : st === 1 ? 'Set power' : 'Hit';
-  if (b.firstChild.textContent !== bt) b.firstChild.textContent = bt; b.disabled = !!meter.auto || st >= 3;
+  const b = $('swingBtn'), bt = st === 0 ? (isPutt(p) ? 'Putt' : 'Swing') : st === 1 ? (p.lock != null ? 'Wait' : 'Set power') : 'Hit';
+  if (b.firstChild.textContent !== bt) b.firstChild.textContent = bt; b.disabled = !!meter.auto || st >= 3 || st === 1 && p.lock != null;
+  const rs = $('restartBtn'), live_ = (st === 1 || st === 2) && !meter.auto, rt = live_ ? 'Restart swing' : 'Reset shot'; rs.hidden = !(live_ || st === 0 && changed(p)); if (rs.firstChild.textContent !== rt){ rs.firstChild.textContent = rt; rs.lastChild.textContent = live_ ? 'Esc' : 'R'; }
+  mt.classList.toggle('drag', st === 0 && canSwing());
 }
 function drawSpeed(){
   $('speed').querySelectorAll('[data-sp]').forEach(b => b.setAttribute('aria-pressed', !boost && Number(b.dataset.sp) === speedPref));
@@ -924,10 +943,10 @@ function drawTags(p){
 
 /* the keys on screen: what each one does right now. They are buttons too, so a mouse or a thumb works */
 const KEYSETS = {
-  aim: [[['A', 'left'], ['D', 'right'], 'Aim'], [['W', 'up'], ['S', 'down'], 'Change club'], [['Space', 'swing'], 'Swing'], [['Q', 'hole'], 'See the hole'], [['E', 'land'], 'See the landing'], [['V', 'over'], 'From above'], [['Shift', 'fine'], 'Hold for tiny turns']],
-  putt: [[['A', 'left'], ['D', 'right'], 'Aim'], [['Space', 'swing'], 'Putt'], [['Q', 'hole'], 'Read it from the hole'], [['V', 'over'], 'From above'], [['Shift', 'fine'], 'Hold for tiny turns']],
-  power: [[['Space', 'swing'], 'Set the power'], [['Esc', 'cancel'], 'Start over']],
-  strike: [[['Space', 'swing'], 'Hit it on the line']],
+  aim: [[['A', 'left'], ['D', 'right'], 'Aim'], [['W', 'up'], ['S', 'down'], 'Change club'], [['Z', 'less'], ['X', 'more'], 'Power'], [['Space', 'swing'], 'Swing'], [['Q', 'hole'], 'See the hole'], [['E', 'land'], 'See the landing'], [['V', 'over'], 'From above'], [['Shift', 'fine'], 'Hold for tiny turns']],
+  putt: [[['A', 'left'], ['D', 'right'], 'Aim'], [['Z', 'less'], ['X', 'more'], 'Power'], [['Space', 'swing'], 'Putt'], [['Q', 'hole'], 'Read it from the hole'], [['V', 'over'], 'From above'], [['Shift', 'fine'], 'Hold for tiny turns']],
+  power: [[['Space', 'swing'], 'Set the power'], [['Esc', 'cancel'], 'Restart, or change club']],
+  strike: [[['Space', 'swing'], 'Hit it on the line'], [['Esc', 'cancel'], 'Restart, or change club']],
   fly: [[['Space', 'boost'], 'Speed up'], [['Enter', 'skip'], 'Skip to the result']],
   none: [],
 };
@@ -1224,11 +1243,26 @@ function changeClub(dir){
   const p = active(); if (!canSwing() || !p) return;
   let i = p.club;
   for (let n = 0; n < CLUBS.length; n++){ i = (i + dir + CLUBS.length) % CLUBS.length; if (allowed(i, p.lie) || (p.lie === GREEN && i === PUTTER)) break; }
-  if (p.lie !== GREEN || i === PUTTER){ setClub(p, i); sfx.tick(); }
+  if (p.lie !== GREEN || i === PUTTER){ setClub(p, i); p.handClub = true; sfx.tick(); }
 }
 $('clubPrev').onclick = () => changeClub(-1);
 $('clubNext').onclick = () => changeClub(1);
 $('views').onclick = e => { const b = e.target.closest('button'); if (b){ setView(b.dataset.view); b.blur(); } };
+/* the bar is a slider until you swing: drag it to the power you want and watch the yards */
+let barDrag = false;
+function setPower(p, u){
+  u = Math.max(.04, Math.min(1.1, u)); const r = updateHelp(p).reach;
+  p.lock = r !== null && Math.abs(u - r) < .012 ? r : u;     // it catches on the power that reaches the target
+}
+const barU = e => { const r = $('mBar').getBoundingClientRect(); return ((e.clientX - r.left) / r.width * 100 - 16) / 76; };
+$('mBar').addEventListener('pointerdown', e => {
+  e.preventDefault(); if (e.button) return;
+  if (!canSwing()){ press(e.timeStamp); return; }
+  barDrag = true; $('mBar').setPointerCapture(e.pointerId); setPower(active(), barU(e)); sfx.tick();
+});
+$('mBar').addEventListener('pointermove', e => { if (barDrag && canSwing()) setPower(active(), barU(e)); });
+for (const ev of ['pointerup', 'pointercancel']) $('mBar').addEventListener(ev, () => { barDrag = false; });
+$('restartBtn').addEventListener('click', () => { resetShot(); $('restartBtn').blur(); });
 $('swingBtn').addEventListener('pointerdown', e => { e.preventDefault(); press(e.timeStamp); });
 $('swingBtn').addEventListener('click', e => { if (e.detail === 0) press(e.timeStamp); });      // keyboard activation
 $('speed').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; b.blur(); if (b.dataset.sp) setSpeed(Number(b.dataset.sp)); else if (b.id === 'boostBtn') toggleBoost(); else skipShot(); });
@@ -1272,7 +1306,7 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === 'tab' && round && $('splash').hidden){ e.preventDefault(); if ($('card').hidden) showCard(null); else if (round.phase !== 'card') hide('card'); return; }
   if (k === 'escape'){
-    if (meter.stage === 1){ cancelSwing(); return; }
+    if (meter.stage === 1 || meter.stage === 2){ cancelSwing(); return; }
     if (!$('statsModal').hidden){ $('statsDone').click(); return; }
     for (const id of ['menu', 'lobby']) if (!$(id).hidden){ hide(id); return; }
     if (!$('card').hidden && round && round.phase !== 'card'){ hide('card'); return; }
@@ -1286,20 +1320,24 @@ addEventListener('keydown', e => {
   if (k === 'enter' && (waiting() || botUp())){ e.preventDefault(); if (!e.repeat) skipShot(); return; }
   if (k === 't' && round.mode === 'online'){ e.preventDefault(); $('chatIn').focus(); return; }
   if (!e.repeat && {q: 1, e: 1, v: 1}[k]){ setView({q: 'hole', e: 'land', v: 'over'}[k]); return; }
+  if (k === 'r' && !e.repeat){ resetShot(); return; }
   if (k === 'f' && !e.repeat && (waiting() || botUp())){ toggleBoost(); return; }
   if (k === 'w' || k === 'arrowup'){ e.preventDefault(); changeClub(-1); return; }
   if (k === 's' || k === 'arrowdown'){ e.preventDefault(); changeClub(1); return; }
   if (KEYNAME[k]){ e.preventDefault(); keys.add(KEYNAME[k]); }
 });
-const KEYNAME = {arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', shift: 'fine'};
+const KEYNAME = {arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', shift: 'fine', z: 'less', x: 'more', '-': 'less', '=': 'more'};
 addEventListener('keyup', e => { const k = KEYNAME[e.key.toLowerCase()]; if (k) keys.delete(k); });
 addEventListener('blur', () => { keys.clear(); held.clear(); });
 // aiming: a tap is a nudge, holding gathers speed, and it eases to a stop
-const turn = {v: 0, t: 0};
+const turn = {v: 0, t: 0, p: 0};
+const setPowerFree = (p, u) => { p.lock = Math.max(.04, Math.min(1.1, u)); };
 function controls(dt){
   const p = active();
   if (!p || !canSwing()){ turn.v = 0; turn.t = 0; return; }
   const on = k => keys.has(k) || held.has(k), dir = (on('left') ? 1 : 0) - (on('right') ? 1 : 0), fine = on('fine');
+  const pw = (on('more') ? 1 : 0) - (on('less') ? 1 : 0);
+  if (pw){ turn.p = Math.min(1, turn.p + dt); const h = updateHelp(p); setPowerFree(p, (p.lock ?? h.need ?? 1) + pw * dt * (fine ? .05 : .10 + .45 * turn.p * turn.p)); } else turn.p = 0;
   if (dir){
     p.aimTo = null;
     turn.t = Math.sign(turn.v) === dir || !turn.v ? turn.t + dt : 0;
@@ -1528,5 +1566,5 @@ window.__golf = {
   get round(){ return round; }, get H(){ return H; }, get wind(){ return windV; }, get meter(){ return meter; }, get cam(){ return cam; }, get room(){ return room; },
   canSwing, skipIntro: endIntro,
   hit(club, power, ang, acc = 0){ if (!canSwing()) return false; const p = active(); meter.power = power; swingNow(p, {club, power, ang, acc}); return true; },
-  loadHole: i => loadHole(i), tick(sec){ for (let i = 0; i < sec * 30; i++) update(1 / 30, performance.now()); }, tickFine(sec){ for (let i = 0; i < sec * 60; i++) update(1 / 60, performance.now()); }, clearTimers(){ timers = []; }, press, setView, aimAtSpot, skipShot, toggleBoost, preview, aimHelp, turn,
+  loadHole: i => loadHole(i), resetShot, tick(sec){ for (let i = 0; i < sec * 30; i++) update(1 / 30, performance.now()); }, tickFine(sec){ for (let i = 0; i < sec * 60; i++) update(1 / 60, performance.now()); }, clearTimers(){ timers = []; }, press, setView, aimAtSpot, skipShot, toggleBoost, preview, aimHelp, turn,
 };
