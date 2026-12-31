@@ -1,6 +1,7 @@
 /* BDB Golf: page-only styles on top of the shared kit */
 .k-stage{background:#8fcdf2}
-.k-stage canvas#cv{cursor:crosshair}
+.k-stage::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse 75% 70% at 50% 46%,transparent 62%,rgba(8,22,40,.32) 100%)}
+.k-stage canvas#cv{cursor:crosshair;filter:saturate(1.08) contrast(1.04)}
 .holename{font:600 20px/1 var(--f-led);letter-spacing:.04em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;padding-top:3px}
 .holename b{color:var(--gold);font-weight:600}
 .k-top .k-pill{padding:8px 11px}

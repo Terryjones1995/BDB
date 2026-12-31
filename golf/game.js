@@ -298,6 +298,7 @@ function beginTurn(){
   if (p.golfer){ p.golfer.club(clubKind(p.club)); p.golfer.swing = 0; }
   cam.mode = 'address'; cam.over = false; cam.yawOff = 0;
   world.arrows.visible = p.lie === GREEN || p.lie === FRINGE;
+  world.tufts(p.ball.x, p.ball.z, perf.level >= 2 ? 700 : 2400);
   meter.stage = 0; meter.who = p;
   botJob = null;
   refreshUI();
@@ -1077,7 +1078,7 @@ function updateCamera(dt){
     const t = performance.now() / 1000 * .03, q = H.along(H.len * (.35 + .3 * Math.sin(t)));
     tP.set(q.x + Math.cos(t * 3) * 60, heightAt(H, q.x, q.z) + 35, q.z - 80); tL.set(H.pin.x, H.pin.y, H.pin.z);
     cam.pos.lerp(tP, 1 - Math.exp(-dt * .8)); cam.look.lerp(tL, 1 - Math.exp(-dt * .8));
-    camera.position.copy(cam.pos); camera.lookAt(cam.look); return;
+    camera.position.copy(cam.pos); camera.lookAt(cam.look); skyFollow(dt); return;
   }
   const p = active();
   let k = 4;
@@ -1125,7 +1126,12 @@ function updateCamera(dt){
   // shadows follow the action
   const fo = cam.follow && cam.follow.flying ? cam.follow.ball : p && p.ball ? p.ball : H.tee;
   sky.sun.position.set(fo.x + 60, (fo.y || 0) + 120, fo.z - 40); sky.sun.target.position.set(fo.x, fo.y || 0, fo.z);
+  skyFollow(dt);
+}
+// the sun and the clouds stay put relative to the camera, like the sky does
+function skyFollow(dt){
   sky.disc.position.set(camera.position.x + 600, camera.position.y + 1200, camera.position.z - 400); sky.disc.lookAt(camera.position);
+  sky.clouds.position.set(camera.position.x, 0, camera.position.z); sky.clouds.rotation.y += dt * .002;
 }
 
 /* ---------------- drawing players ---------------- */
@@ -1195,7 +1201,7 @@ function watchSpeed(raw){
   if (perf.t < 3) return;
   const fps = perf.n / perf.t; perf.t = 0; perf.n = 0;
   if (fps < 28 && perf.level === 0){ perf.level = 1; renderer.setPixelRatio(1); resize(); }
-  else if (fps < 24 && perf.level === 1){ perf.level = 2; sky.sun.shadow.mapSize.set(1024, 1024); if (sky.sun.shadow.map){ sky.sun.shadow.map.dispose(); sky.sun.shadow.map = null; } }
+  else if (fps < 24 && perf.level === 1){ perf.level = 2; cv.style.filter = 'none'; sky.sun.shadow.mapSize.set(1024, 1024); if (sky.sun.shadow.map){ sky.sun.shadow.map.dispose(); sky.sun.shadow.map = null; } }
   else if (fps < 20 && perf.level === 2){ perf.level = 3; renderer.setPixelRatio(.8); resize(); }
 }
 function frame(now){

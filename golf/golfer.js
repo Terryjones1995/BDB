@@ -76,15 +76,21 @@ export function makeGolfer({shirt = '#ff8a2b', pants = '#2b2d42', skin, hat, fac
   const arms = new THREE.Group(); arms.position.y = .5; torso.add(arms);
   const armM = shirtM;
   const hands = new THREE.Group(); hands.position.set(0, -.56, .2); arms.add(hands);
+  // arms: short sleeves, bare forearms, a white glove on the lead (left) hand
+  const gloveM = mat('#f6f6f2');
+  const seg = (a, b, r, m) => {
+    const len = a.distanceTo(b), c = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(.01, len - r * 2), 3, 8), m);
+    c.position.copy(a).add(b).multiplyScalar(.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), a.clone().sub(b).normalize()); c.castShadow = true; return c;
+  };
   for (const sx of [-1, 1]){
-    const sh = new THREE.Vector3(sx * .2, 0, 0), hd = new THREE.Vector3(sx * .02, -.56, .2);
-    const len = sh.distanceTo(hd);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.055, len - .1, 3, 8), armM); arm.castShadow = true;
-    arm.position.copy(sh).add(hd).multiplyScalar(.5);
-    arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), sh.clone().sub(hd).normalize());
-    arms.add(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), skinM); hand.position.copy(hd); arms.add(hand);
+    const sh = new THREE.Vector3(sx * .2, 0, 0), hd = new THREE.Vector3(sx * .02, -.56, .2), el = sh.clone().lerp(hd, .45);
+    arms.add(seg(sh, el, .066, armM), seg(el, hd, .05, skinM));
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(.055, 10, 8), sx > 0 ? gloveM : skinM); hand.position.copy(hd); arms.add(hand);
   }
+  // neck and collar
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(.07, .08, .12, 10), skinM); neck.position.y = .58; torso.add(neck);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(.1, .035, 6, 14), mat(shirt === '#f4f4f4' ? '#d9d9d9' : '#ffffff')); collar.rotation.x = Math.PI / 2; collar.position.y = .54; collar.scale.y = .9; torso.add(collar);
+  const logo = new THREE.Mesh(new THREE.CircleGeometry(.035, 12), mat('#ffffff')); logo.position.set(-.09, .42, .142); torso.add(logo);
   const wrist = new THREE.Group(); hands.add(wrist);
   let clubObj = clubMesh('iron'); wrist.add(clubObj);
 
