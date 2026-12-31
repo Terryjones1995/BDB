@@ -3,7 +3,8 @@
 import {OB, DEEP, ROUGH, FAIRWAY, FRINGE, GREEN, SAND, WATER, TEE, PATH, heightAt, slopeAt, surfaceAt, treesNear, YD} from './terrain.mjs';
 
 export const DT = 1 / 120;
-export const CUP = .065;              // a bit bigger than a real cup
+export const CUP = .108;              // twice a real cup, and the same size as the one drawn on the green
+export const BREAK = .4;              // how much of the slope a rolling ball feels on the greens
 export const PUTT_MAX = 6.2;          // m/s at full power with the putter (about 30 m on a flat green)
 export const AERO = {K: .0191, CD: .23, KS: .0042};   // K = air density x ball area / (2 x mass)
 const G = 9.81;
@@ -47,7 +48,7 @@ export const STATS = [
   {key: 'power', name: 'Power', short: 'PWR', help: 'How far the ball goes'},
   {key: 'accuracy', name: 'Accuracy', short: 'ACC', help: 'Bigger sweet spot, mistimed shots curve less'},
   {key: 'control', name: 'Control', short: 'CTL', help: 'Slower swing meter, easier to time'},
-  {key: 'putting', name: 'Putting', short: 'PUT', help: 'Slower putting meter, putts stay on line'},
+  {key: 'putting', name: 'Putting', short: 'PUT', help: 'Slower putting meter, longer putt line'},
   {key: 'recovery', name: 'Recovery', short: 'REC', help: 'Lose less distance from rough and bunkers'},
 ];
 export const STAT_BUDGET = 25, STAT_MIN = 1, STAT_MAX = 10;
@@ -64,7 +65,8 @@ export function mods(st){
   return {
     speed: 1 + (s.power - 5) * .018,
     curve: 1 + (5 - s.accuracy) * .13,
-    window: .005 + s.accuracy * .0024,
+    window: .020 + s.accuracy * .005,      // half the sweet spot, in meter units
+    puttLine: 3 + s.putting * 1.5,           // metres of putt line shown
     meter: 1 + (5 - s.control) * .065,
     puttMeter: 1 + (5 - s.putting) * .07,
     puttCurve: 1 + (5 - s.putting) * .14,
@@ -79,7 +81,7 @@ export function windVec(w){ return {x: Math.sin(w.dir) * w.speed, z: Math.cos(w.
 export function launch(club, power, aim, acc, lie = FAIRWAY, stats = null){
   const c = CLUBS[club] || club, m = mods(stats);
   if (c.putter){
-    const v = PUTT_MAX * power, a = aim - acc * .04 * m.puttCurve;
+    const v = PUTT_MAX * power, a = aim - acc * .03 * m.puttCurve;
     return {vx: Math.sin(a) * v, vy: 0, vz: Math.cos(a) * v, back: 0, side: 0, putt: true};
   }
   let lp = LIE_POWER[lie] ?? 1;
@@ -95,7 +97,7 @@ export function launch(club, power, aim, acc, lie = FAIRWAY, stats = null){
 
 /* the ball: {x, y, z, vx, vy, vz, back, side, mode: 'air'|'roll'|'rest', hits: Set} */
 export function newBall(x, z, H){ return {x, y: heightAt(H, x, z), z, vx: 0, vy: 0, vz: 0, back: 0, side: 0, mode: 'rest', hit: -1}; }
-export function strike(b, l){ b.vx = l.vx; b.vy = l.vy; b.vz = l.vz; b.back = l.back; b.side = l.side; b.mode = l.putt ? 'roll' : 'air'; b.hit = -1; b.t = 0; b.bounces = 0; }
+export function strike(b, l){ b.vx = l.vx; b.vy = l.vy; b.vz = l.vz; b.back = l.back; b.side = l.side; b.mode = l.putt ? 'roll' : 'air'; b.hit = -1; b.t = 0; b.bounces = 0; b.lip = false; }
 
 const sl = [0, 0];
 /* one step. Returns an event or null: 'land' (first touch), 'bounce', 'tree', 'water', 'ob', 'holed', 'rest' */
@@ -146,7 +148,7 @@ export function step(H, b, wind){
     if (s === WATER){ b.y = gy; b.mode = 'rest'; return 'water'; }
     if (s === OB){ b.y = gy; b.mode = 'rest'; return 'ob'; }
     const dcup = Math.hypot(b.x - H.pin.x, b.z - H.pin.z);
-    if (dcup < CUP * 1.3 && Math.hypot(b.vx, b.vy, b.vz) < 11){ b.y = gy; b.mode = 'rest'; b.x = H.pin.x; b.z = H.pin.z; return 'holed'; }
+    if (dcup < CUP * 1.1 && Math.hypot(b.vx, b.vy, b.vz) < 11){ b.y = gy; b.mode = 'rest'; b.x = H.pin.x; b.z = H.pin.z; return 'holed'; }
     slopeAt(H, b.x, b.z, sl);
     let nx = -sl[0], ny = 1, nz = -sl[1]; const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
     const g = GROUND[s];
@@ -166,7 +168,8 @@ export function step(H, b, wind){
   const s = surfaceAt(H, b.x, b.z);
   const g = GROUND[s];
   slopeAt(H, b.x, b.z, sl);
-  b.vx -= G * .714 * sl[0] * DT; b.vz -= G * .714 * sl[1] * DT;
+  const br = s === GREEN || s === FRINGE ? BREAK : 1;
+  b.vx -= G * .714 * br * sl[0] * DT; b.vz -= G * .714 * br * sl[1] * DT;
   let sp = Math.hypot(b.vx, b.vz);
   const dcup = Math.hypot(H.pin.x - b.x, H.pin.z - b.z);
   if (dcup < CUP * 2.5 && dcup > 1e-4 && sp < 1.6){ b.vx += (H.pin.x - b.x) / dcup * 1.2 * DT; b.vz += (H.pin.z - b.z) / dcup * 1.2 * DT; sp = Math.hypot(b.vx, b.vz); }
@@ -184,9 +187,19 @@ export function step(H, b, wind){
   if (s2 === WATER){ b.mode = 'rest'; return 'water'; }
   if (s2 === OB){ b.mode = 'rest'; return 'ob'; }
   const d2 = Math.hypot(H.pin.x - b.x, H.pin.z - b.z);
-  if (d2 < CUP && ns < 1.7){ b.mode = 'rest'; b.x = H.pin.x; b.z = H.pin.z; b.y = heightAt(H, b.x, b.z); return 'holed'; }
+  if (d2 < CUP){
+    // the more of the hole it crosses, the faster it can be going and still drop. Too quick and it lips out.
+    const v = Math.hypot(b.vx, b.vz) || 1e-6, off = Math.min(CUP, Math.abs((H.pin.x - b.x) * b.vz - (H.pin.z - b.z) * b.vx) / v);
+    if (v < Math.max(1, (2 * Math.sqrt(CUP * CUP - off * off) - .02) * 15.2)){ b.mode = 'rest'; b.x = H.pin.x; b.z = H.pin.z; b.y = heightAt(H, b.x, b.z); return 'holed'; }
+    if (!b.lip){
+      b.lip = true;
+      const side = Math.sign((H.pin.x - b.x) * b.vz - (H.pin.z - b.z) * b.vx) || 1, a = side * .5 * off / CUP, c = Math.cos(a) * .7, q = Math.sin(a) * .7, vx = b.vx;
+      b.vx = vx * c + b.vz * q; b.vz = b.vz * c - vx * q;
+      return 'lip';
+    }
+  } else if (d2 > CUP * 1.6) b.lip = false;
   if (ns < .04){
-    const pull = G * .714 * Math.hypot(sl[0], sl[1]);
+    const pull = G * .714 * br * Math.hypot(sl[0], sl[1]);
     if (pull < g.roll * .85 + .05 || b.t > 40){ b.mode = 'rest'; b.vx = b.vz = 0; return 'rest'; }
   }
   if (b.t > 60){ b.mode = 'rest'; b.vx = b.vz = 0; return 'rest'; }
@@ -210,6 +223,34 @@ export function simulate(H, x, z, l, wind, keepPath = false){
   return {x: b.x, y: b.y, z: b.z, end, carry, path, lie: surfaceAt(H, b.x, b.z), t: b.t};
 }
 
+/* ---------------- help for the player's meter ---------------- */
+// putting: a full bar is only as long as the putt needs, so short putts aren't a hair-trigger
+const PUTT_RANGES = [3, 6, 11, 19, 31];
+const flatRoll = v => { const k = .04, r = GROUND[GREEN].roll; return v / k - r / (k * k) * Math.log(1 + k * v / r); };   // how far a putt rolls on the flat
+export function puttPower(dist){ let lo = 0, hi = 1.1; for (let i = 0; i < 22; i++){ const m = (lo + hi) / 2; if (flatRoll(m * PUTT_MAX) < dist) lo = m; else hi = m; } return hi; }
+export function puttRange(dist){ return PUTT_RANGES.find(r => r >= dist * 1.3) || PUTT_RANGES[PUTT_RANGES.length - 1]; }
+// the power that reaches the hole on this line with a little pace left, slopes included (a light copy of the roll in step())
+export function puttNeed(H, x, z, ang){
+  const D = Math.hypot(H.pin.x - x, H.pin.z - z), q = [0, 0], dt = 1 / 60;
+  let lo = 0, hi = 1.1;
+  for (let i = 0; i < 12; i++){
+    const m = (lo + hi) / 2;
+    let px = x, pz = z, vx = Math.sin(ang) * m * PUTT_MAX, vz = Math.cos(ang) * m * PUTT_MAX, there = false;
+    for (let n = 0; n < 1500; n++){
+      const s = surfaceAt(H, px, pz), br = s === GREEN || s === FRINGE ? BREAK : 1;
+      slopeAt(H, px, pz, q);
+      vx -= G * .714 * br * q[0] * dt; vz -= G * .714 * br * q[1] * dt;
+      const sp = Math.hypot(vx, vz), ns = Math.max(0, sp - (GROUND[s].roll + .04 * sp) * dt);
+      if (Math.hypot(px - x, pz - z) >= D){ there = ns > .75; break; }
+      if (ns < .03) break;
+      vx *= ns / sp; vz *= ns / sp; px += vx * dt; pz += vz * dt;
+    }
+    if (there) hi = m; else lo = m;
+  }
+  return hi;
+}
+const CALM = {x: 0, z: 0};
+
 // calm-day carry and total for each club on flat ground, in yards (shown on the club card); per player's power too
 const FLAT = {x0: -50, z0: -50, W: 100, H: 600, hgt: new Float32Array(101 * 601), typ: new Uint8Array(100 * 600).fill(FAIRWAY), pin: {x: 1e6, z: 1e6}, treeGrid: new Map(), trees: []};
 const carryCache = new Map();
@@ -223,5 +264,22 @@ export function carries(stats){
   });
   carryCache.set(key, out);
   return out;
+}
+// how far this club goes from this lie at a few powers (flat ground, calm), so the meter can be marked in yards
+const POWERS = [.1, .2, .3, .4, .5, .6, .7, .8, .9, 1, 1.1], tableCache = new Map();
+export function powerTable(club, lie, stats){
+  const s = cleanStats(stats, false), key = [club, lie, s.power, s.recovery].join();
+  if (!tableCache.has(key)) tableCache.set(key, POWERS.map(p => { const r = simulate(FLAT, 0, 0, launch(CLUBS[club], p, 0, 0, lie, {...s, accuracy: 5}), CALM); return {p, d: Math.hypot(r.x, r.z)}; }));
+  return tableCache.get(key);
+}
+export function powerFor(table, dist){
+  if (dist <= table[0].d) return table[0].p * dist / Math.max(.1, table[0].d);
+  for (let i = 1; i < table.length; i++) if (table[i].d >= dist) return table[i - 1].p + (table[i].p - table[i - 1].p) * (dist - table[i - 1].d) / Math.max(.01, table[i].d - table[i - 1].d);
+  return null;   // out of reach
+}
+export function distAt(table, p){
+  if (p <= table[0].p) return table[0].d * p / table[0].p;
+  for (let i = 1; i < table.length; i++) if (table[i].p >= p) return table[i - 1].d + (table[i].d - table[i - 1].d) * (p - table[i - 1].p) / (table[i].p - table[i - 1].p);
+  return table[table.length - 1].d;
 }
 carries(null).forEach((v, i) => { CLUBS[i].carry = v.carry; CLUBS[i].total = v.total; });

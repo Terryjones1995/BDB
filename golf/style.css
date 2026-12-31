@@ -82,7 +82,37 @@
 .info .wind small{font:800 10px/1 var(--f-body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .info .arrow{width:30px;height:30px;border-radius:50%;background:#fff;position:relative;transition:transform .4s}
 .info .arrow::after{content:"";position:absolute;left:50%;top:4px;transform:translateX(-50%);border:8px solid transparent;border-bottom:16px solid #1f8fe0;border-top:0}
-#mini{grid-column:2;grid-row:1 / span 3;width:180px;height:270px;border-radius:14px;border:2px solid rgba(255,255,255,.85);box-shadow:0 10px 24px rgba(0,0,0,.35);background:#2f6a34}
+#mini{grid-column:2;grid-row:1 / span 3;width:200px;height:300px;border-radius:14px;border:2px solid rgba(255,255,255,.85);box-shadow:0 10px 24px rgba(0,0,0,.35);background:#2f6a34;cursor:crosshair}
+.views{grid-column:2;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;width:200px}
+.views button{display:flex;flex-direction:column;align-items:center;gap:5px;padding:7px 2px 6px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:700 12px/1 var(--f-body);cursor:pointer}
+.views button:hover{border-color:rgba(255,255,255,.35)}
+.views button[aria-pressed="true"]{background:var(--gold);color:#241800;border-color:transparent}
+
+/* key caps, drawn like the ones on the keyboard */
+kbd,.kcap{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border:0;border-radius:6px;background:linear-gradient(180deg,#ffffff,#dfe5ee);color:#17233b;font:800 12px/1 var(--f-body);letter-spacing:0;text-transform:none;box-shadow:0 2px 0 #97a3b8,0 3px 6px rgba(0,0,0,.35)}
+.kcap{min-width:32px;height:32px;font-size:14px;border-radius:8px;box-shadow:0 3px 0 #97a3b8,0 5px 8px rgba(0,0,0,.35);cursor:pointer;touch-action:none}
+.kcap.wide{padding:0 12px}
+.kcap:hover{background:linear-gradient(180deg,#fff,#eef2f8)}
+.kcap.on,.kcap:active{transform:translateY(2px);background:linear-gradient(180deg,#ffd97a,#f2c14e);box-shadow:0 1px 0 #a07a1e}
+.keys{left:12px;bottom:14px;padding:12px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.keys ul{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.keys li{display:flex;align-items:center;gap:6px;font:600 14px/1.1 var(--f-body);color:var(--ink)}
+.keys li span{margin-left:6px}
+.keys #keysToggle{position:absolute;right:8px;top:-12px;border:1px solid var(--line);border-radius:999px;background:var(--panel-solid);color:var(--muted);font:700 11px/1 var(--f-body);padding:5px 9px;cursor:pointer}
+.keys #keysToggle:hover{color:var(--ink)}
+.keys #keysToggle::before{content:"Hide "}
+.keys.off{padding:0;background:none;border:0;box-shadow:none;width:90px;height:20px}
+.keys.off ul{display:none}
+.keys.off #keysToggle{right:auto;left:0;top:-6px}
+.keys.off #keysToggle::before{content:"Show "}
+.k-say{bottom:calc(var(--keysH,0px) + 30px)}
+
+/* labels on the pin and the landing spot */
+.tag3d{position:absolute;left:0;top:0;z-index:3;display:inline-flex;align-items:center;gap:6px;padding:6px 10px 6px 8px;border-radius:9px;background:rgba(255,255,255,.94);color:#122036;font:800 15px/1 var(--f-body);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.35);will-change:transform}
+.tag3d::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:rgba(255,255,255,.94);border-bottom:0}
+.tag3d.edge::after{display:none}
+.tag3d svg{width:12px;height:14px;fill:#122036}.tag3d svg .f{fill:#e02f3e}
+.tag3d.land{background:#ffd23f;color:#2c1e00;padding:6px 10px}.tag3d.land::after{border-top-color:#ffd23f}
 
 .turn{left:50%;top:14px;transform:translateX(-50%);padding:9px 16px 8px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font:800 12px/1 var(--f-body);letter-spacing:.12em;text-transform:uppercase;
   white-space:nowrap;box-shadow:0 10px 24px rgba(0,0,0,.35);pointer-events:none}
@@ -99,16 +129,42 @@
 .clubcard .lie.rough{background:#9ccc65}.clubcard .lie.deep{background:#558b2f;color:#fff}.clubcard .lie.sand{background:#f2d98d;color:#4a3200}.clubcard .lie.green{background:#b8f35a}.clubcard .lie.path{background:#cfd8dc}
 
 /* swing meter (bottom centre) */
-.meter{left:50%;bottom:18px;transform:translateX(-50%);width:min(520px,calc(100% - 420px));min-width:300px;display:flex;flex-direction:column;align-items:center;gap:6px}
-.meter .bar{position:relative;width:100%;height:30px;border-radius:15px;background:linear-gradient(180deg,#0b1730,#14254a);border:3px solid #fff;box-shadow:0 10px 24px rgba(0,0,0,.4);overflow:visible}
-.meter .zone{position:absolute;top:0;bottom:0;left:0;width:12%;background:repeating-linear-gradient(135deg,rgba(255,255,255,.12) 0 6px,transparent 6px 12px);border-right:3px solid #4ade80;border-radius:12px 0 0 12px}
-.meter .over{position:absolute;top:0;bottom:0;right:0;width:8%;background:rgba(255,90,74,.45);border-radius:0 12px 12px 0}
-.meter .fill{position:absolute;top:3px;bottom:3px;left:12%;width:0;border-radius:4px;background:linear-gradient(90deg,#4ade80,#f2c14e 70%,#ff8a2b)}
-.meter .set{position:absolute;top:-6px;bottom:-6px;width:4px;margin-left:-2px;background:#fff;border-radius:2px;box-shadow:0 0 8px #fff}
-.meter .mark{position:absolute;top:-8px;bottom:-8px;width:6px;margin-left:-3px;left:12%;background:#ffd23f;border:2px solid #7a5200;border-radius:3px}
-.meter .pct{position:absolute;right:-56px;top:50%;transform:translateY(-50%);font:500 26px/1 var(--f-led);color:var(--led);text-shadow:0 2px 6px rgba(0,0,0,.6)}
-.meter .hint{font:800 11px/1 var(--f-body);letter-spacing:.12em;text-transform:uppercase;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8)}
-.meter.off{opacity:.35}
+.meter{left:50%;bottom:16px;transform:translateX(-50%);width:min(760px,calc(100% - 640px));min-width:420px;display:flex;align-items:center;gap:16px;padding:44px 18px 14px 22px;border-radius:18px;background:linear-gradient(180deg,rgba(6,13,30,.35),rgba(6,13,30,.88) 42%);border:1px solid var(--line)}
+.meter .mbody{flex:1;min-width:0}
+.meter .bar{position:relative;height:36px}
+.meter .track{position:absolute;inset:0;border-radius:10px;overflow:hidden;background:#1a2438;box-shadow:inset 0 2px 6px rgba(0,0,0,.6),0 0 0 2px rgba(255,255,255,.9)}
+.meter .fill{position:absolute;top:0;bottom:0;left:16%;width:0;background:linear-gradient(90deg,#37b24d,#a9d63b 38%,#ffd43b 62%,#ff922b 84%,#fa5252);background-size:calc(100% * 1) 100%}
+.meter .over{position:absolute;top:0;bottom:0;left:92%;right:0;background:repeating-linear-gradient(135deg,rgba(250,82,82,.75) 0 5px,rgba(120,20,20,.75) 5px 10px)}
+.meter .miss{position:absolute;top:0;bottom:0;left:0;width:31.2%;background:linear-gradient(90deg,rgba(250,82,82,.55),rgba(255,212,59,.35) 32%,rgba(255,255,255,.12) 51%,rgba(255,212,59,.35) 70%,rgba(250,82,82,.0));opacity:.9}
+.meter .sweet{position:absolute;top:0;bottom:0;background:linear-gradient(180deg,#9bff9f,#34c759);box-shadow:0 0 14px rgba(70,255,120,.55)}
+.meter .line{position:absolute;left:16%;top:-7px;bottom:-7px;width:4px;margin-left:-2px;border-radius:2px;background:#fff;box-shadow:0 0 0 1.5px rgba(10,20,40,.55)}
+.meter .ticks span{position:absolute;top:0;bottom:-17px;width:0;border-left:2px solid rgba(255,255,255,.35)}
+.meter .ticks b{position:absolute;bottom:-1px;left:0;transform:translateX(-50%);font:700 12px/1 var(--f-body);color:#dbe4f6;font-variant-numeric:tabular-nums;white-space:nowrap}
+.meter .ticks span{border-left-color:transparent}
+.meter .ticks span::before{content:"";position:absolute;left:-1px;top:9px;height:18px;width:2px;background:rgba(255,255,255,.4)}
+.meter .need{position:absolute;top:-6px;bottom:-6px;width:0}
+.meter .need::before{content:"";position:absolute;left:-14px;width:28px;top:6px;bottom:6px;background:rgba(255,255,255,.28);border-left:2px solid #fff;border-right:2px solid #fff;box-sizing:border-box}
+.meter .need svg{position:absolute;left:-3px;top:-15px;width:15px;height:18px;fill:#fff}.meter .need svg .f{fill:#ff5a4a}
+.meter .need span{position:absolute;right:8px;top:-15px;font:800 13px/1 var(--f-body);color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+.meter .need.hit::before{background:rgba(141,255,122,.75);border-color:#fff;box-shadow:0 0 18px #8dff7a}
+.meter .set{position:absolute;top:-4px;bottom:-4px;width:4px;margin-left:-2px;background:#fff;border-radius:2px;box-shadow:0 0 0 1.5px rgba(10,20,40,.55)}
+.meter .mark{position:absolute;top:-9px;bottom:-9px;width:8px;margin-left:-4px;border-radius:4px;background:#ffd23f;box-shadow:0 0 0 2px #3a2700,0 0 16px rgba(255,210,63,.8)}
+.meter .mark::before{content:"";position:absolute;left:50%;top:-8px;margin-left:-7px;border:7px solid transparent;border-top:9px solid #ffd23f;border-bottom:0}
+.meter[data-stage="0"] .mark{opacity:.55;box-shadow:0 0 0 2px #3a2700}
+.meter .read{position:absolute;top:-42px;transform:translateX(-50%);font:500 27px/1 var(--f-led);color:#fff;white-space:nowrap;text-shadow:0 2px 6px rgba(0,0,0,.8)}
+.meter .hint{margin-top:25px;min-height:18px;font:700 14px/1.25 var(--f-body);color:#fff;text-align:center;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.meter .hint.great{color:#8dff7a;font-size:18px}.meter .hint.good{color:#d8ff8a;font-size:18px}.meter .hint.ok{color:#ffd23f;font-size:18px}.meter .hint.bad{color:#ff8b7a;font-size:18px}
+.meter .swing{flex:none;width:96px;height:96px;margin-top:-26px;border:0;border-radius:50%;background:radial-gradient(circle at 50% 30%,#ffb45e,#f07f1a 62%,#c85f08);color:#fff;font:800 17px/1.05 var(--f-body);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;box-shadow:0 5px 0 #8a4204,0 10px 20px rgba(0,0,0,.45);text-shadow:0 1px 2px rgba(90,40,0,.6);touch-action:none}
+.meter .swing kbd{text-shadow:none}
+.meter .swing:active{transform:translateY(4px);box-shadow:0 1px 0 #8a4204}
+.meter .swing:disabled{filter:grayscale(.7) brightness(.7);cursor:default}
+
+/* after the shot: hurry it along */
+.speed{left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:9px 10px 9px 16px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.speed .lab{font:700 14px/1 var(--f-body);color:var(--muted);margin-right:4px}
+.speed button{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px;border:0;border-radius:9px;background:rgba(255,255,255,.09);color:var(--ink);font:800 15px/1 var(--f-body);cursor:pointer}
+.speed button:hover{background:rgba(255,255,255,.18)}
+.speed button[aria-pressed="true"]{background:var(--gold);color:#241800}
 
 /* shot result banner */
 .banner{left:50%;top:26%;transform:translateX(-50%);text-align:center;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:4px;animation:bannerIn .5s cubic-bezier(.2,.9,.25,1.2)}
@@ -177,5 +233,13 @@
 @media (max-width:900px){
   .holename,.k-top .best{display:none}
   #mini{width:120px;height:180px}
-  .meter{width:calc(100% - 40px);bottom:96px}
+  .views{width:120px}.views kbd{display:none}
+  .meter{width:calc(100% - 24px);min-width:0;bottom:104px}
+  .meter .swing{width:76px;height:76px;font-size:14px}
+  .keys{display:none}
+  .speed{bottom:104px;max-width:calc(100% - 24px)}.speed .lab,.speed kbd{display:none}
+}
+@media (min-width:901px) and (max-width:1240px){
+  .keys ul{gap:6px}.keys li{font-size:12px}.kcap{min-width:26px;height:26px;font-size:12px}
+  .meter{width:calc(100% - 520px)}
 }

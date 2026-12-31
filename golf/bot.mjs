@@ -5,9 +5,9 @@ import {CLUBS, launch, simulate, PUTT_MAX} from './ball.mjs';
 import {GREEN, FRINGE, FAIRWAY, ROUGH, DEEP, SAND, PATH, TEE, surfaceAt} from './terrain.mjs';
 
 export const LEVELS = {
-  rec: {name: 'Rec League', acc: .42, power: .085, putt: .55},
-  pro: {name: 'Varsity', acc: .18, power: .04, putt: .28},
-  goat: {name: 'Tour Pro', acc: .07, power: .018, putt: .12},
+  rec: {name: 'Rec League', acc: .42, power: .085, putt: .85, puttPower: .2},
+  pro: {name: 'Varsity', acc: .25, power: .048, putt: .52, puttPower: .12},
+  goat: {name: 'Tour Pro', acc: .11, power: .03, putt: .34, puttPower: .08},
 };
 
 // a rough guess at how many more strokes a spot needs
@@ -92,7 +92,7 @@ export function* plan(H, x, z, lie, wind, level = 'pro', per = 12){
 export function shake(sh, level, rnd = Math.random){
   const L = LEVELS[level] || LEVELS.pro, putt = CLUBS[sh.club].putter;
   const acc = Math.max(-1, Math.min(1, sh.acc + gauss(rnd) * (putt ? L.putt : L.acc)));
-  return {club: sh.club, ang: sh.ang, power: Math.max(.02, Math.min(1.05, sh.power * (1 + gauss(rnd) * L.power))), acc};
+  return {club: sh.club, ang: sh.ang, power: Math.max(.02, Math.min(1.05, sh.power * (1 + gauss(rnd) * (putt ? L.puttPower : L.power)))), acc};
 }
 
 export function planNow(H, x, z, lie, wind, level){

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {HOLES, holeYards} from './course.mjs';
 import {buildHole, heightAt, surfaceAt, LIE, YD, GREEN, FRINGE, TEE, WATER, OB, SAND, ROUGH, DEEP, PATH, FAIRWAY} from './terrain.mjs';
-import {CLUBS, launch, newBall, strike, step, simulate, DT, STATS, STAT_BUDGET, STAT_MIN, STAT_MAX, DEFAULT_STATS, cleanStats, mods, carries} from './ball.mjs';
+import {CLUBS, launch, newBall, strike, step, simulate, DT, STATS, STAT_BUDGET, STAT_MIN, STAT_MAX, DEFAULT_STATS, cleanStats, mods, carries, puttNeed, puttRange, puttPower, powerTable, powerFor, distAt, CUP} from './ball.mjs';
 import {plan, shake, LEVELS} from './bot.mjs';
 import {buildWorld, makeSky, rng} from './world.js';
 import {makeGolfer} from './golfer.js';
@@ -86,6 +86,7 @@ const sfx = {
   aww(){ blip(330, .7, 'sawtooth', .025, -120); hiss(1.2, .15, 500, 0, .4, .3); },
   ace(){ [523, 659, 784, 1046, 1318].forEach((f, i) => blip(f, .16, 'square', .045, 0, i * .09)); },
   tick(){ blip(900, .03, 'square', .02); },
+  lip(){ blip(900, .05, 'triangle', .1); blip(640, .05, 'triangle', .07, 0, .05); },
   bird(){ const f = 2400 + Math.random() * 1500; blip(f, .09, 'sine', .015, 600); blip(f * 1.1, .08, 'sine', .012, -500, .12); },
 };
 
@@ -93,8 +94,11 @@ const sfx = {
 let round = null;            // {mode, holes, hi, players, turn, phase, room, seed}
 let H = null, world = null, wind = {dir: 0, speed: 0}, windV = {x: 0, z: 0};
 let phaseT = 0, introT = 0, loadingHole = false;
-const cam = {mode: 'title', pos: new THREE.Vector3(0, 40, -60), look: new THREE.Vector3(), over: false, follow: null, holdT: 0, yawOff: 0, pitch: 0};
-const meter = {stage: 0, u: 0, power: 0, acc: 0, who: null, auto: null};
+const cam = {mode: 'title', pos: new THREE.Vector3(0, 40, -60), look: new THREE.Vector3(), view: 'ball', follow: null, holdT: 0, yawOff: 0, pitch: 0, orbit: 0};
+const meter = {stage: 0, u: 0, power: 0, acc: 0, hitU: 0, scale: 1, tm: 0, who: null, auto: null};
+const LATE = .2;                                     // how far past the line the marker runs before the ball is hit anyway
+const BAR = u => 16 + u * 76;                         // meter value to % along the bar
+const aimHelp = {key: '', need: null, table: null, full: 1, target: null};
 let keys = new Set(), botJob = null;
 
 const holeNo = () => round.hi + 1;
@@ -157,55 +161,121 @@ function undress(p){
 }
 
 /* ---------------- aim preview ---------------- */
-const dotGeo = new THREE.SphereGeometry(.12, 8, 6);
-const dots = [];
-for (let i = 0; i < 40; i++){ const m = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: .85, depthWrite: false})); m.visible = false; m.renderOrder = 5; scene.add(m); dots.push(m); }
-const reticle = new THREE.Group();
-{
-  const r1 = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.1, 40), new THREE.MeshBasicMaterial({color: 0xffd23f, transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide}));
-  const r2 = new THREE.Mesh(new THREE.RingGeometry(.25, .5, 24), new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide}));
-  r1.rotation.x = r2.rotation.x = -Math.PI / 2; reticle.add(r1, r2); reticle.renderOrder = 5; reticle.visible = false; scene.add(reticle);
+// a line that keeps the same thickness on screen, with dashes that run toward the target
+function ribbon(n, color, width, opts = {}){
+  const g = new THREE.BufferGeometry(), pos = new Float32Array(n * 6), nxt = new Float32Array(n * 6), side = new Float32Array(n * 2), len = new Float32Array(n * 2), idx = [];
+  for (let i = 0; i < n; i++){ side[i * 2] = 1; side[i * 2 + 1] = -1; if (i) idx.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2); }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('nxt', new THREE.BufferAttribute(nxt, 3)); g.setAttribute('side', new THREE.BufferAttribute(side, 1)); g.setAttribute('len', new THREE.BufferAttribute(len, 1)); g.setIndex(idx);
+  const u = {color: {value: new THREE.Color(color)}, res: {value: new THREE.Vector2(1, 1)}, width: {value: width}, time: {value: 0}, dash: {value: opts.dash || 0}, alpha: {value: 1}, total: {value: 1}};
+  const m = new THREE.ShaderMaterial({uniforms: u, transparent: true, depthWrite: false, depthTest: opts.depthTest !== false, side: THREE.DoubleSide, toneMapped: false,
+    vertexShader: `attribute vec3 nxt; attribute float side; attribute float len; uniform vec2 res; uniform float width; varying float vL; varying float vS;
+      void main(){ vec4 a = projectionMatrix * modelViewMatrix * vec4(position, 1.), b = projectionMatrix * modelViewMatrix * vec4(nxt, 1.); float aw = max(a.w, .05), bw = max(b.w, .05);
+        vec2 d = (b.xy / bw - a.xy / aw) * res; d = length(d) > 1e-4 ? normalize(d) : vec2(0., 1.); a.xy += vec2(-d.y, d.x) * side * width / res * 2. * aw; vL = len; vS = side; gl_Position = a; }`,
+    fragmentShader: `uniform vec3 color; uniform float time, dash, alpha, total; varying float vL; varying float vS;
+      void main(){ float e = 1. - smoothstep(.55, 1., abs(vS)); float k = 1.; if (dash > 0.){ float f = fract(vL / dash - time); k = .28 + .72 * smoothstep(0., .12, f) * (1. - smoothstep(.55, .67, f)); }
+        float fade = smoothstep(0., .06, vL / total) * (1. - .35 * vL / total); gl_FragColor = vec4(color, alpha * e * k * fade); }`});
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 5; scene.add(mesh);
+  return {mesh, u, set(pts){   // pts: flat xyz list
+    const c = pts.length / 3; let L = 0;
+    for (let i = 0; i < n; i++){
+      const q = Math.min(c - 1, i * (c - 1) / (n - 1)), k = Math.floor(q), f = q - k, k2 = Math.min(c - 1, k + 1), o = i * 6;
+      for (let j = 0; j < 3; j++) pos[o + j] = pos[o + 3 + j] = pts[k * 3 + j] * (1 - f) + pts[k2 * 3 + j] * f;
+    }
+    for (let i = 0; i < n; i++){
+      const o = i * 6, r = Math.min(n - 1, i + 1) * 6, w = Math.max(0, i - 1) * 6;
+      if (i) L += Math.hypot(pos[o] - pos[w], pos[o + 1] - pos[w + 1], pos[o + 2] - pos[w + 2]);
+      len[i * 2] = len[i * 2 + 1] = L;
+      for (let j = 0; j < 3; j++){ const d = i < n - 1 ? pos[r + j] : pos[o + j] * 2 - pos[w + j]; nxt[o + j] = nxt[o + 3 + j] = d; }
+    }
+    u.total.value = Math.max(.01, L);
+    for (const k of ['position', 'nxt', 'len']) g.attributes[k].needsUpdate = true;
+  }};
 }
-let preview = {key: '', path: null, land: null, rest: null};
+const arc = ribbon(64, '#ffffff', 3.2, {dash: 9}), puttLine = ribbon(72, '#ffffff', 4, {dash: .5}), rulers = ribbon(2, '#ffffff', 2);
+const ringMat = (c, o) => new THREE.MeshBasicMaterial({color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, toneMapped: false});
+const flat = (g, m) => { const q = new THREE.Mesh(g, m); q.rotation.x = -Math.PI / 2; q.renderOrder = 5; return q; };
+const reticle = new THREE.Group(); reticle.add(flat(new THREE.RingGeometry(1.72, 2.1, 56), ringMat(0xffd23f, .95)), flat(new THREE.CircleGeometry(1.72, 40), ringMat(0xffd23f, .16)), flat(new THREE.CircleGeometry(.26, 20), ringMat(0xffffff, .95))); reticle.visible = false; scene.add(reticle);
+const stopDot = new THREE.Group(); stopDot.add(flat(new THREE.RingGeometry(.34, .5, 32), ringMat(0xffffff, .9))); stopDot.visible = false; scene.add(stopDot);
+const puttMark = new THREE.Group(); puttMark.add(flat(new THREE.RingGeometry(.075, .1, 32), ringMat(0xffd23f, 1))); puttMark.visible = false; scene.add(puttMark);
+const preview = {key: '', path: null, land: null, rest: null, carry: 0, drops: false};
+const isPutt = p => !!CLUBS[p.club].putter;
+const pinDist = p => Math.hypot(H.pin.x - p.ball.x, H.pin.z - p.ball.z);
+
+/* what the meter should show for this shot: the power that gets to the target, and what a full bar is worth */
+function updateHelp(p){
+  const t = p.target || null, key = [p.id, p.strokes, p.ball.x.toFixed(2), p.ball.z.toFixed(2), p.club, p.lie, isPutt(p) ? p.aim.toFixed(3) : '', t ? t.x.toFixed(1) + t.z.toFixed(1) : ''].join();
+  if (aimHelp.key === key) return aimHelp;
+  aimHelp.key = key;
+  if (isPutt(p)){
+    aimHelp.full = puttPower(puttRange(pinDist(p)));
+    aimHelp.table = null; aimHelp.need = Math.min(1.08, puttNeed(H, p.ball.x, p.ball.z, p.aim) / aimHelp.full);
+  } else {
+    aimHelp.full = 1; aimHelp.table = powerTable(p.club, p.lie, p.stats);
+    const g = t || H.pin, d = Math.hypot(g.x - p.ball.x, g.z - p.ball.z), rise = heightAt(H, g.x, g.z) - p.ball.y;
+    const n = powerFor(aimHelp.table, Math.max(3, d + rise * .9));
+    aimHelp.need = n !== null && n <= 1.04 ? n : null;
+  }
+  return aimHelp;
+}
 function updatePreview(p){
-  const putt = CLUBS[p.club].putter;
-  const pw = meter.stage === 1 ? Math.max(.05, meter.u) : meter.stage >= 2 ? meter.power : 1;
-  const key = [p.id, p.ball.x.toFixed(2), p.ball.z.toFixed(2), p.club, p.aim.toFixed(4), pw.toFixed(2)].join();
+  const putt = isPutt(p), help = updateHelp(p), mine = meter.who === p && meter.stage > 0;
+  const uu = mine ? (meter.stage === 1 ? Math.max(.03, meter.u) : meter.power) : (help.need ?? 1), pw = uu * help.full;
+  const key = [p.id, p.ball.x.toFixed(2), p.ball.z.toFixed(2), p.club, p.aim.toFixed(4), pw.toFixed(3)].join();
   if (key !== preview.key){
     preview.key = key;
     const r = simulate(H, p.ball.x, p.ball.z, launch(CLUBS[p.club], pw, p.aim, 0, p.lie, p.stats), {x: 0, z: 0}, true);
-    preview.path = r.path; preview.rest = r;
-    // first landing point along the path
-    let land = null;
-    if (!putt) for (let i = 3; i < r.path.length; i += 3){ const x = r.path[i], y = r.path[i + 1], z = r.path[i + 2]; if (r.path[i + 4] !== undefined && y <= heightAt(H, x, z) + .05 && i > 9){ land = {x, y, z}; break; } }
+    preview.path = r.path; preview.rest = r; preview.carry = r.carry; preview.drops = r.end === 'holed';
+    let land = null, n = r.path.length;
+    if (!putt) for (let i = 12; i < r.path.length - 3; i += 3) if (r.path[i + 1] <= heightAt(H, r.path[i], r.path[i + 2]) + .05){ land = {x: r.path[i], y: r.path[i + 1], z: r.path[i + 2]}; n = i + 3; break; }
     preview.land = land || {x: r.x, y: r.y, z: r.z};
+    if (putt){
+      // the putt line hugs the green, and a better putter sees more of it
+      const pts = [p.ball.x, heightAt(H, p.ball.x, p.ball.z) + .025, p.ball.z]; let L = 0; const max = p.mods.puttLine;
+      for (let i = 3; i < r.path.length; i += 3){ const x = r.path[i], z = r.path[i + 2]; L += Math.hypot(x - pts[pts.length - 3], z - pts[pts.length - 1]); pts.push(x, heightAt(H, x, z) + .025, z); if (L > max) break; }
+      if (pts.length > 3) puttLine.set(pts);
+      puttLine.u.color.value.set(preview.drops ? '#8dff7a' : '#ffffff');
+    } else arc.set(r.path.slice(0, Math.max(6, n)));
   }
-  const show = canSwing() || (meter.stage > 0 && meter.who === p && !p.remote);
-  reticle.visible = show && !putt;
-  dots.forEach(d => d.visible = false);
+  const show = canSwing() || (mine && !p.remote);
+  const far = Math.hypot(preview.land.x - p.ball.x, preview.land.z - p.ball.z);
+  arc.mesh.visible = show && !putt && far > 3; puttLine.mesh.visible = show && putt;
+  reticle.visible = show && !putt; stopDot.visible = show && !putt && Math.hypot(preview.rest.x - preview.land.x, preview.rest.z - preview.land.z) > 3;
+  puttMark.visible = show && putt; rulers.mesh.visible = false;
   if (!show) return;
   if (putt){
-    const dist = Math.hypot(preview.rest.x - p.ball.x, preview.rest.z - p.ball.z);
-    const n = Math.min(dots.length, Math.max(3, Math.round(dist / .6)));
-    for (let i = 0; i < n; i++){
-      const k = (i + 1) / n * dist, x = p.ball.x + Math.sin(p.aim) * k, z = p.ball.z + Math.cos(p.aim) * k;
-      const d = dots[i]; d.visible = true; d.position.set(x, heightAt(H, x, z) + .04, z); d.scale.setScalar(.35); d.material.opacity = .9 - i / n * .5;
-    }
+    // where this much power would stop
+    const e = preview.rest; puttMark.position.set(e.x, heightAt(H, e.x, e.z) + .03, e.z); puttMark.scale.setScalar(preview.drops ? 1.5 : 1); puttMark.children[0].material.color.set(preview.drops ? '#8dff7a' : '#ffd23f');
     return;
   }
-  const L = preview.land; reticle.position.set(L.x, heightAt(H, L.x, L.z) + .08, L.z);
-  const dist = camera.position.distanceTo(reticle.position); reticle.scale.setScalar(Math.max(.6, dist / 60));
-  // the arc, up to the landing point
-  const pts = [];
-  for (let i = 0; i < preview.path.length; i += 3){ pts.push(i); if (preview.path[i] === L.x && preview.path[i + 2] === L.z) break; const x = preview.path[i], z = preview.path[i + 2]; if (Math.hypot(x - L.x, z - L.z) < 1) break; }
-  const stepN = Math.max(1, Math.floor(pts.length / dots.length));
-  let k = 0;
-  for (let j = 2; j < pts.length && k < dots.length; j += stepN){
-    const i = pts[j], d = dots[k++];
-    d.visible = true; d.position.set(preview.path[i], preview.path[i + 1], preview.path[i + 2]);
-    const cd = camera.position.distanceTo(d.position); d.scale.setScalar(Math.max(.2, Math.min(1.4, cd / 45)));
-    d.material.opacity = .85;
+  const L = preview.land, up = (o, x, z, k) => { o.position.set(x, heightAt(H, x, z) + .1, z); o.scale.setScalar(Math.max(.6, camera.position.distanceTo(o.position) / k)); };
+  up(reticle, L.x, L.z, 48); up(stopDot, preview.rest.x, preview.rest.z, 40);
+}
+function hidePreview(){ for (const o of [arc.mesh, puttLine.mesh, rulers.mesh, reticle, stopDot, puttMark]) o.visible = false; }
+// aim at a spot on the ground: turn to it, and pick the club that gets there
+function aimAtSpot(x, z){
+  const p = active(); if (!p || !canSwing()) return;
+  const dx = x - p.ball.x, dz = z - p.ball.z, d = Math.hypot(dx, dz); if (d < 1.5 && !isPutt(p) || d < .15) return;
+  p.aimTo = Math.atan2(dx, dz);
+  if (isPutt(p)) return void sfx.tick();
+  const nearPin = Math.hypot(x - H.pin.x, z - H.pin.z) < 10;
+  p.target = nearPin ? null : {x, z};
+  if (nearPin) p.aimTo = Math.atan2(H.pin.x - p.ball.x, H.pin.z - p.ball.z);
+  const want = nearPin ? pinDist(p) : d; let best = null;
+  for (let i = PUTTER - 1; i >= 0; i--) if (allowed(i, p.lie) && !(p.lie === SAND && i < 6)){ const t = powerTable(i, p.lie, p.stats); if (distAt(t, 1) >= want * .99){ best = i; break; } }
+  setClub(p, best ?? (p.lie === TEE ? 0 : p.lie === SAND ? 6 : 1)); sfx.tick();
+}
+function setClub(p, i){ if (p.club === i) return; p.club = i; if (p.golfer) p.golfer.club(clubKind(i)); updateClubCard(); }
+// where a click on the picture meets the ground
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function groundAt(cx, cy){
+  const r = cv.getBoundingClientRect(); ndc.set((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, camera);
+  const o = ray.ray.origin, d = ray.ray.direction; let t = 0, pt = 0;
+  for (let i = 0; i < 900; i++){
+    const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t, h = y - heightAt(H, x, z);
+    if (h <= 0){ let a = pt, b = t; for (let k = 0; k < 14; k++){ const m = (a + b) / 2; if (o.y + d.y * m > heightAt(H, o.x + d.x * m, o.z + d.z * m)) a = m; else b = m; } return {x: o.x + d.x * b, z: o.z + d.z * b}; }
+    pt = t; t += Math.max(.15, Math.min(6, h * .6)); if (t > 900) break;
   }
+  return null;
 }
 
 /* ---------------- club picking ---------------- */
@@ -230,6 +300,28 @@ function pickAim(p){
   // too far to reach: follow the fairway
   const n = H.nearest(p.ball.x, p.ball.z), q = H.along(Math.min(H.len, n.s + reach * .95));
   return Math.atan2(q.x - p.ball.x, q.z - p.ball.z);
+}
+
+/* ---------------- waits that the speed-up can hurry along ---------------- */
+let timers = [];
+const later = (sec, fn) => { timers.push({t: sec, fn}); };
+function runTimers(dt){ if (!timers.length) return; const due = []; timers = timers.filter(q => (q.t -= dt) > 0 || (due.push(q), false)); for (const q of due) q.fn(); }
+
+/* ---------------- shot speed ---------------- */
+const SPEEDS = [1, 2, 4];
+let speedPref = SPEEDS.includes(Number(store.get('golf-speed'))) ? Number(store.get('golf-speed')) : 1, boost = false;
+const myShotLive = () => !!round && !!H && round.players.some(q => q.flying && !q.remote);
+const waiting = () => !!round && (myShotLive() || round.phase === 'result' || round.mode === 'online' && round.phase === 'landed');
+const botUp = () => !!round && round.mode !== 'online' && ['aim', 'swing'].includes(round.phase) && !!active() && active().kind === 'bot';
+const rate = () => waiting() || botUp() ? Math.max(speedPref, boost ? 5 : 1) : 1;
+function setSpeed(v){ speedPref = v; store.set('golf-speed', String(v)); boost = false; drawSpeed(); }
+function toggleBoost(){ boost = !boost; sfx.tick(); drawSpeed(); }
+// straight to where the ball ends up
+function skipShot(){
+  if (!waiting() && !botUp()) return;
+  for (const p of round.players) if (p.flying && !p.remote) for (let i = 0; i < 12000 && p.flying; i++) stepBall(p, true);
+  if (!myShotLive()){ if (botUp()) boost = true; else for (let i = 0; i < 6 && timers.length && waiting(); i++) runTimers(9); }
+  cam.snap = true;
 }
 
 /* ---------------- holes ---------------- */
@@ -257,16 +349,16 @@ function loadHole(hi){
     for (const p of round.players){
       p.strokes = 0; p.done = round.mode === 'online' && p.cards[hi] != null;
       p.ball = newBall(H.tee.x, H.tee.z, H); p.ball.y += .03; p.lie = TEE; p.prev = null; p.trailN = 0; p.holedT = 0;
-      p.club = pickClub(p); p.aim = pickAim(p);
+      p.target = null; p.aimTo = null; p.club = pickClub(p); p.aim = pickAim(p);
       if (p.trail) p.trail.material.opacity = 0;
       if (p.golfer){ p.golfer.swing = 0; p.golfer.club(clubKind(p.club)); p.golfer.react(null); }
     }
     drawMiniBase();
-    round.turn = 0; botJob = null; meter.stage = 0; meter.who = null;
+    round.turn = 0; botJob = null; meter.stage = 0; meter.who = null; timers = []; boost = false; aimHelp.key = '';
     $('holeName').innerHTML = `<b>Hole ${hi + 1}</b> · ${esc(H.name)}`;
     $('loading').hidden = true; loadingHole = false;
     hide('card'); clearInterval(cardTimer);
-    round.phase = 'intro'; introT = 0; cam.mode = 'intro'; cam.over = false;
+    round.phase = 'intro'; introT = 0; cam.mode = 'intro'; cam.view = 'ball';
     showBanner(`Hole ${hi + 1} · Par ${H.par} · ${holeYards(HOLES[hix])} yds`, H.name, '', false, 3.2);
     BDB.say(H.tip, `Hole ${hi + 1} of ${round.holes.length}`);
     refreshUI();
@@ -294,9 +386,9 @@ function beginTurn(){
   const p = active();
   if (!p || p.done){ refreshUI(); return; }
   round.phase = 'aim';
-  p.club = pickClub(p); p.aim = pickAim(p);
+  p.target = null; p.aimTo = null; p.club = pickClub(p); p.aim = pickAim(p); if (p.kind !== 'bot') boost = false;
   if (p.golfer){ p.golfer.club(clubKind(p.club)); p.golfer.swing = 0; }
-  cam.mode = 'address'; cam.over = false; cam.yawOff = 0;
+  cam.mode = 'address'; cam.view = 'ball'; cam.yawOff = 0;
   world.arrows.visible = p.lie === GREEN || p.lie === FRINGE;
   world.tufts(p.ball.x, p.ball.z, perf.level >= 2 ? 700 : 2400);
   meter.stage = 0; meter.who = p;
@@ -310,12 +402,18 @@ function canSwing(){
   const p = active();
   return p && p.kind === 'human' && !p.done && p.ball.mode === 'rest' && meter.stage === 0;
 }
-function press(){
+function press(ts){
   if (!round) return;
   if (round.phase === 'intro'){ endIntro(); return; }
+  if (waiting() || botUp()){ toggleBoost(); return; }
   const p = active();
   if (!p || p.kind !== 'human' || p.done || round.phase !== 'aim' && round.phase !== 'swing') return;
-  if (meter.stage === 0){ if (!canSwing()) return; meter.stage = 1; meter.u = 0; meter.who = p; round.phase = 'swing'; cam.over = false; sfx.tick(); }
+  if (meter.stage > 0) catchUp(ts);
+  if (meter.stage === 0){
+    if (!canSwing()) return;
+    if (p.aimTo != null){ p.aim = p.aimTo; p.aimTo = null; }
+    meter.scale = updateHelp(p).full; meter.stage = 1; meter.u = 0; meter.power = 0; meter.who = p; meter.tm = ts || performance.now(); round.phase = 'swing'; cam.view = 'ball'; turn.v = 0; sfx.tick();
+  }
   else if (meter.stage === 1){ meter.power = Math.max(.03, meter.u); meter.stage = 2; sfx.tick(); }
   else if (meter.stage === 2) impact(p, meter.u);
 }
@@ -323,35 +421,48 @@ function cancelSwing(){
   if (meter.stage === 1 && round){ meter.stage = 0; round.phase = 'aim'; const p = active(); if (p && p.golfer) p.golfer.swing = 0; }
 }
 // how fast the marker moves: Control (full swings) and Putting (the putter) slow it down
-function meterSpeed(p){ return CLUBS[p.club].putter ? .72 * p.mods.puttMeter : 1.05 * p.mods.meter; }
-function returnSpeed(p){ return CLUBS[p.club].putter ? 1.16 * p.mods.puttMeter : 1.6 * p.mods.meter; }
-function runMeter(dt){
+function meterSpeed(p){ return isPutt(p) ? .55 * p.mods.puttMeter : .82 * p.mods.meter; }
+function returnSpeed(p){ return isPutt(p) ? .85 * p.mods.puttMeter : 1.12 * p.mods.meter; }
+// a press counts from the moment it happened, not from the next frame, so a slow computer doesn't spoil the timing
+function catchUp(ts){
+  if (!ts || !meter.tm || meter.auto) return;
+  const d = Math.max(-.08, Math.min(.12, (ts - meter.tm) / 1000)); meter.tm = ts;
+  if (meter.stage === 1) meter.u = Math.max(0, Math.min(1.1, meter.u + meterSpeed(meter.who) * d)); else if (meter.stage === 2) meter.u -= returnSpeed(meter.who) * d;
+}
+function runMeter(dt, now){
   const p = meter.who;
   if (!p || meter.stage === 0 || meter.auto) return;
+  meter.tm = now;
   if (meter.stage === 1){
+    const was = meter.u, need = aimHelp.need;
     meter.u += meterSpeed(p) * dt;
+    if (need && was < need && meter.u >= need) sfx.tick();   // a tick as it passes the mark
     if (meter.u >= 1.1){ meter.u = 1.1; meter.power = 1.1; meter.stage = 2; }
   } else if (meter.stage === 2){
     meter.u -= returnSpeed(p) * dt;
-    if (meter.u <= -.15) impact(p, -.15);
+    if (meter.u <= -LATE) impact(p, -LATE);
   }
 }
-// the third press: on the line is straight; early pulls and hooks left, late pushes and slices right. Accuracy widens the sweet spot.
+// the third press: on the line is straight, right of it goes right, left of it goes left. Accuracy widens the sweet spot.
+const sweet = p => p.mods.window * (isPutt(p) ? 1.35 : 1);
 function impact(p, u){
-  const win = p.mods.window * (CLUBS[p.club].putter ? 1.5 : 1);
-  let acc = Math.abs(u) < win ? 0 : Math.max(-1, Math.min(1, -(u - Math.sign(u) * win) / .15));
-  if (meter.power > 1) acc += (Math.random() - .5) * (meter.power - 1) * 6;
-  swingNow(p, {club: p.club, power: Math.min(1.1, meter.power), ang: p.aim, acc});
+  const win = sweet(p);
+  let acc = Math.abs(u) < win ? 0 : Math.max(-1, Math.min(1, (u - Math.sign(u) * win) / (LATE - win)));
+  meter.hitU = u;
+  if (meter.power > 1.02) acc += (Math.random() - .5) * (meter.power - 1.02) * 4;
+  const a = Math.abs(acc), side = acc > 0 ? 'right' : 'left';
+  meter.note = {txt: a === 0 ? 'Perfect' : a < .18 ? 'Good' : a < .5 ? `A bit ${side}` : `Way ${side}`, cls: a === 0 ? 'great' : a < .18 ? 'good' : a < .5 ? 'ok' : 'bad', t: 1.6};
+  swingNow(p, {club: p.club, power: Math.min(1.1, meter.power) * meter.scale, ang: p.aim, acc});
 }
 // a swing happens (mine, BDB's, or a friend's replayed from the network)
 function swingNow(p, sh, fromNet){
-  if (!fromNet){ meter.stage = 3; meter.acc = sh.acc; }
+  if (!fromNet){ meter.stage = 3; meter.acc = sh.acc; p.target = null; p.aimTo = null; }
   p.prev = {x: p.ball.x, z: p.ball.z, lie: p.lie};
   const l = launch(CLUBS[sh.club], sh.power, sh.ang, sh.acc, p.lie, p.stats);
   p.club = sh.club; p.aim = sh.ang;
   strike(p.ball, l);
   p.strokes++;
-  p.trailN = 0; p.flying = true; p.lastShot = sh; p.treeHit = false;
+  p.trailN = 0; p.flying = true; p.lastShot = sh; p.treeHit = false; p.lipped = false;
   if (p.golfer){ p.golfer.club(clubKind(sh.club)); p.golfer.place(p.prev.x, heightAt(H, p.prev.x, p.prev.z), p.prev.z, sh.ang, CLUBS[sh.club].putter); p.swingAnim = {t: 0, from: p.golfer.swing}; }
   const putt = CLUBS[sh.club].putter;
   if (putt) sfx.putt(sh.power); else if (sh.club <= 2) sfx.drive(); else sfx.iron();
@@ -366,19 +477,20 @@ function swingNow(p, sh, fromNet){
 
 /* ---------------- ball in motion ---------------- */
 let acc = 0;
+function stepBall(p, quiet){
+  const ev = step(H, p.ball, windV);
+  if ((ev === 'land' || ev === 'bounce') && !quiet && near(p)) sfx.land(Math.hypot(p.ball.vx, p.ball.vy, p.ball.vz));
+  if (ev === 'tree'){ p.treeHit = true; if (!quiet && near(p)) sfx.tree(); }
+  if (ev === 'lip' && near(p)){ if (!quiet) sfx.lip(); p.lipped = true; }
+  if (ev === 'water' || ev === 'ob' || ev === 'holed' || ev === 'rest' || p.ball.mode === 'rest') settle(p, ev === 'rest' || !ev || ev === 'lip' ? 'rest' : ev);
+}
 function physics(dt){
-  const fast = window.__golfFast || 1;   // automated checks speed the ball up
+  const fast = (window.__golfFast || 1) * rate();   // automated checks speed the ball up too
   acc += dt * fast;
   let n = 0;
   while (acc >= DT && n < 30 * fast){
     acc -= DT; n++;
-    for (const p of round.players){
-      if (!p.ball || p.ball.mode === 'rest' || !p.flying) continue;
-      const ev = step(H, p.ball, windV);
-      if (ev === 'land' || ev === 'bounce'){ const v = Math.hypot(p.ball.vx, p.ball.vy, p.ball.vz); if (near(p)) sfx.land(v); }
-      if (ev === 'tree'){ p.treeHit = true; if (near(p)) sfx.tree(); }
-      if (ev === 'water' || ev === 'ob' || ev === 'holed' || ev === 'rest' || p.ball.mode === 'rest') settle(p, ev === 'rest' || !ev ? 'rest' : ev);
-    }
+    for (const p of round.players) if (p.ball && p.ball.mode !== 'rest' && p.flying) stepBall(p);
   }
   if (n >= 30 * fast) acc = 0;
 }
@@ -402,10 +514,10 @@ function settle(p, how){
     if (mine) holed(p);
   } else {
     p.lie = surfaceAt(H, p.ball.x, p.ball.z);
-    if (mine && p.lie === GREEN && Math.hypot(p.ball.x - H.pin.x, p.ball.z - H.pin.z) < .5){
+    if (mine && p.lie === GREEN && Math.hypot(p.ball.x - H.pin.x, p.ball.z - H.pin.z) < .6){
       // tap-in: count the stroke and pick it up
       p.strokes++; p.holedT = .001; showBanner('Tap-in', '', p.name, false, 1.2);
-      setTimeout(() => { sfx.cup(); }, 300);
+      later(.3, () => sfx.cup());
       holed(p);
     } else if (mine){
       const lieName = LIE[p.lie];
@@ -422,17 +534,18 @@ function settle(p, how){
     p.done = true; p.cards[round.hi] = MAX_STROKES; showBanner('Picked up', `${MAX_STROKES} on the card`, p.name, true, 2);
     if (round.mode === 'online') round.room.finish(round.hi, MAX_STROKES);
   }
-  if (!mine) return;
-  if (round.mode === 'online'){ sendPos(); setTimeout(() => { if (round && !p.done){ meter.stage = 0; round.phase = 'aim'; beginTurn(); } else refreshUI(); }, 1500); return; }
+  if (p.lipped && mine && !p.done && how === 'rest') showBanner('', 'Lip out', '', true, 1.4);
+  if (!mine){ if (p.posWait){ const d = p.posWait; p.posWait = null; settleRemote(p, d); } return; }
+  if (round.mode === 'online'){ sendPos(); round.phase = 'landed'; later(1.3, () => { if (round && round.phase === 'landed') round.phase = 'aim'; if (round && !p.done){ meter.stage = 0; beginTurn(); } else refreshUI(); }); return; }
   round.phase = 'result';
   cam.holdT = 0;
-  setTimeout(() => {
+  later(p.done ? 2.6 : 1.5, () => {
     if (!round || round.mode === 'online' || round.phase !== 'result') return;
     if (round.players.every(q => q.done)) return holeDone();
     round.turn = nextTurn();
     beginTurn();
     if (active().kind === 'human' && round.players.filter(q => q.kind === 'human').length > 1) showBanner('', `${active().name.toLowerCase() === 'you' ? 'Your' : active().name + '’s'} shot`, '', false, 1.3);
-  }, p.done ? 2600 : 1700);
+  });
   refreshUI();
 }
 // where to drop after water: back along the flight, on dry land
@@ -545,13 +658,15 @@ function runBot(dt){
   botJob.wait -= dt;
   if (botJob.wait > 0) return;
   p.aim = sh.ang;
-  round.phase = 'swing'; meter.who = p; meter.stage = 1; meter.u = 0; meter.power = sh.power; meter.auto = {sh, target: -sh.acc * .15};
+  meter.scale = CLUBS[sh.club].putter ? puttPower(puttRange(pinDist(p))) : 1;
+  const win = sweet(p);
+  round.phase = 'swing'; meter.who = p; meter.stage = 1; meter.u = 0; meter.power = sh.power / meter.scale; meter.auto = {sh, top: Math.min(1.1, sh.power / meter.scale), target: Math.abs(sh.acc) < .02 ? 0 : sh.acc * (LATE - win) + Math.sign(sh.acc) * win};
 }
 function runBotMeter(dt){
   const m = meter.auto; if (!m) return;
   const p = meter.who;
-  if (meter.stage === 1){ meter.u += meterSpeed(p) * dt; if (meter.u >= m.sh.power){ meter.u = m.sh.power; meter.stage = 2; } }
-  else if (meter.stage === 2){ meter.u -= returnSpeed(p) * dt; if (meter.u <= m.target){ meter.auto = null; botJob = null; swingNow(p, m.sh); } }
+  if (meter.stage === 1){ meter.u += meterSpeed(p) * dt; if (meter.u >= m.top){ meter.u = m.top; meter.stage = 2; } }
+  else if (meter.stage === 2){ meter.u -= returnSpeed(p) * dt; if (meter.u <= m.target){ meter.hitU = meter.u; meter.auto = null; botJob = null; swingNow(p, m.sh); } }
 }
 
 /* ---------------- online ---------------- */
@@ -643,7 +758,7 @@ function onRemoteShot(pid, d){
   if (!round || round.mode !== 'online' || loadingHole) return;
   const p = round.players.find(q => q.id === pid);
   if (!p || p.me || d.hi !== round.hi || !H) return;
-  p.ball = newBall(d.x, d.z, H); p.lie = d.lie;
+  p.posWait = null; p.ball = newBall(d.x, d.z, H); p.lie = d.lie;
   p.strokes = d.n - 1;
   Object.assign(p, statBits(d.st));   // their stats make the ball fly the same here
   swingNow(p, {club: Math.max(0, Math.min(PUTTER, d.club)), power: d.power, ang: d.ang, acc: d.acc}, true);
@@ -653,8 +768,13 @@ function onRemotePos(pid, d){
   if (!round || round.mode !== 'online' || !H) return;
   const p = round.players.find(q => q.id === pid);
   if (!p || p.me || d.hi !== round.hi) return;
-  const settleTo = () => { p.ball = newBall(d.x, d.z, H); p.lie = surfaceAt(H, d.x, d.z); p.strokes = d.s | 0; p.flying = false; if (d.d && !p.done){ p.done = true; p.holedT = .001; } refreshUI(); };
-  if (p.flying) setTimeout(() => { if (p.flying){ p.flying = false; } settleTo(); }, 2500); else settleTo();
+  if (p.flying){ p.posWait = d; setTimeout(() => { if (p.posWait === d){ p.posWait = null; p.flying = false; settleRemote(p, d); } }, 20000); } else settleRemote(p, d);
+}
+function settleRemote(p, d){
+  if (!round || !H || d.hi !== round.hi) return;
+  p.ball = newBall(d.x, d.z, H); p.lie = surfaceAt(H, d.x, d.z); p.strokes = d.s | 0; p.flying = false;
+  if (d.d && !p.done){ p.done = true; p.holedT = .001; }
+  refreshUI();
 }
 function sendPos(){
   if (!round || round.mode !== 'online' || !round.room) return;
@@ -736,22 +856,112 @@ function hud(){
   // arrow relative to where the camera looks
   const camYaw = Math.atan2(cam.look.x - camera.position.x, cam.look.z - camera.position.z);
   $('iWindArrow').style.transform = `rotate(${(-(wind.dir - camYaw) * 180 / Math.PI).toFixed(1)}deg)`;   // + angle is to the left on screen
-  // meter
-  const mt = $('meter');
-  const mineSwing = canSwing() || (meter.stage > 0 && meter.stage < 3 && meter.who === p);
-  mt.classList.toggle('off', !mineSwing && !meter.auto);
-  const u = meter.stage === 0 ? 0 : meter.stage >= 3 ? meter.acc * -.15 : meter.u;
-  $('mMark').style.left = (12 + u * 80) + '%';
-  $('mFill').style.width = (Math.max(0, meter.stage === 1 ? meter.u : meter.stage >= 2 ? meter.power : 0) * 80) + '%';
-  const showSet = meter.stage >= 2;
-  $('mSet').hidden = !showSet; if (showSet) $('mSet').style.left = (12 + meter.power * 80) + '%';
-  $('mPct').textContent = Math.round((meter.stage === 1 ? meter.u : meter.stage >= 2 ? meter.power : 0) * 100) + '%';
-  $('mHint').textContent = round.phase === 'intro' ? 'Space or click to skip' : meter.auto ? 'BDB is swinging' : meter.stage === 1 ? 'Press again to set power' : meter.stage === 2 ? 'Press on the line for a straight shot' : canSwing() ? (CLUBS[p.club].putter ? 'Space or click to putt' : 'Space or click to swing') : p.done ? 'In the hole' : '';
+  drawMeter(p); drawTags(p);
+}
+
+/* the swing meter */
+let meterKey = '';
+function meterMarks(p){
+  // what a quarter, half, three quarters and all of the bar are worth
+  const h = updateHelp(p), key = aimHelp.key;
+  if (key === meterKey) return; meterKey = key;
+  const val = u => isPutt(p) ? `${Math.round(rollFeet(u * h.full))} ft` : `${Math.round(distAt(h.table, u) / YD)}`;
+  $('mTicks').innerHTML = [.25, .5, .75, 1].map(u => `<span style="left:${BAR(u)}%"><b>${val(u)}</b></span>`).join('');
+  const w = sweet(p);
+  $('mSweet').style.left = BAR(-w) + '%'; $('mSweet').style.width = (BAR(w) - BAR(-w)) + '%';
+}
+const rollFeet = pw => { let lo = 0, hi = 40; for (let i = 0; i < 18; i++){ const m = (lo + hi) / 2; if (puttPower(m) < pw) lo = m; else hi = m; } return hi * 3.281; };
+function drawMeter(p){
+  const mt = $('meter'), mine = canSwing() || meter.stage > 0 && meter.who === p;
+  const flying = waiting(), showing = flying && meter.note && meter.note.t > .75 && !boost;   // leave the meter up a moment so you see where you stopped it
+  mt.hidden = flying ? !showing : !mine && !(botUp() && meter.auto); $('speed').hidden = !mt.hidden || !(flying || botUp());
+  if (mt.hidden) return;
+  mt.classList.toggle('bot', !!meter.auto); mt.dataset.stage = meter.stage;
+  meterMarks(p);
+  const st = meter.stage, u = st === 0 ? 0 : st >= 3 ? meter.hitU : meter.u, fill = st === 1 ? meter.u : st >= 2 ? meter.power : 0, need = aimHelp.need;
+  $('mMark').style.left = BAR(u) + '%';
+  $('mFill').style.width = Math.max(0, fill) * 76 + '%';
+  $('mSet').hidden = st < 2; if (st >= 2) $('mSet').style.left = BAR(meter.power) + '%';
+  const nd = $('mNeed'); nd.hidden = need === null; if (need !== null){ nd.style.left = BAR(need) + '%'; nd.classList.toggle('hit', st === 1 && Math.abs(meter.u - need) < .035); }
+  const tgt = isPutt(p) ? 'Hole' : p.target ? 'Target' : 'Pin'; if ($('mNeedTxt').textContent !== tgt) $('mNeedTxt').textContent = tgt;
+  // how far this much power goes, right on the marker
+  const rd = $('mRead'), shown = st === 1 || st === 2;
+  rd.hidden = !shown; if (shown){ rd.style.left = BAR(st === 1 ? meter.u : meter.power) + '%'; const q = st === 1 ? meter.u : meter.power; rd.textContent = isPutt(p) ? `${Math.round(rollFeet(q * meter.scale))} ft` : `${Math.round(distAt(aimHelp.table || powerTable(p.club, p.lie, p.stats), q) / YD)} yds`; }
+  const h = $('mHint'); let t = '', c = '';
+  if (meter.auto) t = 'BDB is swinging';
+  else if (st === 0) t = isPutt(p) ? (preview.drops ? 'On line. Match the mark to drop it.' : 'Turn until the line goes green') : need !== null ? 'Stop at the mark to reach the ' + tgt.toLowerCase() : 'Full swing. You can’t reach it from here.';
+  else if (st === 1) t = 'Press again to set the power';
+  else if (st === 2) t = 'Press on the white line to hit it straight';
+  else if (meter.note){ t = meter.note.txt; c = meter.note.cls; }
+  if (h.textContent !== t) h.textContent = t; if (h.className !== 'hint ' + c) h.className = 'hint ' + c;
+  const b = $('swingBtn'), bt = st === 0 ? (isPutt(p) ? 'Putt' : 'Swing') : st === 1 ? 'Set power' : 'Hit';
+  if (b.firstChild.textContent !== bt) b.firstChild.textContent = bt; b.disabled = !!meter.auto || st >= 3;
+}
+function drawSpeed(){
+  $('speed').querySelectorAll('[data-sp]').forEach(b => b.setAttribute('aria-pressed', !boost && Number(b.dataset.sp) === speedPref));
+  $('boostBtn').setAttribute('aria-pressed', boost);
+}
+/* labels that sit on the pin and on the landing spot */
+const v3 = new THREE.Vector3();
+function putTag(el, x, y, z, clamp){
+  v3.set(x, y, z).project(camera);
+  const W = cv.clientWidth, Hh = cv.clientHeight, behind = v3.z > 1; let sx = (v3.x * .5 + .5) * W, sy = (-v3.y * .5 + .5) * Hh;
+  if (behind){ sx = W - sx; sy = Hh * .4; }
+  const off = behind || sx < 70 || sx > W - 70 || sy < 60 || sy > Hh - 60;
+  if (off && !clamp){ el.hidden = true; return; }
+  el.hidden = false; el.classList.toggle('edge', off);
+  sx = Math.max(70, Math.min(W - 70, sx)); sy = Math.max(64, Math.min(Hh - 160, sy));
+  if (el.id === 'pinTag') tagAt = {x: sx, y: sy}; else if (tagAt && Math.abs(tagAt.x - sx) < 110 && Math.abs(tagAt.y - sy) < 40){ $('pinTag').style.transform = `translate(${tagAt.x.toFixed(1)}px,${(sy - 42).toFixed(1)}px) translate(-50%,-100%)`; }
+  el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-100%)`;
+}
+let tagText = {a: '', b: ''}, tagAt = null;
+function drawTags(p){
+  const d = pinDist(p), aiming = round.phase === 'aim' || round.phase === 'swing', ft = d < 23, showPin = !p.done && round.phase !== 'intro' && !(isPutt(p) && d < 2.2);
+  tagAt = null;
+  if (showPin){ putTag($('pinTag'), H.pin.x, heightAt(H, H.pin.x, H.pin.z) + (ft && isPutt(p) ? .5 : 2.6), H.pin.z, aiming); const t = ft ? `${Math.round(d * 3.281)} ft` : `${yd(d)} yds`; if (tagText.a !== t){ tagText.a = t; $('pinTagD').textContent = t; } } else $('pinTag').hidden = true;
+  if (reticle.visible && preview.land){ const c = Math.hypot(preview.land.x - p.ball.x, preview.land.z - p.ball.z); putTag($('landTag'), preview.land.x, heightAt(H, preview.land.x, preview.land.z) + .4, preview.land.z, false); const t = `${yd(c)} yds`; if (tagText.b !== t){ tagText.b = t; $('landTagD').textContent = t; } } else $('landTag').hidden = true;
+}
+
+/* the keys on screen: what each one does right now. They are buttons too, so a mouse or a thumb works */
+const KEYSETS = {
+  aim: [[['A', 'left'], ['D', 'right'], 'Aim'], [['W', 'up'], ['S', 'down'], 'Change club'], [['Space', 'swing'], 'Swing'], [['Q', 'hole'], 'See the hole'], [['E', 'land'], 'See the landing'], [['V', 'over'], 'From above'], [['Shift', 'fine'], 'Hold for tiny turns']],
+  putt: [[['A', 'left'], ['D', 'right'], 'Aim'], [['Space', 'swing'], 'Putt'], [['Q', 'hole'], 'Read it from the hole'], [['V', 'over'], 'From above'], [['Shift', 'fine'], 'Hold for tiny turns']],
+  power: [[['Space', 'swing'], 'Set the power'], [['Esc', 'cancel'], 'Start over']],
+  strike: [[['Space', 'swing'], 'Hit it on the line']],
+  fly: [[['Space', 'boost'], 'Speed up'], [['Enter', 'skip'], 'Skip to the result']],
+  none: [],
+};
+let keysShown = '', keysOn = store.get('golf-keys') !== 'off';
+const held = new Set();
+const KEYACT = {
+  up: () => changeClub(-1), down: () => changeClub(1), swing: t => press(t), hole: () => setView('hole'), land: () => setView('land'), over: () => setView('over'), cancel: () => cancelSwing(), boost: () => toggleBoost(), skip: () => skipShot(),
+};
+function drawKeys(){
+  const p = active(), k = !p || anyOpen() || round.phase === 'intro' ? 'none' : waiting() || botUp() ? 'fly' : meter.stage === 1 ? 'power' : meter.stage === 2 ? 'strike' : canSwing() ? (isPutt(p) ? 'putt' : 'aim') : 'none';
+  const box = $('keys');
+  if (keysShown !== k + keysOn){
+    keysShown = k + keysOn; const ul = $('keyList'); ul.innerHTML = '';
+    box.classList.toggle('off', !keysOn); box.hidden = k === 'none';
+    requestAnimationFrame(() => stage.style.setProperty('--keysH', box.hidden || !keysOn ? '0px' : box.offsetHeight + 'px'));
+    for (const row of KEYSETS[k]){
+      const li = document.createElement('li');
+      for (const c of row.slice(0, -1)){ const b = document.createElement('button'); b.type = 'button'; b.className = 'kcap' + (c[0].length > 1 ? ' wide' : ''); b.textContent = c[0]; b.dataset.act = c[1]; b.setAttribute('aria-label', row[row.length - 1]); li.appendChild(b); }
+      const t = document.createElement('span'); t.textContent = row[row.length - 1]; li.appendChild(t); ul.appendChild(li);
+    }
+  }
+  $('keyList').querySelectorAll('.kcap').forEach(b => { const a = b.dataset.act; b.classList.toggle('on', held.has(a) || keys.has(a) || a === cam.view || a === 'boost' && boost); });
+  $('views').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', cam.view === b.dataset.view));
+  $('views').hidden = !(canSwing()); 
+}
+function setView(v){
+  if (!round || !H || round.phase === 'intro') return;
+  if (!canSwing() && v !== 'ball') return;
+  cam.view = cam.view === v ? 'ball' : v; cam.orbit = 0; sfx.tick();
 }
 
 /* minimap */
 const mini = $('mini'), mctx = mini.getContext('2d');
-let miniBase = null, miniT = null;
+let miniBase = null, miniT = null, miniInv = null;
 const MCOL = ['#2a5a2c', '#2f6a34', '#4c9a3c', '#74c95a', '#6cc24f', '#8fe06c', '#f0dca0', '#3f9be0', '#74c95a', '#cfc8b8'];
 function drawMiniBase(){
   const W = mini.width, Hh = mini.height;
@@ -760,10 +970,11 @@ function drawMiniBase(){
   const L = Math.hypot(pin.x - tee.x, pin.z - tee.z);
   let lat = 30;
   for (const [x, z] of H.pts){ lat = Math.max(lat, Math.abs((x - tee.x) * r.x + (z - tee.z) * r.z) + 30); }
-  const k = Math.min((W - 10) / (2 * lat), (Hh - 20) / (L + 50));
+  const k = Math.min((W - 20) / (2 * lat), (Hh - 50) / (L + 50));
   const c = {x: (tee.x + pin.x) / 2, z: (tee.z + pin.z) / 2};
   miniT = (x, z) => { const rx = x - c.x, rz = z - c.z; return [W / 2 + (rx * r.x + rz * r.z) * k, Hh / 2 - (rx * f.x + rz * f.z) * k]; };
   const inv = (mx, my) => { const a = (mx - W / 2) / k, b = (Hh / 2 - my) / k; return [c.x + a * r.x + b * f.x, c.z + a * r.z + b * f.z]; };
+  miniInv = inv;
   const off = document.createElement('canvas'); off.width = W; off.height = Hh;
   const o = off.getContext('2d'), img = o.createImageData(W, Hh);
   const rgb = MCOL.map(h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
@@ -774,26 +985,26 @@ function drawMiniBase(){
   }
   o.putImageData(img, 0, 0);
   o.fillStyle = 'rgba(20,50,20,.9)';
-  for (const t of H.trees){ const [x, y] = miniT(t.x, t.z); if (x > -2 && y > -2 && x < W + 2 && y < Hh + 2){ o.beginPath(); o.arc(x, y, 1.6, 0, 7); o.fill(); } }
+  for (const t of H.trees){ const [x, y] = miniT(t.x, t.z); if (x > -2 && y > -2 && x < W + 2 && y < Hh + 2){ o.beginPath(); o.arc(x, y, Math.max(2.4, t.r * k * .8), 0, 7); o.fill(); } }
   miniBase = off;
 }
 function drawMini(){
   if (!miniBase || !round) return;
   mctx.drawImage(miniBase, 0, 0);
   const [px, py] = miniT(H.pin.x, H.pin.z);
-  mctx.strokeStyle = '#fff'; mctx.lineWidth = 2; mctx.beginPath(); mctx.moveTo(px, py); mctx.lineTo(px, py - 14); mctx.stroke();
-  mctx.fillStyle = '#ff3b3b'; mctx.beginPath(); mctx.moveTo(px, py - 14); mctx.lineTo(px + 9, py - 11); mctx.lineTo(px, py - 8); mctx.fill();
+  mctx.strokeStyle = '#fff'; mctx.lineWidth = 4; mctx.beginPath(); mctx.moveTo(px, py); mctx.lineTo(px, py - 30); mctx.stroke();
+  mctx.fillStyle = '#ff3b3b'; mctx.beginPath(); mctx.moveTo(px, py - 30); mctx.lineTo(px + 20, py - 23); mctx.lineTo(px, py - 16); mctx.fill();
   const a = active();
   if (a && a.ball && !a.done && preview.land && (canSwing() || meter.stage > 0) && !CLUBS[a.club].putter){
     const [ax, ay] = miniT(a.ball.x, a.ball.z), [lx, ly] = miniT(preview.land.x, preview.land.z);
-    mctx.setLineDash([3, 3]); mctx.strokeStyle = 'rgba(255,255,255,.85)'; mctx.beginPath(); mctx.moveTo(ax, ay); mctx.lineTo(lx, ly); mctx.stroke(); mctx.setLineDash([]);
-    mctx.strokeStyle = '#ffd23f'; mctx.lineWidth = 2; mctx.beginPath(); mctx.arc(lx, ly, 5, 0, 7); mctx.stroke();
+    mctx.setLineDash([7, 6]); mctx.lineWidth = 3; mctx.strokeStyle = 'rgba(255,255,255,.9)'; mctx.beginPath(); mctx.moveTo(ax, ay); mctx.lineTo(lx, ly); mctx.stroke(); mctx.setLineDash([]);
+    mctx.strokeStyle = '#ffd23f'; mctx.lineWidth = 4; mctx.beginPath(); mctx.arc(lx, ly, 11, 0, 7); mctx.stroke();
   }
   for (const p of round.players){
     if (!p.ball || (p.done && p.holedT)) continue;
     const [x, y] = miniT(p.ball.x, p.ball.z);
-    mctx.fillStyle = p.kind === 'bot' ? BDB_UI : p.color; mctx.strokeStyle = '#000'; mctx.lineWidth = 1.5;
-    mctx.beginPath(); mctx.arc(x, y, p === a ? 4.5 : 3.5, 0, 7); mctx.fill(); mctx.stroke();
+    mctx.fillStyle = p.kind === 'bot' ? BDB_UI : p.color; mctx.strokeStyle = '#000'; mctx.lineWidth = 3;
+    mctx.beginPath(); mctx.arc(x, y, p === a ? 9 : 7, 0, 7); mctx.fill(); mctx.stroke();
   }
 }
 
@@ -996,7 +1207,6 @@ $('chatForm').onsubmit = e => { e.preventDefault(); const v = $('chatIn').value;
 $('cardBtn').onclick = () => { if (round) showCard(null); };
 $('cardClose').onclick = () => hide('card');
 $('cardNext').onclick = () => { hide('card'); nextHole(); };
-$('viewBtn').onclick = () => { cam.over = !cam.over; };
 $('wrapBtn').onclick = () => { if (round && round.room) round.room.wrapUp(MAX_STROKES); };
 $('menuBtn').onclick = () => { if (!round) return; $('menuNote').textContent = round.mode === 'online' ? 'Leaving takes you out of the online round.' : 'Your round is saved after every hole.'; $('menu').hidden = false; };
 $('menuBack').onclick = () => hide('menu');
@@ -1014,29 +1224,48 @@ function changeClub(dir){
   const p = active(); if (!canSwing() || !p) return;
   let i = p.club;
   for (let n = 0; n < CLUBS.length; n++){ i = (i + dir + CLUBS.length) % CLUBS.length; if (allowed(i, p.lie) || (p.lie === GREEN && i === PUTTER)) break; }
-  if (p.lie !== GREEN || i === PUTTER){ p.club = i; if (p.golfer) p.golfer.club(clubKind(i)); sfx.tick(); updateClubCard(); }
+  if (p.lie !== GREEN || i === PUTTER){ setClub(p, i); sfx.tick(); }
 }
 $('clubPrev').onclick = () => changeClub(-1);
 $('clubNext').onclick = () => changeClub(1);
+$('views').onclick = e => { const b = e.target.closest('button'); if (b){ setView(b.dataset.view); b.blur(); } };
+$('swingBtn').addEventListener('pointerdown', e => { e.preventDefault(); press(e.timeStamp); });
+$('swingBtn').addEventListener('click', e => { if (e.detail === 0) press(e.timeStamp); });      // keyboard activation
+$('speed').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; b.blur(); if (b.dataset.sp) setSpeed(Number(b.dataset.sp)); else if (b.id === 'boostBtn') toggleBoost(); else skipShot(); });
+$('keysToggle').onclick = () => { keysOn = !keysOn; store.set('golf-keys', keysOn ? 'on' : 'off'); $('keysToggle').blur(); };
+$('keyList').addEventListener('pointerdown', e => { const b = e.target.closest('.kcap'); if (!b) return; e.preventDefault(); const a = b.dataset.act; if (KEYACT[a]) KEYACT[a](e.timeStamp); else { held.add(a); b.setPointerCapture(e.pointerId); } });
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => held.clear());
+$('mini').addEventListener('pointerdown', e => {
+  if (!miniInv || !canSwing()) return;
+  const r = mini.getBoundingClientRect(), [x, z] = miniInv((e.clientX - r.left) / r.width * mini.width, (e.clientY - r.top) / r.height * mini.height); aimAtSpot(x, z);
+});
 
 /* ---------------- controls ---------------- */
 cv.addEventListener('contextmenu', e => e.preventDefault());
 let drag = null;
 cv.addEventListener('pointerdown', e => {
   if (!round) return;
-  if (e.button === 0){ press(); return; }
-  drag = {x: e.clientX, y: e.clientY}; cv.setPointerCapture(e.pointerId);
+  // during a swing the press itself is the timing; while lining up, a click aims and a drag turns
+  if (e.button === 0 && !canSwing()){ press(e.timeStamp); return; }
+  drag = {x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, b: e.button, moved: false}; cv.setPointerCapture(e.pointerId);
 });
 cv.addEventListener('pointermove', e => {
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return;
+  drag.moved = true;
   const p = active();
   // aim angles grow toward the player's left, so dragging right turns the aim down
-  if (canSwing() && p) p.aim -= dx * (CLUBS[p.club].putter ? .0012 : .0025);
+  if (canSwing() && p){ p.aimTo = null; p.aim -= dx * (isPutt(p) ? .0006 : .0009) * (e.shiftKey ? .3 : 1); }
   else cam.yawOff -= dx * .005;
-  cam.pitch = Math.max(-.6, Math.min(.9, cam.pitch + dy * .004));
+  cam.pitch = Math.max(-.6, Math.min(.9, cam.pitch + dy * .003));
 });
-cv.addEventListener('pointerup', () => { drag = null; });
+cv.addEventListener('pointerup', e => {
+  const d = drag; drag = null;
+  if (!d || d.moved || d.b !== 0 || !canSwing()) return;
+  const g = groundAt(e.clientX, e.clientY); if (g) aimAtSpot(g.x, g.z);
+});
+cv.addEventListener('pointercancel', () => { drag = null; });
 cv.addEventListener('wheel', e => { e.preventDefault(); if (Math.abs(e.deltaY) > 4) changeClub(e.deltaY > 0 ? 1 : -1); }, {passive: false});
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
@@ -1047,26 +1276,38 @@ addEventListener('keydown', e => {
     if (!$('statsModal').hidden){ $('statsDone').click(); return; }
     for (const id of ['menu', 'lobby']) if (!$(id).hidden){ hide(id); return; }
     if (!$('card').hidden && round && round.phase !== 'card'){ hide('card'); return; }
+    if (round && canSwing() && cam.view !== 'ball'){ cam.view = 'ball'; return; }
     if (round && $('end').hidden && $('splash').hidden) $('menuBtn').click();
     return;
   }
   if (k === 'enter' && !$('card').hidden && !$('cardNext').hidden){ e.preventDefault(); $('cardNext').click(); return; }
   if (!round || anyOpen()) return;
-  if (k === ' '){ e.preventDefault(); if (!e.repeat) press(); return; }
-  if (k === 'v'){ cam.over = !cam.over; return; }
+  if (k === ' '){ e.preventDefault(); if (!e.repeat) press(e.timeStamp); return; }
+  if (k === 'enter' && (waiting() || botUp())){ e.preventDefault(); if (!e.repeat) skipShot(); return; }
   if (k === 't' && round.mode === 'online'){ e.preventDefault(); $('chatIn').focus(); return; }
+  if (!e.repeat && {q: 1, e: 1, v: 1}[k]){ setView({q: 'hole', e: 'land', v: 'over'}[k]); return; }
+  if (k === 'f' && !e.repeat && (waiting() || botUp())){ toggleBoost(); return; }
   if (k === 'w' || k === 'arrowup'){ e.preventDefault(); changeClub(-1); return; }
   if (k === 's' || k === 'arrowdown'){ e.preventDefault(); changeClub(1); return; }
-  if (['arrowleft', 'arrowright', 'a', 'd', 'shift'].includes(k)){ e.preventDefault(); keys.add(k); }
+  if (KEYNAME[k]){ e.preventDefault(); keys.add(KEYNAME[k]); }
 });
-addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
-addEventListener('blur', () => keys.clear());
+const KEYNAME = {arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', shift: 'fine'};
+addEventListener('keyup', e => { const k = KEYNAME[e.key.toLowerCase()]; if (k) keys.delete(k); });
+addEventListener('blur', () => { keys.clear(); held.clear(); });
+// aiming: a tap is a nudge, holding gathers speed, and it eases to a stop
+const turn = {v: 0, t: 0};
 function controls(dt){
   const p = active();
-  if (!p || !canSwing()) return;
-  const sp = (keys.has('shift') ? .12 : .6) * (CLUBS[p.club].putter ? .35 : 1);
-  if (keys.has('arrowleft') || keys.has('a')) p.aim += sp * dt;
-  if (keys.has('arrowright') || keys.has('d')) p.aim -= sp * dt;
+  if (!p || !canSwing()){ turn.v = 0; turn.t = 0; return; }
+  const on = k => keys.has(k) || held.has(k), dir = (on('left') ? 1 : 0) - (on('right') ? 1 : 0), fine = on('fine');
+  if (dir){
+    p.aimTo = null;
+    turn.t = Math.sign(turn.v) === dir || !turn.v ? turn.t + dt : 0;
+    const q = Math.max(0, Math.min(1, (turn.t - .22) / 1.5)), top = fine ? .018 : .03 + .5 * q * q * (3 - 2 * q);
+    turn.v += (dir * top - turn.v) * (1 - Math.exp(-dt * 16));
+  } else { turn.t = 0; turn.v *= Math.exp(-dt * 16); if (Math.abs(turn.v) < 1e-4) turn.v = 0; }
+  if (turn.v) p.aim += turn.v * dt * (isPutt(p) ? .6 : 1);
+  if (p.aimTo != null){ let d = p.aimTo - p.aim; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < .0004){ p.aim += d; p.aimTo = null; } else p.aim += d * (1 - Math.exp(-dt * 9)); }
 }
 
 /* ---------------- cameras ---------------- */
@@ -1092,6 +1333,7 @@ function updateCamera(dt){
     k = 3;
     if (u >= 1) endIntro();
   } else if (cam.follow && (cam.follow.flying || cam.holdT < 1.1) && ['flight', 'putt-watch'].includes(cam.mode)){
+    dt *= Math.min(4, rate());
     const f = cam.follow, b = f.ball;
     if (!f.flying) cam.holdT += dt;
     const hv = Math.hypot(b.vx, b.vz), dx = hv > .5 ? b.vx / hv : Math.sin(f.aim), dz = hv > .5 ? b.vz / hv : Math.cos(f.aim);
@@ -1100,15 +1342,25 @@ function updateCamera(dt){
     else { const up = Math.max(0, b.y - g); tP.set(b.x - dx * 12, b.y + 3.5 + up * .15, b.z - dz * 12); tL.set(b.x, b.y, b.z); k = b.mode === 'air' ? 2.2 : 2.6; }
   } else if (p && p.ball){
     if (!p.done || round.mode !== 'online'){
-      const putt = CLUBS[p.club].putter, a = p.aim + cam.yawOff, ax = Math.sin(a), az = Math.cos(a), b = p.ball;
-      const g = heightAt(H, b.x, b.z);
-      if (cam.over){
-        const L = preview.land && !putt ? preview.land : {x: H.pin.x, z: H.pin.z};
-        const mx = (b.x + L.x) / 2, mz = (b.z + L.z) / 2, d = Math.hypot(L.x - b.x, L.z - b.z) + 20;
-        tP.set(mx - ax * d * .45, g + d * .55 + 12, mz - az * d * .45); tL.set(mx, heightAt(H, mx, mz), mz); k = 2.5;
+      const putt = isPutt(p), a = p.aim + cam.yawOff, ax = Math.sin(a), az = Math.cos(a), b = p.ball, g = heightAt(H, b.x, b.z), pd = pinDist(p);
+      k = Math.abs(turn.v) > .001 || p.aimTo != null || drag && drag.moved ? 12 : 5;
+      const L = putt ? H.pin : preview.land || H.pin, lx = L.x, lz = L.z, lg = heightAt(H, lx, lz);
+      if (cam.view === 'over'){
+        // high over the shot, aim pointing up the screen
+        const far = putt ? H.pin : Math.hypot(lx - b.x, lz - b.z) > 12 ? L : H.pin, mx = (b.x + far.x) / 2, mz = (b.z + far.z) / 2, d = Math.hypot(far.x - b.x, far.z - b.z), hh = putt ? 2.2 + d * 1.05 : 24 + d * .92;
+        tP.set(mx - ax * hh * .22, g + hh, mz - az * hh * .22); tL.set(mx, (g + lg) / 2, mz); k = 5;
+      } else if (cam.view === 'land'){
+        // hang over the landing spot and move with it while you aim
+        tP.set(lx - ax * 26, lg + 15, lz - az * 26); tL.set(lx + ax * 6, lg, lz + az * 6); k = 6;
+      } else if (cam.view === 'hole'){
+        const q = Math.atan2(H.pin.x - b.x, H.pin.z - b.z), qx = Math.sin(q), qz = Math.cos(q), pg = heightAt(H, H.pin.x, H.pin.z);
+        if (putt){ const r = Math.min(3.4, 1.6 + pd * .25); tP.set(H.pin.x + qx * r + qz * .5, pg + 1.15 + pd * .05, H.pin.z + qz * r - qx * .5); tL.set((H.pin.x + b.x) / 2, (pg + g) / 2, (H.pin.z + b.z) / 2); }   // from behind the hole, looking back at the ball
+        else { cam.orbit += dt * .12; const o = q + Math.sin(cam.orbit) * .55, r = 34 + H.greenR * .6; tP.set(H.pin.x - Math.sin(o) * r, pg + 12, H.pin.z - Math.cos(o) * r); tL.set(H.pin.x, pg + .5, H.pin.z); }
+        k = 4;
       } else if (putt){
-        const back = 3.6 * (1 + cam.pitch * .3), side = .55;
-        tP.set(b.x - ax * back - az * side, g + 1.4 + cam.pitch * 1.5, b.z - az * back + ax * side); tL.set(b.x + ax * 6, g + .2, b.z + az * 6);
+        // low and close behind the ball for short ones, a step back for long ones, always with the hole in the picture
+        const back = Math.min(4.4, 2.5 + pd * .16) * (1 + cam.pitch * .3), side = .42, look = Math.max(2.4, Math.min(9, pd * .72));
+        tP.set(b.x - ax * back - az * side, g + 1.28 + Math.min(.7, pd * .05) + cam.pitch * 1.5, b.z - az * back + ax * side); tL.set(b.x + ax * look, heightAt(H, b.x + ax * look, b.z + az * look) + .05, b.z + az * look);
       } else {
         // stand behind and a little right of the ball so the golfer is off to the left, side-on
         const back = 6.4, side = 1.1;
@@ -1121,6 +1373,7 @@ function updateCamera(dt){
   }
   const gy = heightAt(H, tP.x, tP.z) + 1.2;
   if (tP.y < gy) tP.y = gy;
+  if (cam.snap){ cam.snap = false; k = 1e3; }
   cam.pos.lerp(tP, 1 - Math.exp(-dt * k)); cam.look.lerp(tL, 1 - Math.exp(-dt * k));
   camera.position.copy(cam.pos); camera.lookAt(cam.look);
   // shadows follow the action
@@ -1185,7 +1438,7 @@ function drawPlayers(dt){
       g.update(dt);
     }
     // name tags for everyone but the player whose shot it is
-    p.tag.visible = p.mesh.visible && round.players.length > 1 && (p !== a || cam.over || round.phase === 'intro') && !(p !== a && a && a.ball && Math.hypot(a.ball.x - b.x, a.ball.z - b.z) < 2.5 && !cam.over);
+    p.tag.visible = p.mesh.visible && round.players.length > 1 && (p !== a || (cam.view === 'over') || round.phase === 'intro') && !(p !== a && a && a.ball && Math.hypot(a.ball.x - b.x, a.ball.z - b.z) < 2.5 && !(cam.view === 'over'));
     p.tag.position.set(b.x, y + (g && g.root.visible ? 2.2 : .5), b.z);
     const s = Math.max(1, cd / 9) * .9; p.tag.scale.set(s, s * .25, 1);
   }
@@ -1206,25 +1459,32 @@ function watchSpeed(raw){
 }
 function frame(now){
   const raw = (now - last) / 1000;
-  const dt = Math.min(.05, raw); last = now; clock += dt;
+  last = now;
   watchSpeed(raw);
+  update(Math.min(.05, raw), now);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+function update(dt, now){
+  clock += dt;
   if (round && H && !loadingHole){
     controls(dt);
-    runMeter(dt);
-    if (round.mode !== 'online'){ runBot(dt); runBotMeter(dt); }
+    runMeter(dt, now);
+    if (round.mode !== 'online'){ const bt = dt * rate(); runBot(bt); runBotMeter(bt); }
     physics(dt);
+    if (round) runTimers(dt * rate());
+    if (meter.note && (meter.note.t -= dt) <= 0) meter.note = null;
     drawPlayers(dt);
     const p = active();
-    if (p && p.ball && !p.done && (round.phase === 'aim' || round.phase === 'swing')) updatePreview(p); else { reticle.visible = false; dots.forEach(d => d.visible = false); }
+    if (p && p.ball && !p.done && (round.phase === 'aim' || round.phase === 'swing')) updatePreview(p); else hidePreview();
+    for (const r of [arc, puttLine, rulers]){ r.u.time.value = clock * .55; r.u.res.value.set(cv.clientWidth, cv.clientHeight); }
     world.update(clock, dt, windV);
-    hud();
+    hud(); drawKeys();
     drawMini();
     if (p && world.pole){ const near = p.ball && Math.hypot(p.ball.x - H.pin.x, p.ball.z - H.pin.z) < 6 && CLUBS[p.club].putter; world.pole.material.opacity = world.flag.material.opacity = near ? .3 : 1; world.beacon.visible = !near && Math.hypot(camera.position.x - H.pin.x, camera.position.z - H.pin.z) > 40; }
     birdT -= dt; if (birdT < 0){ birdT = 3 + Math.random() * 8; if (H.theme !== 'coast' || Math.random() < .4) sfx.bird(); }
-  } else if (world && H) world.update(clock, dt, windV);
+  } else { if (world && H) world.update(clock, dt, windV); hidePreview(); $('pinTag').hidden = $('landTag').hidden = true; }
   updateCamera(dt);
-  renderer.render(scene, camera);
-  requestAnimationFrame(frame);
 }
 
 /* ---------------- start ---------------- */
@@ -1238,6 +1498,7 @@ BDB.init({game: 'golf', extra: [
 ]});
 showBest();
 renderSetup();
+drawSpeed();
 // a hole behind the title screen
 setTimeout(() => {
   if (round) return;
@@ -1267,5 +1528,5 @@ window.__golf = {
   get round(){ return round; }, get H(){ return H; }, get wind(){ return windV; }, get meter(){ return meter; }, get cam(){ return cam; }, get room(){ return room; },
   canSwing, skipIntro: endIntro,
   hit(club, power, ang, acc = 0){ if (!canSwing()) return false; const p = active(); meter.power = power; swingNow(p, {club, power, ang, acc}); return true; },
-  loadHole: i => loadHole(i),
+  loadHole: i => loadHole(i), tick(sec){ for (let i = 0; i < sec * 30; i++) update(1 / 30, performance.now()); }, tickFine(sec){ for (let i = 0; i < sec * 60; i++) update(1 / 60, performance.now()); }, clearTimers(){ timers = []; }, press, setView, aimAtSpot, skipShot, toggleBoost, preview, aimHelp, turn,
 };

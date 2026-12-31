@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Teko:wght@500;600&family=Figtree:wght@400;600;700;800&display=swap">
 <link rel="stylesheet" href="../assets/kit.css">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 <link rel="modulepreload" href="../chess/vendor/three.module.min.js">
 <script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js"}}</script>
 <script src="../assets/roasts.js"></script>
@@ -51,10 +51,11 @@
     </div>
 
     <ul class="k-how">
-      <li><b>Aim</b> with A and D (or the arrow keys, or drag with the right mouse button). <b>W and S</b> or the mouse wheel change clubs.</li>
-      <li><b>Swing:</b> press Space or click once to start, again to set power, and a third time on the line for a straight shot. Early pulls left, late pushes right.</li>
+      <li><b>Aim:</b> hold A or D (or the arrow keys), drag left and right, or click the spot you want to hit. Clicking the map works too.</li>
+      <li><b>Swing:</b> press Space (or the Swing button) to start, again at the mark to set your power, and once more on the white line to hit it straight.</li>
+      <li><b>Look around:</b> Q flies to the hole, E to where your shot lands, V looks down from above.</li>
+      <li><b>In a hurry?</b> Space speeds up the ball after you hit it, Enter skips to the result.</li>
       <li><b>Stats:</b> every player gets 25 points for Power, Accuracy, Control, Putting and Recovery. Go big off the tee and shaky on the greens, or the other way round.</li>
-      <li><b>V</b> looks down the hole. <b>Tab</b> shows the scorecard. Watch the wind.</li>
     </ul>
   </div>
 </section>
@@ -66,7 +67,6 @@
     <div class="holename" id="holeName"></div>
     <div class="k-spacer"></div>
     <button type="button" class="k-pill" id="cardBtn" title="Scorecard (Tab)">Card</button>
-    <button type="button" class="k-pill" id="viewBtn" title="Look down the hole (V)">View</button>
     <button type="button" class="k-pill" id="wrapBtn" hidden title="Give anyone still playing their score">Wrap up</button>
     <span class="k-pill best" title="Your best 18-hole score on this device">Best <span class="k-led" id="best">–</span></span>
     <button type="button" class="k-pill" id="mute" aria-label="Sound">Sound on</button>
@@ -85,8 +85,16 @@
     <div class="k-float info" id="info">
       <div class="dist"><b id="iDist">386</b><small id="iUnit">yds to pin</small></div>
       <div class="wind"><span class="arrow" id="iWindArrow"></span><b id="iWind">5</b><small>mph</small></div>
-      <canvas id="mini" width="180" height="270" aria-label="Hole map"></canvas>
+      <canvas id="mini" width="400" height="600" aria-label="Hole map. Click to aim there."></canvas>
+      <div class="views" id="views" role="group" aria-label="Look around">
+        <button type="button" data-view="hole" aria-pressed="false"><kbd>Q</kbd>Hole</button>
+        <button type="button" data-view="land" aria-pressed="false"><kbd>E</kbd>Landing</button>
+        <button type="button" data-view="over" aria-pressed="false"><kbd>V</kbd>Above</button>
+      </div>
     </div>
+
+    <div class="tag3d pin" id="pinTag" hidden><svg viewBox="0 0 12 14" aria-hidden="true"><path d="M2 0h1.4v14H2z"/><path d="M3.4 1 11 4 3.4 7z" class="f"/></svg><b id="pinTagD"></b></div>
+    <div class="tag3d land" id="landTag" hidden><b id="landTagD"></b></div>
 
     <div class="k-float turn" id="turn" hidden></div>
 
@@ -96,16 +104,29 @@
       <button type="button" class="arr" id="clubNext" aria-label="Shorter club">›</button>
     </div>
 
-    <div class="k-float meter" id="meter">
-      <div class="bar" id="mBar">
-        <div class="zone"></div><div class="over"></div>
-        <div class="fill" id="mFill"></div>
-        <div class="set" id="mSet" hidden></div>
-        <div class="mark" id="mMark"></div>
-        <span class="pct" id="mPct">0%</span>
+    <div class="k-float meter" id="meter" hidden>
+      <div class="mbody">
+        <div class="bar" id="mBar">
+          <div class="track"><div class="fill" id="mFill"></div><div class="over"></div><div class="miss"></div><div class="sweet" id="mSweet"></div></div>
+          <div class="ticks" id="mTicks" aria-hidden="true"></div>
+          <div class="line"></div>
+          <div class="need" id="mNeed" hidden><span id="mNeedTxt">Pin</span><svg viewBox="0 0 12 14" aria-hidden="true"><path d="M2 0h1.4v14H2z"/><path d="M3.4 1 11 4 3.4 7z" class="f"/></svg></div>
+          <div class="set" id="mSet" hidden></div>
+          <div class="mark" id="mMark"></div>
+          <div class="read" id="mRead" hidden></div>
+        </div>
+        <div class="hint" id="mHint" aria-live="polite"></div>
       </div>
-      <div class="hint" id="mHint">Space or click to swing</div>
+      <button type="button" class="swing" id="swingBtn"><span>Swing</span><kbd>Space</kbd></button>
     </div>
+
+    <div class="k-float speed" id="speed" role="group" aria-label="Shot speed" hidden>
+      <span class="lab">Shot speed</span>
+      <button type="button" data-sp="1" aria-pressed="true">1×</button><button type="button" data-sp="2" aria-pressed="false">2×</button><button type="button" data-sp="4" aria-pressed="false">4×</button>
+      <button type="button" id="boostBtn" aria-pressed="false">Speed up <kbd>Space</kbd></button><button type="button" id="skipBtn">Skip <kbd>Enter</kbd></button>
+    </div>
+
+    <div class="k-float keys" id="keys" hidden><ul id="keyList"></ul><button type="button" id="keysToggle" title="Show or hide the keys">Keys</button></div>
 
     <div class="k-float banner" id="banner" hidden><small id="bSmall"></small><b id="bBig"></b><span id="bLine"></span></div>
 
@@ -199,6 +220,6 @@
 
 <div class="loading" id="loading" hidden><div class="spin"></div><span id="loadingTxt">Mowing the fairway…</span></div>
 
-<script type="module" src="game.js?v=2"></script>
+<script type="module" src="game.js?v=3"></script>
 </body>
 </html>

@@ -18,7 +18,7 @@ export const validCode = c => /^[a-z0-9]{6,16}$/.test(c || '');
 
 export async function openRoom({code, host, me, local, holes, on}){
   const transport = await openTransport(local);
-  const room = transport.join('bdbgolf-v1-' + code, () => on.status && on.status('error'));
+  const room = transport.join('bdbgolf-v2-' + code, () => on.status && on.status('error'));
   const peerPid = new Map();                 // transport peer id -> player id
   const lastPos = new Map();                 // pid -> last pos message (to settle stragglers)
   const newSeed = () => (Math.random() * 2 ** 31) >>> 0;

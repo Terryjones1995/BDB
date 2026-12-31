@@ -366,7 +366,7 @@ export function buildWorld(scene, H, opts = {}){
 
   // cup, pin and flag
   const py = H.pin.y;
-  const cup = new THREE.Mesh(new THREE.CircleGeometry(.12, 24), new THREE.MeshBasicMaterial({color: 0x08090c}));
+  const cup = new THREE.Mesh(new THREE.CircleGeometry(.108, 32), new THREE.MeshBasicMaterial({color: 0x08090c}));
   cup.rotation.x = -Math.PI / 2; cup.position.set(H.pin.x, py + .015, H.pin.z); G.add(cup);
   const rim = new THREE.Mesh(new THREE.RingGeometry(.12, .14, 24), new THREE.MeshBasicMaterial({color: 0xffffff}));
   rim.rotation.x = -Math.PI / 2; rim.position.set(H.pin.x, py + .016, H.pin.z); G.add(rim);
