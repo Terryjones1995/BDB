@@ -92,7 +92,11 @@ export function buildHole(spec, index = 0){
     nr = nr || nearest(x, z);
     const prof = elevG * smooth(.25, .95, nr.s / len);
     const fair = smooth(fwHalf, fwHalf + 40, nr.d);
-    let h = prof + fbm(x / 90, z / 90, seed) * hills * 2.2 * (.35 + .65 * fair) + fbm(x / 25, z / 25, seed + 3) * .5 * fair;
+    let h = prof + fbm(x / 90, z / 90, seed) * hills * 2.2 * (.45 + .55 * fair) + fbm(x / 25, z / 25, seed + 3) * .5 * fair;
+    h += fbm(x / 34, z / 46, seed + 41) * .9 * (1 - smooth(len - gR - 45, len - gR - 12, nr.s));      // gentle rolls down the fairway, easing out before the green
+    // grassy mounds frame the hole
+    const side = smooth(fwHalf + 2, fwHalf + 13, nr.d) * (1 - smooth(fwHalf + gap + 24, fwHalf + gap + 46, nr.d));
+    if (side > 0) h += side * Math.max(0, fbm(x / 21, z / 21, seed + 43) + .12) * 4.6;
     h += Math.min(7, Math.max(0, nr.d - fwHalf - gap - 6) * .08);
     if (ocean && nr.lat * ocean.sign > ocean.off - 10) h = Math.min(h, (ocean.off + 6 - nr.lat * ocean.sign) * .25);   // falls away to the sea
     return h;
@@ -103,9 +107,9 @@ export function buildHole(spec, index = 0){
   const greenPlane = (x, z) => {
     const rx = x - pin0[0], rz = z - pin0[1];
     const fwd = rx * gdx + rz * gdz, right = rx * gdz - rz * gdx;
-    return greenH + (right * tilt[0] + fwd * tilt[1]) / 100 + fbm(x / 9, z / 9, seed + 5) * .18;
+    return greenH + .35 + (right * tilt[0] + fwd * tilt[1]) / 100 + fbm(x / 9, z / 9, seed + 5) * .18;
   };
-  const teeH = baseHeight(tee0[0], tee0[1]) + .6;
+  const teeH = baseHeight(tee0[0], tee0[1]) + 1.9;       // tees are built up, so you look down the hole
 
   // what the ground is at any point (the grid below samples it; the painted texture samples it finer)
   const cartLat = cartSide * (fwHalf + gap * .6 + 6);
@@ -150,7 +154,7 @@ export function buildHole(spec, index = 0){
   const R = 4;
   for (let cz = 0; cz <= H; cz++) for (let cx = 0; cx <= W; cx++){
     let w = 0, sd = 0, n = 0;
-    for (let dz = -R; dz < R; dz += 2) for (let dx = -R; dx < R; dx += 2){ const t = typAt(cx + dx, cz + dz); if (t === WATER) w++; if (t === SAND) sd++; n++; }
+    for (let dz = -R; dz < R; dz++) for (let dx = -R; dx < R; dx++){ const k = Math.max(0, 1 - Math.hypot(dx + .5, dz + .5) / (R + .3)); if (!k) continue; const t = typAt(cx + dx, cz + dz); if (t === WATER) w += k; if (t === SAND) sd += k; n += k; }      // a round, soft brush, so banks and lips are smooth
     wetNear[cz * (W + 1) + cx] = w / n; sandNear[cz * (W + 1) + cx] = sd / n;
   }
   let waterY = Infinity;
@@ -164,13 +168,13 @@ export function buildHole(spec, index = 0){
     const nr = nearest(x, z);
     let h = baseHeight(x, z, nr);
     const ge = greenEdge(x, z);
-    if (ge < 7){ const k = 1 - smooth(-1, 7, ge); h = h + (greenPlane(x, z) - h) * k; }
+    if (ge < 9){ const k = 1 - smooth(-1, 9, ge); h = h + (greenPlane(x, z) - h) * k; }
     const tl = teeLocal(x, z);
-    const tk = (1 - smooth(5.5, 9, Math.abs(tl.v))) * (1 - smooth(10, 15, tl.u)) * smooth(-10, -5, tl.u);
+    const tk = (1 - smooth(6.2, 12.5, Math.abs(tl.v))) * (1 - smooth(11, 21, tl.u)) * smooth(-15, -6, tl.u);
     if (tk > 0) h += (teeH - h) * tk;
     // bunkers dip in, water sinks below its surface with sloped banks
     const sn = sandNear[j];
-    if (sn > 0 && ge > 1) h -= .75 * sn;
+    if (sn > 0 && ge > 1) h += .26 * Math.sin(Math.PI * smooth(0, .42, sn)) * (1 - smooth(.3, .45, sn)) - 1.15 * smooth(.22, .95, sn) * smooth(1, 4, ge);      // a raised lip, then down into the sand
     const wn = wetNear[j];
     if (wn > 0){ const bed = waterY - 1.3; h = h + (bed - h) * Math.min(1, wn * 1.6); }
     else if (h < waterY + .2 && waterY > -40) h = waterY + .2;
@@ -180,7 +184,7 @@ export function buildHole(spec, index = 0){
   // trees on the deep rough
   const trees = [];
   const theme = spec.theme || 'park';
-  const density = theme === 'pine' ? .8 : theme === 'park' ? .6 : .38;
+  const density = theme === 'pine' ? .72 : theme === 'park' ? .54 : .36;
   for (let gz = 0; gz < H; gz += 6) for (let gx = 0; gx < W; gx += 6){
     const r1 = hash2(gx, gz, seed + 21), r2 = hash2(gx, gz, seed + 22), r3 = hash2(gx, gz, seed + 23);
     if (r1 > density) continue;
@@ -193,7 +197,7 @@ export function buildHole(spec, index = 0){
     const k = hash2(cx, cz, seed + 31);
     let kind = theme === 'pine' ? (k < .85 ? 'pine' : 'oak') : theme === 'park' ? (k < .65 ? 'oak' : 'pine') : (k < .6 ? 'palm' : k < .85 ? 'bush' : 'oak');
     const sz = .8 + hash2(cx, cz, seed + 32) * .5;
-    const def = {pine: [11, 2.6], oak: [8.5, 3.6], palm: [9.5, 2.4], bush: [2.2, 1.8]}[kind];
+    const def = {pine: [15.5, 2.9], oak: [12, 4.2], palm: [12.5, 2.6], bush: [2.4, 1.8]}[kind];
     trees.push({x, z, y: 0, kind, h: def[0] * sz, r: def[1] * sz, trunk: kind === 'bush' ? 0 : .3 * sz, rot: k * Math.PI * 2});
   }
 

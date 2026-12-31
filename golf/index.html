@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Teko:wght@500;600&family=Figtree:wght@400;600;700;800&display=swap">
 <link rel="stylesheet" href="../assets/kit.css">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <link rel="modulepreload" href="../chess/vendor/three.module.min.js">
 <script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js"}}</script>
 <script src="../assets/roasts.js"></script>
@@ -69,7 +69,7 @@
     <div class="k-spacer"></div>
     <button type="button" class="k-pill" id="cardBtn" title="Scorecard (Tab)">Card</button>
     <button type="button" class="k-pill" id="wrapBtn" hidden title="Give anyone still playing their score">Wrap up</button>
-    <span class="k-pill best" title="Your best 18-hole score on this device">Best <span class="k-led" id="best">–</span></span>
+    <span class="k-pill best" title="Your best 18-hole score on this device">Best <span class="k-led" id="best">-</span></span>
     <button type="button" class="k-pill" id="mute" aria-label="Sound">Sound on</button>
     <button type="button" class="k-pill" id="menuBtn">Menu</button>
   </header>
@@ -172,6 +172,13 @@
     <div class="k-eyebrow">Paused round</div>
     <h3>Menu</h3>
     <p id="menuNote">Your round is saved after every hole.</p>
+    <div class="k-label">Graphics</div>
+    <div class="k-seg" id="gfxSeg" role="group" aria-label="Graphics">
+      <button type="button" data-v="auto" aria-pressed="true">Auto</button>
+      <button type="button" data-v="high" aria-pressed="false">High</button>
+      <button type="button" data-v="medium" aria-pressed="false">Medium</button>
+      <button type="button" data-v="low" aria-pressed="false">Low</button>
+    </div>
     <div class="k-row">
       <button type="button" class="k-btn primary" id="menuBack">Keep playing</button>
       <button type="button" class="k-btn" id="menuQuit">Quit to title</button>
@@ -222,6 +229,6 @@
 
 <div class="loading" id="loading" hidden><div class="spin"></div><span id="loadingTxt">Mowing the fairway…</span></div>
 
-<script type="module" src="game.js?v=4"></script>
+<script type="module" src="game.js?v=5"></script>
 </body>
 </html>

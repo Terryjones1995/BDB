@@ -1,0 +1,33 @@
+"""render the plants as lit sprites. usage: spr.py outdir px_per_m samples names... ; views: L (sun from the left, behind the camera a little), B (sun from the left, ahead), T (from above)"""
+import sys,os,json,time; sys.path.insert(0,'/home/claude/gfx/scripts')
+from bl_util import *; import tree
+OUT,PPM,SPP=sys.argv[1],float(sys.argv[2]),int(sys.argv[3]); names=sys.argv[4:] or list(tree.MODELS); VW=os.environ.get('VIEWS','LBT'); SUN=4.6; EL=math.radians(40)
+def setup():
+    s=reset(); s.view_settings.view_transform='Raw'; s.view_settings.look='None'; s.render.film_transparent=True; s.cycles.max_bounces=7; s.cycles.transmission_bounces=4; s.cycles.transparent_max_bounces=4; s.cycles.use_denoising=True; s.cycles.denoising_prefilter='ACCURATE'; s.render.filter_size=1.1
+    w=bpy.data.worlds.new('w'); s.world=w; w.use_nodes=True; nt=w.node_tree; bg=nt.nodes['Background']; tc=nt.nodes.new('ShaderNodeTexCoord'); sp=nt.nodes.new('ShaderNodeSeparateXYZ'); rp=nt.nodes.new('ShaderNodeValToRGB'); nt.links.new(tc.outputs['Generated'],sp.inputs[0]); nt.links.new(sp.outputs[2],rp.inputs[0]); nt.links.new(rp.outputs[0],bg.inputs[0]); e=rp.color_ramp.elements; e[0].position=0; e[0].color=(.045,.075,.022,1); e[1].position=1; e[1].color=(.20,.40,.86,1); a=e.new(.02); a.color=(.62,.74,.92,1); b=e.new(.25); b.color=(.36,.56,.92,1); bg.inputs[1].default_value=1.05
+    L=bpy.data.lights.new('sun','SUN'); L.energy=SUN; L.angle=.012; L.color=(1,.945,.84); o=bpy.data.objects.new('sun',L); s.collection.objects.link(o); return s,o
+def aim_sun(o,az): d=Vector((math.cos(az)*math.cos(EL),math.sin(az)*math.cos(EL),math.sin(EL))); o.rotation_euler=d.to_track_quat('Z','Y').to_euler()
+def vcol(o,c): a=o.data.color_attributes.new('Col','FLOAT_COLOR','POINT'); a.data.foreach_set('color',np.c_[c,np.ones(len(c))].astype(np.float32).ravel())
+def leafmat(tr=.42,rough=.5,spec=.17):
+    m=bpy.data.materials.new('leaf'); m.use_nodes=True; n=m.node_tree; n.nodes.clear(); at=n.nodes.new('ShaderNodeVertexColor'); at.layer_name='Col'; d=n.nodes.new('ShaderNodeBsdfDiffuse'); t=n.nodes.new('ShaderNodeBsdfTranslucent'); g=n.nodes.new('ShaderNodeBsdfGlossy'); g.inputs['Roughness'].default_value=rough; mx=n.nodes.new('ShaderNodeMixShader'); mx.inputs[0].default_value=tr; mg=n.nodes.new('ShaderNodeMixShader'); fr=n.nodes.new('ShaderNodeFresnel'); fr.inputs[0].default_value=1.38; ml=n.nodes.new('ShaderNodeMath'); ml.operation='MULTIPLY'; ml.inputs[1].default_value=spec*2; hv=n.nodes.new('ShaderNodeMix'); hv.data_type='RGBA'; hv.blend_type='MULTIPLY'; hv.inputs[0].default_value=1; hv.inputs[7].default_value=(1.35,1.25,.55,1); out=n.nodes.new('ShaderNodeOutputMaterial'); l=n.links.new; l(at.outputs[0],d.inputs[0]); l(at.outputs[0],hv.inputs[6]); l(hv.outputs[2],t.inputs[0]); l(d.outputs[0],mx.inputs[1]); l(t.outputs[0],mx.inputs[2]); l(fr.outputs[0],ml.inputs[0]); l(ml.outputs[0],mg.inputs[0]); l(mx.outputs[0],mg.inputs[1]); l(g.outputs[0],mg.inputs[2]); l(mg.outputs[0],out.inputs[0]); return m
+def barkmat(col,sc=9):
+    m=bpy.data.materials.new('bark'); m.use_nodes=True; n=m.node_tree; b=n.nodes['Principled BSDF']; b.inputs['Roughness'].default_value=.95; tc=n.nodes.new('ShaderNodeTexCoord'); mp=n.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value=(sc,sc,sc*.16); no=n.nodes.new('ShaderNodeTexNoise'); no.inputs['Scale'].default_value=2; no.inputs['Detail'].default_value=6; rp=n.nodes.new('ShaderNodeValToRGB'); rp.color_ramp.elements[0].position=.36; rp.color_ramp.elements[1].position=.66; rp.color_ramp.elements[0].color=(*[c*.35 for c in col],1); rp.color_ramp.elements[1].color=(*[c*1.35 for c in col],1); bu=n.nodes.new('ShaderNodeBump'); bu.inputs['Strength'].default_value=.7; bu.inputs['Distance'].default_value=.05; l=n.links.new; l(tc.outputs['Object'],mp.inputs[0]); l(mp.outputs[0],no.inputs['Vector']); l(no.outputs['Fac'],rp.inputs[0]); l(rp.outputs[0],b.inputs['Base Color']); l(no.outputs['Fac'],bu.inputs['Height']); l(bu.outputs[0],b.inputs['Normal']); return m
+BARK={'oak':(.115,.088,.066),'map':(.14,.115,.09),'spr':(.105,.072,.050),'pin':(.165,.095,.060),'pal':(.20,.165,.125),'bus':(.10,.075,.05),'aza':(.10,.075,.05)}
+def fmesh(name,V,F,m,c=None,smooth=False):
+    V=y2z(V); F=np.asarray(F); me=bpy.data.meshes.new(name); me.vertices.add(len(V)); me.vertices.foreach_set('co',V.astype(np.float32).ravel()); k=F.shape[1]; me.loops.add(F.size); me.loops.foreach_set('vertex_index',F.astype(np.int32).ravel()); me.polygons.add(len(F)); me.polygons.foreach_set('loop_start',np.arange(0,F.size,k,dtype=np.int32)); me.polygons.foreach_set('loop_total',np.full(len(F),k,np.int32)); me.polygons.foreach_set('use_smooth',np.full(len(F),smooth)); me.update(calc_edges=True); me.materials.append(m); o=bpy.data.objects.new(name,me); bpy.context.scene.collection.objects.link(o)
+    if c is not None: vcol(o,c)
+    return o
+for nm in names:
+    if os.path.exists(f'{OUT}/{nm}.json'): continue
+    t0=time.time(); s,sun=setup(); w,l=tree.MODELS[nm](); pts=l[0] if w is None else np.concatenate([l[0],w[0]]); fmesh('leaf',l[0],l[1],leafmat() if nm[:3]!='fes' else leafmat(.3,.5,.2),l[2])
+    if w is not None: fmesh('wood',w[0],w[1],barkmat(BARK[nm[:3]]),smooth=True)
+    g=ground(0,(.060,.115,.028)); g.visible_camera=False; g.visible_shadow=False                      # grass bounce only
+    hw=np.abs(pts[:,[0,2]]).max()*1.03; H=pts[:,1].max()*1.012+.05; W=2*hw; rec=dict(w=round(W,3),h=round(H,3),views={})
+    cam=bpy.data.cameras.new('c'); cam.type='ORTHO'; co_=bpy.data.objects.new('c',cam); s.collection.objects.link(co_); s.camera=co_; s.cycles.samples=SPP; s.render.image_settings.file_format='OPEN_EXR'; s.render.image_settings.color_mode='RGBA'; s.render.image_settings.color_depth='16'
+    ppm=PPM*(3.2 if nm[:3] in('bus','aza') else 5 if nm[:3] in('fes','ree') else 1)
+    for v,az in(('L',math.radians(180+48)),('B',math.radians(180-42)),('T',None)):
+        if v not in VW or v=='T' and nm[:3] in('fes','ree'): continue
+        if v=='T': cam.ortho_scale=W; p=(0,0,60); rot=(0,0,0); rx=ry=int(round(W*ppm*.5)); aim_sun(sun,math.radians(90))      # sun due north of the sprite; the game turns the card
+        else: cam.ortho_scale=max(W,H); el=math.radians(4); p=(0,-60*math.cos(el),H/2+60*math.sin(el)); rot=(math.pi/2-el,0,0); rx,ry=int(round(W*ppm)),int(round(H*ppm)); aim_sun(sun,az)
+        co_.location=p; co_.rotation_euler=rot; s.render.resolution_x=rx; s.render.resolution_y=ry; s.render.filepath=f'{OUT}/{nm}_{v}.exr'; bpy.ops.render.render(write_still=True); rec['views'][v]=[rx,ry]
+    json.dump(rec,open(f'{OUT}/{nm}.json','w')); print('SPR',nm,rec,round(time.time()-t0,1),'s',flush=True)

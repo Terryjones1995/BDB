@@ -1,0 +1,21 @@
+# How the golf art was made
+
+Nothing here runs in the browser. These scripts bake the pictures and models in `../assets`. They need Blender's Python (`pip install bpy`), numpy, scipy, OpenCV and Pillow, and they expect to live in `/home/claude/gfx/scripts` (change the paths at the top of a script to move them).
+
+| Script | Makes |
+| --- | --- |
+| `tree.py`, `spr.py`, `bl_util.py` | Grows the trees and shrubs and path-traces them from three sides, lit by the same sun as the game |
+| `pack.py` | Packs those into `trees-*.webp` and `trees.json` |
+| `sky.c`, `run_sky.sh` | Ray-marches the clouds and mountains into `sky-*.webp` |
+| `turf.py` | Paints the mown grass, rough, green, sand and path tiles |
+| `mh.py`, `rig.py`, `bvh.py` | Shapes the two bodies and moves the motion capture onto their skeleton |
+| `swing.py`, `clips.py` | Builds the four swings (wood, iron, wedge, putter), solves both hands onto the grip and writes `swing-*.gz` |
+| `dress.py`, `wear.py`, `pbd.py`, `cloth.c`, `tailor.py` | Cuts the clothes, settles them on the body and simulates the shirt through the whole swing |
+| `head.py`, `face.py` | Cap, glasses, skin, hair and beard |
+| `build.py`, `golfers.sh`, `dress.sh` | Puts a golfer together and writes `golfer-*.gz` and `golfer-*.webp` |
+
+## Sources
+
+- Bodies: [MakeHuman](http://www.makehumancommunity.org) base mesh, targets and rig weights, released CC0. Only the base mesh is used. The clothes, shoes, hair and skin are made here.
+- Swings: the CMU Graphics Lab motion capture database, subject 64. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+- Everything else (trees, turf, skies, mountains, clubs, clothes) is original.

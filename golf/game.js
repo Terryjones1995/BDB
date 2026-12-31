@@ -1,12 +1,13 @@
 /* BDB Golf: the round, the swing meter, cameras, HUD, BDB's turns and online rounds.
-   terrain.mjs makes the land, ball.mjs flies the ball, world.js and golfer.js draw it, net.mjs connects friends. */
+   terrain.mjs makes the land, ball.mjs flies the ball, scenery.js, golfer.js and effects.js draw it, net.mjs connects friends. */
 import * as THREE from 'three';
 import {HOLES, holeYards} from './course.mjs';
-import {buildHole, heightAt, surfaceAt, LIE, YD, GREEN, FRINGE, TEE, WATER, OB, SAND, ROUGH, DEEP, PATH, FAIRWAY} from './terrain.mjs';
+import {buildHole, heightAt, surfaceAt, slopeAt, LIE, YD, GREEN, FRINGE, TEE, WATER, OB, SAND, ROUGH, DEEP, PATH, FAIRWAY} from './terrain.mjs';
 import {CLUBS, launch, newBall, strike, step, simulate, DT, STATS, STAT_BUDGET, STAT_MIN, STAT_MAX, DEFAULT_STATS, cleanStats, mods, carries, puttNeed, puttRange, puttPower, rollOf, powerTable, powerFor, distAt, CUP} from './ball.mjs';
 import {plan, shake, LEVELS} from './bot.mjs';
-import {buildWorld, makeSky, rng} from './world.js';
-import {makeGolfer} from './golfer.js';
+import {buildWorld, makeSky, loadScenery, preload, rng} from './scenery.js';
+import {makeGolfer, loadGolfers} from './golfer.js';
+import {makeTracer, makeEffects} from './effects.js';
 import {openRoom, newCode, validCode} from './net.mjs';
 
 const $ = id => document.getElementById(id);
@@ -36,18 +37,34 @@ const LINES = {
 /* ---------------- renderer ---------------- */
 const cv = $('cv'), stage = $('stage');
 const renderer = new THREE.WebGLRenderer({canvas: cv, antialias: true, powerPreference: 'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMapping = THREE.CustomToneMapping;   // the film curve lives in scenery.js
+renderer.toneMappingExposure = 1.18;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(55, 1, .05, 4000);
-const sky = makeSky(scene, renderer);
+const camera = new THREE.PerspectiveCamera(50, 1, .12, 8000);
+const sky = makeSky(scene, renderer), fx = makeEffects(scene);
+/* ---------------- picture quality ---------------- */
+// a ladder from best to lightest. Auto starts where this graphics chip should be happy and steps down if it isn't.
+const RUNGS = [{px: 1.5, blades: 1, shadow: 1024, near: 15}, {px: 1, blades: .7, shadow: 1024, near: 12}, {px: 1, blades: .4, shadow: 1024, near: 8}, {px: .85, blades: .2, shadow: 512, near: 6}, {px: .7, blades: 0, shadow: 512, near: 4}], FIXED = {high: 0, medium: 2, low: 4};
+const chip = (() => { try { const g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); } catch(e){ return ''; } })();
+const gfx = {pref: ['high', 'medium', 'low'].includes(store.get('golf-gfx')) ? store.get('golf-gfx') : 'auto', rung: 0, tried: [], locked: false};
+const firstRung = () => { const s = parseInt(store.get('golf-gfx-auto'), 10); return s >= 0 && s < RUNGS.length ? s : /swiftshader|llvmpipe|software|basic render/i.test(chip) ? 3 : /mali|adreno|powervr/i.test(chip) ? 2 : /intel/i.test(chip) && !/arc|iris|xe/i.test(chip) ? 1 : 0; };
+function setRung(i){
+  gfx.rung = i; const q = RUNGS[i], m = sky.sun.shadow; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.px));
+  if (m.mapSize.x !== q.shadow){ m.mapSize.set(q.shadow, q.shadow); if (m.map){ m.map.dispose(); m.map = null; } }
+  if (world) world.blades(q.blades); resize();
+}
+function setGfx(v){ gfx.pref = v; store.set('golf-gfx', v); gfx.tried = []; gfx.locked = false; if (v === 'auto') store.set('golf-gfx-auto', ''); setRung(v === 'auto' ? firstRung() : FIXED[v]); drawGfx(); }
+function drawGfx(){ for (const b of document.querySelectorAll('#gfxSeg button')) b.setAttribute('aria-pressed', String(b.dataset.v === gfx.pref)); }
+
+const bufSize = new THREE.Vector2(1920, 1080);
 function resize(){
-  const r = stage.getBoundingClientRect();
+  const r = stage.getBoundingClientRect(); bufSize.set(Math.max(1, r.width), Math.max(1, r.height));
   renderer.setSize(r.width, r.height, false);
-  camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix();
+  camera.aspect = r.width / Math.max(1, r.height);
+  // sit the picture a little higher so the meter never covers the ball
+  camera.setViewOffset(r.width, r.height, 0, Math.round(r.height * .085), r.width, r.height); camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(stage); resize();
 
@@ -143,21 +160,27 @@ function tagTex(text, color){
 }
 function dress(p, i){
   const bdb = p.kind === 'bot';
-  p.golfer = makeGolfer({shirt: bdb ? BDB_SHIRT : p.color, pants: bdb ? '#1d1d24' : ['#2b2d42', '#f4f1e8', '#3d405b', '#264653'][i % 4], hat: bdb ? '#ff8a2b' : p.color, face: bdb ? 'bdb' : 'plain', faceImg: BDB.faceImg, seed: i + 1});
-  scene.add(p.golfer.root);
+  p.look = {shirt: bdb ? BDB_SHIRT : p.color, trim: bdb ? '#ff8a2b' : ['#ffffff', '#14213d', '#ffffff', '#1b1b22'][i % 4], pattern: bdb ? 0 : [1, 3, 2, 0][i % 4], pants: bdb ? '#23242c' : ['#cbbd9f', '#3a4256', '#e6e2d8', '#4d5a52'][i % 4], hat: p.color, face: bdb ? 'bdb' : 'plain', seed: i};
+  loadGolfers().then(() => addGolfer(p)).catch(e => console.error(e));
   const mat = bdb ? new THREE.MeshStandardMaterial({map: faceTex, roughness: .35}) : new THREE.MeshStandardMaterial({color: 0xffffff, roughness: .3, emissive: new THREE.Color(p.color), emissiveIntensity: .12});
   p.mesh = new THREE.Mesh(ballGeo, mat); p.mesh.castShadow = true; scene.add(p.mesh);
   p.halo = new THREE.Sprite(new THREE.SpriteMaterial({map: haloTex, color: new THREE.Color(bdb ? '#ffd23f' : '#ffffff'), depthWrite: false, transparent: true})); p.halo.renderOrder = 6; scene.add(p.halo);
   p.peg = new THREE.Mesh(pegGeo, pegMat); scene.add(p.peg);
   p.tag = new THREE.Sprite(new THREE.SpriteMaterial({map: tagTex(p.name, bdb ? BDB_UI : p.color), depthTest: false, transparent: true})); p.tag.renderOrder = 10; scene.add(p.tag);
-  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(400 * 3), 3));
-  p.trail = new THREE.Line(tg, new THREE.LineBasicMaterial({color: bdb ? 0xffd23f : new THREE.Color(p.color), transparent: true, opacity: 0})); p.trail.frustumCulled = false; scene.add(p.trail);
+  p.trail = makeTracer(bdb ? '#ffb31a' : p.color); scene.add(p.trail.mesh);
 }
+function addGolfer(p){
+  if (p.golfer || !p.mesh || !round || !round.players.includes(p)) return;
+  p.golfer = makeGolfer(p.look); scene.add(p.golfer.root);
+  if (H && p.ball){ p.golfer.club(clubKind(p.club)); p.golfer.place(p.ball.x, heightAt(H, p.ball.x, p.ball.z), p.ball.z, p.aim, ground); }
+}
+const ground = (x, z) => heightAt(H, x, z);
 function undress(p){
   if (p.golfer){ scene.remove(p.golfer.root); p.golfer.dispose(); }
   for (const o of [p.halo, p.peg]) if (o){ scene.remove(o); if (o.isSprite) o.material.dispose(); }
   p.halo = p.peg = null;
-  for (const o of [p.mesh, p.tag, p.trail]) if (o){ scene.remove(o); if (o.geometry !== ballGeo) o.geometry && o.geometry.dispose(); if (o.material.map && o.material.map !== faceTex) o.material.map.dispose(); o.material.dispose(); }
+  if (p.trail){ scene.remove(p.trail.mesh); p.trail.dispose(); }
+  for (const o of [p.mesh, p.tag]) if (o){ scene.remove(o); if (o.geometry !== ballGeo) o.geometry && o.geometry.dispose(); if (o.material.map && o.material.map !== faceTex) o.material.map.dispose(); o.material.dispose(); }
   p.golfer = p.mesh = p.tag = p.trail = null;
 }
 
@@ -352,22 +375,24 @@ function loadHole(hi){
   round.hi = hi; round.phase = 'load';
   loadingHole = true;
   $('loading').hidden = false; $('loadingTxt').textContent = BDB.pick(['Mowing the fairway…', 'Raking the bunkers…', 'Cutting the cup…', 'Chasing the geese off the green…']);
-  setTimeout(() => {
-    const hix = round.holes[hi];
+  const hix = round.holes[hi], mine = round, spec = HOLES[hix], theme = spec.theme || 'park';
+  Promise.all([loadScenery(theme, renderer), loadGolfers(), new Promise(r => setTimeout(r, 30))]).then(() => {
+    if (round !== mine || round.hi !== hi || round.phase !== 'load') return;
     if (world) world.dispose();
-    H = buildHole(HOLES[hix], hix);
-    world = buildWorld(scene, H, {number: hi + 1, yards: holeYards(HOLES[hix]), face: BDB.faceImg});
+    H = buildHole(spec, hix);
+    sky.set(theme); world = buildWorld(scene, H, {number: hi + 1, yards: holeYards(spec), face: BDB.faceImg}); world.blades(RUNGS[gfx.rung].blades);
+    const nx = round.holes[hi + 1]; if (nx !== undefined) preload(HOLES[nx].theme || 'park');
     const r = rng((round.seed ^ (hix * 2654435761)) >>> 0);
     wind = {dir: r() * Math.PI * 2, speed: r() < .15 ? 0 : 1 + r() * 4.6};
     windV = {x: Math.sin(wind.dir) * wind.speed, z: Math.cos(wind.dir) * wind.speed};
     for (const p of round.players){
       p.strokes = 0; p.done = round.mode === 'online' && p.cards[hi] != null;
-      p.ball = newBall(H.tee.x, H.tee.z, H); p.ball.y += .03; p.lie = TEE; p.prev = null; p.trailN = 0; p.holedT = 0;
+      p.ball = newBall(H.tee.x, H.tee.z, H); p.ball.y += .03; p.lie = TEE; p.prev = null; p.holedT = 0; p.lastShot = null;
       p.target = null; p.aimTo = null; p.lock = null; p.handClub = false; p.club = pickClub(p); p.aim = pickAim(p);
-      if (p.trail) p.trail.material.opacity = 0;
-      if (p.golfer){ p.golfer.swing = 0; p.golfer.club(clubKind(p.club)); p.golfer.react(null); }
+      if (p.trail){ p.trail.reset(); p.trail.show(p.trailA = 0); }
+      addGolfer(p); p.swingAnim = null; if (p.golfer){ p.golfer.club(clubKind(p.club)); p.golfer.address(); }
     }
-    drawMiniBase();
+    fx.clear(); drawMiniBase();
     round.turn = 0; botJob = null; meter.stage = 0; meter.who = null; timers = []; boost = false; aimHelp.key = '';
     $('holeName').innerHTML = `<b>Hole ${hi + 1}</b> · ${esc(H.name)}`;
     $('loading').hidden = true; loadingHole = false;
@@ -377,7 +402,7 @@ function loadHole(hi){
     BDB.say(H.tip, `Hole ${hi + 1} of ${round.holes.length}`);
     refreshUI();
     if (round.mode === 'online') sendPos();
-  }, 30);
+  }).catch(e => { console.error(e); $('loadingTxt').textContent = 'Couldn’t load the course. Check your connection and refresh.'; });
 }
 function endIntro(){
   if (!round || round.phase !== 'intro') return;
@@ -385,7 +410,7 @@ function endIntro(){
   if (round.mode !== 'online') round.turn = nextTurn(true);
   beginTurn();
 }
-function clubKind(i){ return CLUBS[i].putter ? 'putter' : i <= 2 ? 'wood' : 'iron'; }
+function clubKind(i){ return CLUBS[i].putter ? 'putter' : i <= 2 ? 'wood' : i <= 8 ? 'iron' : 'wedge'; }
 
 // who plays next: tee shots in order, then whoever is furthest from the hole
 function nextTurn(){
@@ -401,10 +426,9 @@ function beginTurn(){
   if (!p || p.done){ refreshUI(); return; }
   round.phase = 'aim';
   p.target = null; p.aimTo = null; p.lock = null; p.handClub = false; p.club = pickClub(p); p.aim = pickAim(p); if (p.kind !== 'bot') boost = false;
-  if (p.golfer){ p.golfer.club(clubKind(p.club)); p.golfer.swing = 0; }
-  cam.mode = 'address'; cam.view = 'ball'; cam.yawOff = 0;
+  p.swingAnim = null; if (p.golfer){ p.golfer.club(clubKind(p.club)); p.golfer.address(); }
+  cam.snap = cam.mode !== 'intro' && cam.mode !== 'address'; cam.mode = 'address'; cam.view = 'ball'; cam.yawOff = 0; cam.who = null; cam.spot = null; stage.classList.remove('reacting');
   world.arrows.visible = p.lie === GREEN || p.lie === FRINGE;
-  world.tufts(p.ball.x, p.ball.z, perf.level >= 2 ? 700 : 2400);
   meter.stage = 0; meter.who = p;
   botJob = null;
   refreshUI();
@@ -433,7 +457,7 @@ function press(ts){
 }
 // stop a swing before the ball is hit: club, aim and power stay as they were
 function cancelSwing(){
-  if ((meter.stage === 1 || meter.stage === 2) && round && !meter.auto){ meter.stage = 0; round.phase = 'aim'; const p = active(); if (p && p.golfer) p.golfer.swing = 0; }
+  if ((meter.stage === 1 || meter.stage === 2) && round && !meter.auto){ meter.stage = 0; round.phase = 'aim'; const p = active(); if (p && p.golfer) p.golfer.address(); }
 }
 // how fast the marker moves: Control (full swings) and Putting (the putter) slow it down
 function meterSpeed(p){ return isPutt(p) ? .55 * p.mods.puttMeter : .82 * p.mods.meter; }
@@ -478,13 +502,16 @@ function swingNow(p, sh, fromNet){
   p.club = sh.club; p.aim = sh.ang;
   strike(p.ball, l);
   p.strokes++;
-  p.trailN = 0; p.flying = true; p.lastShot = sh; p.treeHit = false; p.lipped = false;
-  if (p.golfer){ p.golfer.club(clubKind(sh.club)); p.golfer.place(p.prev.x, heightAt(H, p.prev.x, p.prev.z), p.prev.z, sh.ang, CLUBS[sh.club].putter); p.swingAnim = {t: 0, from: p.golfer.swing}; }
-  const putt = CLUBS[sh.club].putter;
+  p.trail.reset(); p.trail.add(p.ball.x, p.ball.y + .03, p.ball.z); p.trailA = CLUBS[sh.club].putter ? .3 : 1; p.flying = true; p.lastShot = sh; p.treeHit = false; p.lipped = false;
+  if (p.golfer){ p.golfer.club(clubKind(sh.club)); p.golfer.place(p.prev.x, heightAt(H, p.prev.x, p.prev.z), p.prev.z, sh.ang, ground); p.golfer.strike(Math.min(1.1, meter.who === p && meter.power ? meter.power : sh.power)); p.swingAnim = {t: 0}; }
+  const putt = CLUBS[sh.club].putter; if (!fromNet) world.arrows.visible = false;
+  if (!putt && near(p)){ const {x, z, lie} = p.prev, y = heightAt(H, x, z), hard = Math.min(1, sh.power);
+    if (lie === SAND) fx.burst('sand', x, y, z, sh.ang, hard); else if (lie === TEE && sh.club <= 2) fx.burst('tee', x, y, z, sh.ang, hard);
+    else { fx.burst('turf', x, y, z, sh.ang, hard); if (sh.club > 2 && hard > .3 && lie !== PATH){ const sl = slopeAt(H, x, z, [0, 0]) || [0, 0]; fx.mark(x + Math.sin(sh.ang) * .10, y, z + Math.cos(sh.ang) * .10, sh.ang, .07 + .03 * hard, .13 + .09 * hard, -sl[0], -sl[1]); } } }
   if (putt) sfx.putt(sh.power); else if (sh.club <= 2) sfx.drive(); else sfx.iron();
   if (!fromNet && round.mode !== 'online') round.phase = 'flight';
   if (!fromNet){
-    cam.mode = putt ? 'putt-watch' : 'flight'; cam.follow = p; cam.holdT = 0;
+    cam.mode = putt ? 'putt-watch' : 'flight'; cam.follow = p; cam.holdT = 0; cam.ft = 0; cam.spot = null; cam.stay = putt ? 0 : .35 + .75 * Math.min(1, sh.power * CLUBS[sh.club].carry / 200); cam.view = 'ball';
     if (round.mode === 'online') round.room.shot({hi: round.hi, n: p.strokes, x: p.prev.x, z: p.prev.z, club: sh.club, power: sh.power, ang: sh.ang, acc: sh.acc, lie: p.prev.lie, st: p.stats});
     if (!putt && Math.abs(sh.acc) < .05 && sh.power > .85 && p.kind === 'human' && Math.random() < .35) BDB.line(LINES.great, 'Nice swing');
   }
@@ -495,7 +522,10 @@ function swingNow(p, sh, fromNet){
 let acc = 0;
 function stepBall(p, quiet){
   const ev = step(H, p.ball, windV);
-  if ((ev === 'land' || ev === 'bounce') && !quiet && near(p)) sfx.land(Math.hypot(p.ball.vx, p.ball.vy, p.ball.vz));
+  const b = p.ball, seen = !quiet && near(p);
+  if ((ev === 'land' || ev === 'bounce') && seen){ const v = Math.hypot(b.vx, b.vy, b.vz), t = surfaceAt(H, b.x, b.z), y = heightAt(H, b.x, b.z), dir = Math.atan2(b.vx, b.vz); sfx.land(v); if (t === SAND) fx.burst('sandpuff', b.x, y, b.z, dir); else if (ev === 'land' && (t === FAIRWAY || t === ROUGH || t === DEEP) && v > 5) fx.burst('puff', b.x, y, b.z, dir); else if (ev === 'land' && t === GREEN && v > 6) fx.mark(b.x, y, b.z, dir, .045, .06); }
+  if (ev === 'tree' && seen) fx.burst('leaves', b.x, b.y, b.z);
+  if (ev === 'water' && !quiet && near(p)) fx.burst('splash', b.x, H.waterY, b.z, Math.atan2(b.vx, b.vz));
   if (ev === 'tree'){ p.treeHit = true; if (!quiet && near(p)) sfx.tree(); }
   if (ev === 'lip' && near(p)){ if (!quiet) sfx.lip(); p.lipped = true; }
   if (ev === 'water' || ev === 'ob' || ev === 'holed' || ev === 'rest' || p.ball.mode === 'rest') settle(p, ev === 'rest' || !ev || ev === 'lip' ? 'rest' : ev);
@@ -516,6 +546,7 @@ function settle(p, how){
   p.flying = false;
   const mine = !p.remote;
   if (how === 'water' || how === 'ob'){
+    if (cam.follow === p) cam.spot = {x: p.ball.x, y: how === 'water' ? H.waterY : p.ball.y, z: p.ball.z, vx: p.ball.vx, vz: p.ball.vz, vy: 0, mode: 'air'};
     if (near(p)) how === 'water' ? sfx.splash() : sfx.aww();
     if (mine){
       p.strokes++;   // penalty stroke
@@ -536,14 +567,11 @@ function settle(p, how){
       later(.3, () => sfx.cup());
       holed(p);
     } else if (mine){
-      const lieName = LIE[p.lie];
       if (round.mode !== 'online' || p.me){
         if (p.lie === SAND && Math.random() < .5) BDB.line(LINES.sand, 'Bunker');
         else if (p.treeHit && Math.random() < .6) BDB.line(LINES.tree, 'Timber');
         else if (p.kind === 'bot' && p.lie !== GREEN && p.lie !== FAIRWAY && Math.random() < .5) BDB.line(LINES.botBad, 'BDB');
       }
-      if (p.golfer && p.lastShot && !CLUBS[p.lastShot.club].putter) p.golfer.react(p.lie === FAIRWAY || p.lie === GREEN || p.lie === FRINGE ? 'cheer' : (p.lie === SAND || p.lie === DEEP) ? 'sulk' : null);
-      void lieName;
     }
   }
   if (mine && !p.done && p.strokes >= MAX_STROKES){
@@ -555,7 +583,9 @@ function settle(p, how){
   if (round.mode === 'online'){ sendPos(); round.phase = 'landed'; later(1.3, () => { if (round && round.phase === 'landed') round.phase = 'aim'; if (round && !p.done){ meter.stage = 0; beginTurn(); } else refreshUI(); }); return; }
   round.phase = 'result';
   cam.holdT = 0;
-  later(p.done ? 2.6 : 1.5, () => {
+  const mood = reaction(p, how), cut = mood && p.golfer && speedPref < 4 && !boost;
+  if (cut) later(p.done ? 1.05 : 1.1, () => { if (round && round.phase === 'result' && active() === p){ cam.mode = 'react'; cam.who = p; cam.rt = 0; cam.snap = true; p.golfer.react(mood); } });
+  later((p.done ? 2.6 : 1.5) + (cut ? p.done ? .5 : 1.3 : 0), () => {
     if (!round || round.mode === 'online' || round.phase !== 'result') return;
     if (round.players.every(q => q.done)) return holeDone();
     round.turn = nextTurn();
@@ -564,9 +594,17 @@ function settle(p, how){
   });
   refreshUI();
 }
+// how the golfer takes it: the camera cuts to him for the good ones and the bad ones
+function reaction(p, how){
+  const bot = p.kind === 'bot', d = Math.hypot(p.ball.x - H.pin.x, p.ball.z - H.pin.z), from = p.prev ? Math.hypot(p.prev.x - H.pin.x, p.prev.z - H.pin.z) : 0, putt = p.lastShot && CLUBS[p.lastShot.club].putter;
+  if (p.done) return p.strokes <= H.par ? 'cheer' : bot || p.strokes - H.par >= 2 ? 'sulk' : null;
+  if (how === 'water' || how === 'ob') return 'sulk';
+  if (!putt && p.lie === GREEN && d < 3.2 && from > 45) return 'cheer';
+  return putt && d < 2 && p.lipped ? 'sulk' : null;
+}
 // where to drop after water: back along the flight, on dry land
 function dropSpot(p){
-  const pts = p.trailPts || [];
+  const pts = p.trail.path();
   for (let i = pts.length - 3; i >= 0; i -= 3){
     const x = pts[i], z = pts[i + 2], t = surfaceAt(H, x, z);
     if (t !== WATER && t !== OB){
@@ -588,15 +626,14 @@ function holed(p){
   const big = n - par <= -1;
   if (round.mode !== 'online' || p.me || big){
     showBanner(p.name, n === 1 ? 'ACE!' : name, n === 1 ? 'Hole in one!' : `${n} stroke${n > 1 ? 's' : ''}`, n - par >= 2, 2.6);
-    if (n === 1){ sfx.ace(); sfx.cheer(1.5); world.cheer(); BDB.line(LINES.ace, 'ACE'); }
-    else if (n - par <= -2){ sfx.cheer(1.3); world.cheer(); BDB.line(LINES.eagle, name); }
-    else if (n < par){ sfx.cheer(); world.cheer(); if (p.kind === 'bot') BDB.line(LINES.botIn, 'BDB'); else BDB.line(LINES.good, name); }
+    if (n === 1){ sfx.ace(); sfx.cheer(1.5); BDB.line(LINES.ace, 'ACE'); }
+    else if (n - par <= -2){ sfx.cheer(1.3); BDB.line(LINES.eagle, name); }
+    else if (n < par){ sfx.cheer(); if (p.kind === 'bot') BDB.line(LINES.botIn, 'BDB'); else BDB.line(LINES.good, name); }
     else if (n - par >= 2){ if (p.kind === 'bot') BDB.line(LINES.botBad, 'BDB'); else if (Math.random() < .5) BDB.line(LINES.bad, name); else BDB.roast(); }
     else if (p.kind === 'bot' && Math.random() < .5) BDB.line(LINES.botIn, 'BDB');
   }
-  if (p.golfer) p.golfer.react(n <= par ? 'cheer' : 'sulk');
+  if (n < par) fx.burst('confetti', H.pin.x, y, H.pin.z);
   if (round.mode === 'online'){ sendPos(); round.room.finish(round.hi, n); }
-  void y;
 }
 function holeDone(){
   round.phase = 'card';
@@ -621,7 +658,7 @@ function finishRound(){
   const ol = $('endList'); ol.innerHTML = '';
   list.forEach((x, i) => {
     const li = document.createElement('li');
-    li.innerHTML = `<span class="rk">${i + 1}.</span><span class="ball${x.p.kind === 'bot' ? ' face' : ''}" style="background:${x.p.color}"></span><span class="nm"></span><b>${x.tp === 999 ? '–' : parText(x.tp)}</b><small>${x.tot}</small>`;
+    li.innerHTML = `<span class="rk">${i + 1}.</span><span class="ball${x.p.kind === 'bot' ? ' face' : ''}" style="background:${x.p.color}"></span><span class="nm"></span><b>${x.tp === 999 ? '-' : parText(x.tp)}</b><small>${x.tot}</small>`;
     li.querySelector('.nm').textContent = x.p.name;
     ol.appendChild(li);
   });
@@ -864,7 +901,7 @@ function hud(){
   const d = Math.hypot(H.pin.x - p.ball.x, H.pin.z - p.ball.z);
   const onGreen = p.lie === GREEN || p.lie === FRINGE && d < 20;
   const dv = onGreen ? Math.round(d * 3.281) : yd(d), unit = onGreen ? 'ft to the hole' : 'yds to pin';
-  if (hudCache.d !== dv){ $('iDist').textContent = p.done ? '–' : dv; hudCache.d = dv; }
+  if (hudCache.d !== dv){ $('iDist').textContent = p.done ? '-' : dv; hudCache.d = dv; }
   if (hudCache.u !== unit){ $('iUnit').textContent = unit; hudCache.u = unit; }
   const mph = Math.round(wind.speed * 2.237);
   if (hudCache.w !== mph){ $('iWind').textContent = mph; hudCache.w = mph; }
@@ -1072,7 +1109,7 @@ function showCard(title){
   $('card').hidden = false;
   if (done && round.mode !== 'online') setTimeout(() => next.focus(), 60);
 }
-function showBest(){ const s = BDB.scores(); $('best').textContent = s.length ? s[0].s : '–'; }
+function showBest(){ const s = BDB.scores(); $('best').textContent = s.length ? s[0].s : '-'; }
 
 /* ---------------- title screen ---------------- */
 let setup = (() => {
@@ -1229,6 +1266,8 @@ $('cardNext').onclick = () => { hide('card'); nextHole(); };
 $('wrapBtn').onclick = () => { if (round && round.room) round.room.wrapUp(MAX_STROKES); };
 $('menuBtn').onclick = () => { if (!round) return; $('menuNote').textContent = round.mode === 'online' ? 'Leaving takes you out of the online round.' : 'Your round is saved after every hole.'; $('menu').hidden = false; };
 $('menuBack').onclick = () => hide('menu');
+for (const b of document.querySelectorAll('#gfxSeg button')) b.onclick = () => { sfx.tick(); setGfx(b.dataset.v); };
+setRung(gfx.pref === 'auto' ? firstRung() : FIXED[gfx.pref]); drawGfx();
 $('menuQuit').onclick = () => { hide('menu'); if (round && round.mode === 'online'){ leaveRoom(); return; } dropRound(); renderSetup(); BDB.showSplash(); };
 $('again').onclick = () => {
   hide('end');
@@ -1349,7 +1388,7 @@ function controls(dt){
 }
 
 /* ---------------- cameras ---------------- */
-const tP = new THREE.Vector3(), tL = new THREE.Vector3();
+const tP = new THREE.Vector3(), tL = new THREE.Vector3(), tV = new THREE.Vector3();
 function updateCamera(dt){
   if (!round || !H){
     // title: slow drift over a hole
@@ -1357,7 +1396,7 @@ function updateCamera(dt){
     const t = performance.now() / 1000 * .03, q = H.along(H.len * (.35 + .3 * Math.sin(t)));
     tP.set(q.x + Math.cos(t * 3) * 60, heightAt(H, q.x, q.z) + 35, q.z - 80); tL.set(H.pin.x, H.pin.y, H.pin.z);
     cam.pos.lerp(tP, 1 - Math.exp(-dt * .8)); cam.look.lerp(tL, 1 - Math.exp(-dt * .8));
-    camera.position.copy(cam.pos); camera.lookAt(cam.look); skyFollow(dt); return;
+    camera.position.copy(cam.pos); camera.lookAt(cam.look); return;
   }
   const p = active();
   let k = 4;
@@ -1370,14 +1409,23 @@ function updateCamera(dt){
     if (introT < .05){ cam.pos.copy(tP); cam.look.copy(tL); }
     k = 3;
     if (u >= 1) endIntro();
+  } else if (cam.mode === 'react' && cam.who && cam.who.prev && cam.who.golfer){
+    // in front of him, easing in
+    cam.rt += dt; stage.classList.add('reacting'); const q = cam.who, g0 = q.golfer.root.position, a = q.lastShot ? q.lastShot.ang : q.aim, pt = q.lastShot && CLUBS[q.lastShot.club].putter, ax = Math.sin(a), az = Math.cos(a), r = 3.15 - .22 * Math.min(2, cam.rt), f = pt ? .72 : .97, sd = pt ? .70 : -.24;   // sd: toward the side he faces
+    tP.set(g0.x + (ax * f - az * sd) * r, g0.y + 1.45, g0.z + (az * f + ax * sd) * r); tL.set(g0.x, g0.y + 1.16, g0.z); k = 9;
   } else if (cam.follow && (cam.follow.flying || cam.holdT < 1.1) && ['flight', 'putt-watch'].includes(cam.mode)){
     dt *= Math.min(4, rate());
-    const f = cam.follow, b = f.ball;
+    const f = cam.follow, b = !f.flying && cam.spot || f.ball;      // after a splash, keep watching the water
     if (!f.flying) cam.holdT += dt;
     const hv = Math.hypot(b.vx, b.vz), dx = hv > .5 ? b.vx / hv : Math.sin(f.aim), dz = hv > .5 ? b.vz / hv : Math.cos(f.aim);
     const g = heightAt(H, b.x, b.z);
-    if (cam.mode === 'putt-watch'){ tP.set(b.x - dx * 3.2, g + 1.5, b.z - dz * 3.2); tL.set(b.x, b.y, b.z); k = 3; }
-    else { const up = Math.max(0, b.y - g); tP.set(b.x - dx * 12, b.y + 3.5 + up * .15, b.z - dz * 12); tL.set(b.x, b.y, b.z); k = b.mode === 'air' ? 2.2 : 2.6; }
+    if (cam.mode === 'putt-watch'){      // from the open side, with the hole in the picture; short ones are watched from where you stood
+      const h = H.pin, d = Math.hypot(h.x - b.x, h.z - b.z), pl = f.prev ? Math.hypot(h.x - f.prev.x, h.z - f.prev.z) : d;
+      if (pl < 3.5) tP.copy(cam.pos); else { const ux = Math.sin(f.lastShot.ang), uz = Math.cos(f.lastShot.ang); tP.set(b.x - ux * 3.3 - uz * 1.15, g + 1.45, b.z - uz * 3.3 + ux * 1.15); }
+      const q = Math.min(1, 1.6 / Math.max(.01, d)) * .5; tL.set(b.x + (h.x - b.x) * q, g, b.z + (h.z - b.z) * q); k = 3; }
+    else if ((cam.ft += dt) < cam.stay && f.flying){      // stay with him for the start of the flight, head up
+      const d = Math.hypot(b.x - cam.pos.x, b.z - cam.pos.z), q = Math.max(0, Math.min(1, (d - 14) / 50)); tP.copy(cam.pos); tL.copy(cam.look).lerp(tV.set(b.x, b.y, b.z), q); k = 5;
+    } else { const up = Math.max(0, b.y - g); tP.set(b.x - dx * 12, b.y + 3.5 + up * .15, b.z - dz * 12); tL.set(b.x, b.y, b.z); k = b.mode === 'air' ? 2.4 : 2.8; }
   } else if (p && p.ball){
     if (!p.done || round.mode !== 'online'){
       const putt = isPutt(p), a = p.aim + cam.yawOff, ax = Math.sin(a), az = Math.cos(a), b = p.ball, g = heightAt(H, b.x, b.z), pd = pinDist(p);
@@ -1397,12 +1445,12 @@ function updateCamera(dt){
         k = 4;
       } else if (putt){
         // low and close behind the ball for short ones, a step back for long ones, always with the hole in the picture
-        const back = Math.min(4.4, 2.5 + pd * .16) * (1 + cam.pitch * .3), side = .42, look = Math.max(2.4, Math.min(9, pd * .72));
-        tP.set(b.x - ax * back - az * side, g + 1.28 + Math.min(.7, pd * .05) + cam.pitch * 1.5, b.z - az * back + ax * side); tL.set(b.x + ax * look, heightAt(H, b.x + ax * look, b.z + az * look) + .05, b.z + az * look);
+        const back = Math.min(4.7, 3.7 + pd * .09) * (1 + cam.pitch * .3), side = .72, look = Math.max(2.9, Math.min(9, pd * .72));
+        tP.set(b.x - ax * back - az * side, g + 1.62 + Math.min(.5, pd * .035) + cam.pitch * 1.5, b.z - az * back + ax * side); tL.set(b.x + ax * look, heightAt(H, b.x + ax * look, b.z + az * look) + .05, b.z + az * look);
       } else {
         // stand behind and a little right of the ball so the golfer is off to the left, side-on
-        const back = 6.4, side = 1.1;
-        tP.set(b.x - ax * back - az * side, g + 2.4 + cam.pitch * 3, b.z - az * back + ax * side); tL.set(b.x + ax * 45, g + 3 - cam.pitch * 6, b.z + az * 45);
+        const back = 5.2, side = 1.0;
+        tP.set(b.x - ax * back - az * side, g + 2.0 + cam.pitch * 3, b.z - az * back + ax * side); tL.set(b.x + ax * 45, g + 2.6 - cam.pitch * 6, b.z + az * 45);
       }
     } else {
       // done online: watch the green
@@ -1414,17 +1462,10 @@ function updateCamera(dt){
   if (cam.snap){ cam.snap = false; k = 1e3; }
   cam.pos.lerp(tP, 1 - Math.exp(-dt * k)); cam.look.lerp(tL, 1 - Math.exp(-dt * k));
   camera.position.copy(cam.pos); camera.lookAt(cam.look);
-  // shadows follow the action
-  const fo = cam.follow && cam.follow.flying ? cam.follow.ball : p && p.ball ? p.ball : H.tee;
-  sky.sun.position.set(fo.x + 60, (fo.y || 0) + 120, fo.z - 40); sky.sun.target.position.set(fo.x, fo.y || 0, fo.z);
-  skyFollow(dt);
+  // the live shadow follows the golfer on screen, then the ball
+  const gf = p && p.golfer && p.golfer.root.visible ? p.golfer.root.position : null, fo = cam.follow && cam.follow.flying && !(gf && cam.mode === 'flight' && cam.ft < cam.stay) ? cam.follow.ball : gf && (cam.mode === 'react' || cam.mode === 'address' || cam.mode === 'flight') ? gf : p && p.ball ? p.ball : H.tee;
+  sky.focus(fo.x, fo.y || 0, fo.z);
 }
-// the sun and the clouds stay put relative to the camera, like the sky does
-function skyFollow(dt){
-  sky.disc.position.set(camera.position.x + 600, camera.position.y + 1200, camera.position.z - 400); sky.disc.lookAt(camera.position);
-  sky.clouds.position.set(camera.position.x, 0, camera.position.z); sky.clouds.rotation.y += dt * .002;
-}
-
 /* ---------------- drawing players ---------------- */
 function drawPlayers(dt){
   const a = active();
@@ -1435,7 +1476,8 @@ function drawPlayers(dt){
     let y = b.y + .04;
     if (p.holedT){ p.holedT = Math.min(1, p.holedT + dt * 2); y = heightAt(H, H.pin.x, H.pin.z) + .04 - p.holedT * .15; }
     p.mesh.position.set(b.x, y, b.z);
-    p.mesh.visible = p.on !== false && !(p.holedT >= 1) && !(round.mode === 'online' && p.done && !p.flying);
+    const under = p !== a && !p.flying && a && a.ball && !a.done && Math.hypot(a.ball.x - b.x, a.ball.z - b.z) < .3;    // two balls on one tee: only show the one in play
+    p.mesh.visible = p.on !== false && !under && !(p.holedT >= 1) && !(round.mode === 'online' && p.done && !p.flying);
     const cd = camera.position.distanceTo(p.mesh.position);
     p.mesh.scale.setScalar(Math.max(1, cd / 10));
     // a soft glow so the ball can be followed in the air and found from far away
@@ -1443,37 +1485,27 @@ function drawPlayers(dt){
     p.halo.position.copy(p.mesh.position); p.halo.scale.setScalar(Math.max(.25, cd * .014));
     p.peg.visible = p.mesh.visible && p.lie === TEE && !p.flying && p.ball.mode === 'rest';
     p.peg.position.set(b.x, heightAt(H, b.x, b.z) + .02, b.z);
-    // trail while it flies
-    if (p.flying){
-      const arr = p.trail.geometry.attributes.position;
-      if (p.trailN < 400 && (p.trailN === 0 || Math.hypot(arr.array[(p.trailN - 1) * 3] - b.x, arr.array[(p.trailN - 1) * 3 + 1] - b.y, arr.array[(p.trailN - 1) * 3 + 2] - b.z) > .6)){
-        arr.array[p.trailN * 3] = b.x; arr.array[p.trailN * 3 + 1] = b.y + .04; arr.array[p.trailN * 3 + 2] = b.z; p.trailN++; arr.needsUpdate = true; p.trail.geometry.setDrawRange(0, p.trailN);
-        p.trailPts = arr.array.slice(0, p.trailN * 3);
-      }
-      p.trail.material.opacity = .9;
-    } else p.trail.material.opacity = Math.max(0, p.trail.material.opacity - dt * .35);
+    // the tracer follows the ball, then fades
+    if (p.flying){ const l = p.trail.last; if (Math.hypot(l.x - b.x, l.y - b.y - .03, l.z - b.z) > (b.mode === 'air' ? .9 : .4)) p.trail.add(b.x, b.y + .03, b.z); } else p.trailA = Math.max(0, p.trailA - dt * .55);
+    p.trail.show(p.trailA, bufSize);
     // golfer: at his ball when it's resting, otherwise where he swung from
     const g = p.golfer;
     if (g){
-      const at = a && (a.flying || a.swingAnim) && a.prev ? a.prev : a && a.ball;   // where the player in play is standing
-      const crowded = p !== a && at && !a.done && Math.hypot(at.x - b.x, at.z - b.z) < 2.5 && !p.swingAnim;
-      const show = p.on !== false && !(p.done && !p.swingAnim && !g.mood) && !crowded;
+      const at = a && (a.flying || a.swingAnim || round.phase === 'result') && a.prev ? a.prev : a && a.ball;   // where the player in play is standing
+      const crowded = p !== a && at && !a.done && Math.hypot(at.x - b.x, at.z - b.z) < 2.5 && (round.mode === 'online' || !p.swingAnim);
+      const show = p.on !== false && !(p.done && !p.swingAnim && !(p === a && round.phase === 'result')) && !crowded;
       g.root.visible = show;
-      if (p.swingAnim){
-        p.swingAnim.t += dt;
-        const putt = CLUBS[p.club].putter, end = putt ? -.55 : -2.5;
-        const t = p.swingAnim.t / (putt ? .45 : .35);
-        g.swing = t < 1 ? p.swingAnim.from + (end - p.swingAnim.from) * Math.min(1, t * 1.4) : end;
-        if (p.swingAnim.t > 1.6){ p.swingAnim = null; g.swing = 0; }
+      const watching = p === a && p.prev && p.lastShot && (round.phase === 'result' || round.phase === 'landed');
+      if (p.swingAnim || watching){
+        if (p.swingAnim && (p.swingAnim.t += dt) > 1.6 && !p.flying) p.swingAnim = null;     // he holds his finish and watches it
       } else if (meter.who === p && (meter.stage === 1 || meter.stage === 2)){
-        const putt = CLUBS[p.club].putter, top = putt ? .6 : 2.35;
-        g.swing = meter.stage === 1 ? Math.min(1.1, meter.u) * top : Math.max(0, meter.u) / Math.max(.01, meter.power) * Math.min(1.1, meter.power) * top;
-        g.place(b.x, heightAt(H, b.x, b.z), b.z, p.aim, putt);
+        g.place(b.x, heightAt(H, b.x, b.z), b.z, p.aim, ground);
+        if (meter.stage === 1) g.back(Math.min(1.1, meter.u)); else g.down(1 - Math.max(0, meter.u) / Math.max(.01, meter.power), Math.min(1.1, meter.power));
       } else if (!p.flying && !p.done){
-        g.place(b.x, heightAt(H, b.x, b.z), b.z, p.aim, CLUBS[p.club].putter);
-        if (!g.mood) g.swing = 0;
+        g.place(b.x, heightAt(H, b.x, b.z), b.z, p.aim, ground);
+        if (!g.mood) g.address();
       }
-      g.update(dt);
+      if (show){ g.lod(camera.position.distanceTo(g.root.position), RUNGS[gfx.rung].near); g.update(dt); }
     }
     // name tags for everyone but the player whose shot it is
     p.tag.visible = p.mesh.visible && round.players.length > 1 && (p !== a || (cam.view === 'over') || round.phase === 'intro') && !(p !== a && a && a.ball && Math.hypot(a.ball.x - b.x, a.ball.z - b.z) < 2.5 && !(cam.view === 'over'));
@@ -1484,20 +1516,23 @@ function drawPlayers(dt){
 
 /* ---------------- main loop ---------------- */
 let last = performance.now(), clock = 0, birdT = 4;
-// if frames are slow, step the picture down: fewer pixels first, then smaller shadows
-const perf = {t: 0, n: 0, level: 0};
+// if frames are slow, take the picture down a rung. If that doesn't help, the graphics aren't the problem, so go back.
+const perf = {t: 0, n: 0};
 function watchSpeed(raw){
-  if (loadingHole || document.hidden || raw > .5) return;
+  if (loadingHole || document.hidden || raw > .5 || !round || gfx.pref !== 'auto' || gfx.locked){ perf.t = perf.n = 0; return; }
   perf.t += raw; perf.n++;
-  if (perf.t < 3) return;
-  const fps = perf.n / perf.t; perf.t = 0; perf.n = 0;
-  if (fps < 28 && perf.level === 0){ perf.level = 1; renderer.setPixelRatio(1); resize(); }
-  else if (fps < 24 && perf.level === 1){ perf.level = 2; cv.style.filter = 'none'; sky.sun.shadow.mapSize.set(1024, 1024); if (sky.sun.shadow.map){ sky.sun.shadow.map.dispose(); sky.sun.shadow.map = null; } }
-  else if (fps < 20 && perf.level === 2){ perf.level = 3; renderer.setPixelRatio(.8); resize(); }
+  if (perf.t < 2.5) return;
+  const fps = perf.n / perf.t; perf.t = perf.n = 0; gfx.fps = fps;
+  if (fps > 44) return;
+  const T = gfx.tried; T.push({rung: gfx.rung, fps});
+  if (T.length > 2 && fps < T[T.length - 3].fps * 1.12){ gfx.locked = true; setRung(T[T.length - 3].rung); return; }
+  if (gfx.rung >= RUNGS.length - 1){ gfx.locked = true; return; }
+  setRung(Math.min(RUNGS.length - 1, gfx.rung + (fps < 24 ? 2 : 1))); store.set('golf-gfx-auto', String(gfx.rung));
 }
 function frame(now){
   const raw = (now - last) / 1000;
   last = now;
+  if (window.__golfHold){ requestAnimationFrame(frame); return; }   // automated checks draw when they want to
   watchSpeed(raw);
   update(Math.min(.05, raw), now);
   renderer.render(scene, camera);
@@ -1512,16 +1547,16 @@ function update(dt, now){
     physics(dt);
     if (round) runTimers(dt * rate());
     if (meter.note && (meter.note.t -= dt) <= 0) meter.note = null;
-    drawPlayers(dt);
+    drawPlayers(dt); fx.update(dt);
     const p = active();
     if (p && p.ball && !p.done && (round.phase === 'aim' || round.phase === 'swing')) updatePreview(p); else hidePreview();
     for (const r of [arc, puttLine, rulers]){ r.u.time.value = clock * .55; r.u.res.value.set(cv.clientWidth, cv.clientHeight); }
-    world.update(clock, dt, windV);
+    world.update(clock, dt, windV, camera, cv.height);
     hud(); drawKeys();
     drawMini();
-    if (p && world.pole){ const near = p.ball && Math.hypot(p.ball.x - H.pin.x, p.ball.z - H.pin.z) < 6 && CLUBS[p.club].putter; world.pole.material.opacity = world.flag.material.opacity = near ? .3 : 1; world.beacon.visible = !near && Math.hypot(camera.position.x - H.pin.x, camera.position.z - H.pin.z) > 40; }
+    if (p && world.pole){ const near = p.ball && Math.hypot(p.ball.x - H.pin.x, p.ball.z - H.pin.z) < 6 && CLUBS[p.club].putter; world.flagFade(near ? .35 : 1); }
     birdT -= dt; if (birdT < 0){ birdT = 3 + Math.random() * 8; if (H.theme !== 'coast' || Math.random() < .4) sfx.bird(); }
-  } else { if (world && H) world.update(clock, dt, windV); hidePreview(); $('pinTag').hidden = $('landTag').hidden = true; }
+  } else { if (world && H) world.update(clock, dt, windV, camera, cv.height); hidePreview(); $('pinTag').hidden = $('landTag').hidden = true; }
   updateCamera(dt);
 }
 
@@ -1540,9 +1575,14 @@ drawSpeed();
 // a hole behind the title screen
 setTimeout(() => {
   if (round) return;
-  H = buildHole(HOLES[0], 0);
-  world = buildWorld(scene, H, {number: 1, yards: holeYards(HOLES[0]), face: BDB.faceImg});
-  cam.pos.set(H.tee.x - 60, 40, H.tee.z - 60); cam.look.set(H.pin.x, 0, H.pin.z);
+  const h = 0, th = HOLES[h].theme || 'park';
+  loadScenery(th, renderer).then(() => {
+    if (round) return;
+    H = buildHole(HOLES[h], h); sky.set(th);
+    world = buildWorld(scene, H, {number: 1, yards: holeYards(HOLES[h]), face: BDB.faceImg});
+    cam.pos.set(H.tee.x - 60, 40, H.tee.z - 60); cam.look.set(H.pin.x, 0, H.pin.z); world.blades(RUNGS[gfx.rung].blades);
+    loadGolfers().catch(() => {});      // have them ready for the first tee
+  }).catch(e => console.error(e));
 }, 0);
 function joinFromHash(){
   const code = location.hash.slice(1).toLowerCase();
@@ -1563,8 +1603,9 @@ requestAnimationFrame(frame);
 
 // hook for automated checks
 window.__golf = {
+  draw(){ renderer.render(scene, camera); renderer.getContext().finish(); }, camera, renderer, scene, sky, get world(){ return world; },
   get round(){ return round; }, get H(){ return H; }, get wind(){ return windV; }, get meter(){ return meter; }, get cam(){ return cam; }, get room(){ return room; },
-  canSwing, skipIntro: endIntro,
+  canSwing, skipIntro: endIntro, beginTurn,
   hit(club, power, ang, acc = 0){ if (!canSwing()) return false; const p = active(); meter.power = power; swingNow(p, {club, power, ang, acc}); return true; },
   loadHole: i => loadHole(i), resetShot, tick(sec){ for (let i = 0; i < sec * 30; i++) update(1 / 30, performance.now()); }, tickFine(sec){ for (let i = 0; i < sec * 60; i++) update(1 / 60, performance.now()); }, clearTimers(){ timers = []; }, press, setView, aimAtSpot, skipShot, toggleBoost, preview, aimHelp, turn,
 };

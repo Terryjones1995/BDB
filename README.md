@@ -6,7 +6,7 @@ Play: https://terryjones1995.github.io/BDB/
 
 ## BDB Golf (`/golf`)
 
-18 holes at BDB National, par 72: three par 3s, a mix of par 4s and par 5s, through pines, parkland and seaside links. Low-poly 3D with big-headed golfers. BDB's golfer wears his face.
+18 holes at BDB National, par 72: three par 3s, a mix of par 4s and par 5s, through pines, parkland and seaside links. Realistic 3D: motion-captured swings, golfers in real clothes, path-traced trees, mown turf, mountains and sea. BDB plays in navy with his glasses and beard.
 
 - **Aim:** hold A or D (or the arrows; Shift for tiny turns), drag, or click a spot on the grass or the map to turn to it and get the right club. Q flies to the hole, E to the landing spot, V looks down from above. The keys for the moment are shown on screen and work as buttons.
 - **Power:** the bar is even in distance and marked in yards or feet. Drag it (or hold Z and X) to set your power before you swing; a mark shows what reaches the pin.
@@ -16,7 +16,9 @@ Play: https://terryjones1995.github.io/BDB/
 - **Player stats:** every golfer gets 25 points across Power, Accuracy, Control, Putting and Recovery (1 to 10 each, 5 is average). Power changes distance (driver roughly 215 to 260 yards), Accuracy widens the sweet spot and cuts the curve on mistimed swings, Control slows the swing meter, Putting slows the putting meter and shows more of the putt line, Recovery cuts the distance lost from rough and sand. Presets: Balanced, Big hitter, Sniper, Short game, Grinder.
 - **Modes:** up to four people on one computer, plus BDB at Rec League, Varsity or Tour Pro. Play all 18, the front nine or the back nine. Local rounds save after each hole. Best 18-hole score is kept on this device.
 - **Online:** up to 8 friends, everyone plays the hole at the same time. Each player's swing is sent to the others and replayed with the same wind and stats, so you see their shots fly. The room creator keeps the card and moves everyone on; if they drop, the next player takes over. **Wrap up** gives anyone still playing their strokes plus two. Same WebRTC transport as the other games; `?net=local` for a same-browser test.
-- Code: `terrain.mjs` (holes to land), `ball.mjs` (clubs, flight, bounce, roll, stats), `bot.mjs` (BDB's shot planner), `world.js` and `golfer.js` (three.js), `net.mjs` (rooms). Run `node --test golf/*.test.mjs`.
+- **Graphics:** the camera holds behind the golfer as the ball leaves, chases it with a tracer, and cuts to his reaction on the big moments. Menu > Graphics has Auto, High, Medium and Low. Auto starts where the graphics chip should be comfortable and steps down if frames get slow.
+- Code: `terrain.mjs` (holes to land), `ball.mjs` (clubs, flight, bounce, roll, stats), `bot.mjs` (BDB's shot planner), `scenery.js` (course, sky, water), `golfer.js` (golfers and clubs), `effects.js` (tracer, divots, splashes), `net.mjs` (rooms). Run `node --test golf/*.test.mjs`. Changing the land or the ball physics means bumping the room prefix in `net.mjs`, so friends on different versions don't meet.
+- Art: everything in `golf/assets` is baked by the scripts in [`golf/tools`](golf/tools/README.md). Bodies start from MakeHuman (CC0). The swings use data obtained from mocap.cs.cmu.edu; the database was created with funding from NSF EIA-0196217.
 
 ## Velvet Ace (`/poker`)
 
