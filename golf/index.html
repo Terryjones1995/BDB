@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>BDB Golf · BDB National</title>
+<meta name="description" content="18 holes of 3D golf at BDB National: par 3s, 4s and 5s through pines, parkland and seaside links. Play BDB, pass the mouse around, or invite friends online.">
+<meta property="og:image" content="../assets/face.jpg">
+<link rel="icon" href="../assets/face.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Teko:wght@500;600&family=Figtree:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="../assets/kit.css">
+<link rel="stylesheet" href="style.css?v=1">
+<link rel="modulepreload" href="../chess/vendor/three.module.min.js">
+<script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js"}}</script>
+<script src="../assets/roasts.js"></script>
+<script src="../assets/kit.js"></script>
+</head>
+<body class="k">
+
+<section class="k-splash" id="splash">
+  <div class="k-splash-in">
+    <a class="k-home" href="../">← All games</a>
+    <div class="k-face" aria-hidden="true"></div>
+    <div class="k-eyebrow">BDB National · Par 72</div>
+    <h2>BDB <span>Golf</span></h2>
+    <p>Eighteen holes through the pines, the parkland and the seaside links. BDB says he plays off scratch. He has never once broken 100.</p>
+
+    <div class="setup" id="setup">
+      <div class="k-label">Who's playing</div>
+      <ul class="roster" id="roster"></ul>
+      <div class="k-row">
+        <button type="button" class="k-btn" id="addPlayer">Add player</button>
+        <button type="button" class="k-btn" id="addBot">Add BDB</button>
+      </div>
+      <div class="k-label">Holes</div>
+      <div class="k-seg" id="holesSeg" role="group" aria-label="Holes">
+        <button type="button" data-v="all" aria-pressed="true">All 18</button>
+        <button type="button" data-v="front" aria-pressed="false">Front 9</button>
+        <button type="button" data-v="back" aria-pressed="false">Back 9</button>
+      </div>
+      <div class="k-row go">
+        <button type="button" class="k-btn primary big" id="play">Tee off</button>
+      </div>
+      <div class="k-row">
+        <button type="button" class="k-btn ghost" id="resume" hidden>Resume round</button>
+        <button type="button" class="k-btn ghost" id="online">Play friends online</button>
+      </div>
+    </div>
+
+    <ul class="k-how">
+      <li><b>Aim</b> with A and D (or the arrow keys, or drag with the right mouse button). <b>W and S</b> or the mouse wheel change clubs.</li>
+      <li><b>Swing:</b> press Space or click once to start, again to set power, and a third time on the line for a straight shot. Early pulls left, late pushes right.</li>
+      <li><b>Stats:</b> every player gets 25 points for Power, Accuracy, Control, Putting and Recovery. Go big off the tee and shaky on the greens, or the other way round.</li>
+      <li><b>V</b> looks down the hole. <b>Tab</b> shows the scorecard. Watch the wind.</li>
+    </ul>
+  </div>
+</section>
+
+<div class="k-app">
+  <header class="k-top">
+    <a class="k-home" href="../" aria-label="All games">←<span> All games</span></a>
+    <div class="k-brand">BDB <span>Golf</span></div>
+    <div class="holename" id="holeName"></div>
+    <div class="k-spacer"></div>
+    <button type="button" class="k-pill" id="cardBtn" title="Scorecard (Tab)">Card</button>
+    <button type="button" class="k-pill" id="viewBtn" title="Look down the hole (V)">View</button>
+    <button type="button" class="k-pill" id="wrapBtn" hidden title="Give anyone still playing their score">Wrap up</button>
+    <span class="k-pill best" title="Your best 18-hole score on this device">Best <span class="k-led" id="best">–</span></span>
+    <button type="button" class="k-pill" id="mute" aria-label="Sound">Sound on</button>
+    <button type="button" class="k-pill" id="menuBtn">Menu</button>
+  </header>
+  <main class="k-stage" id="stage">
+    <canvas id="cv"></canvas>
+
+    <div class="k-float plate" id="plate">
+      <div class="num"><small>Hole</small><b id="pHole">1</b></div>
+      <div class="who"><span class="nm" id="pName">You</span><span class="sub" id="pSub">Par 4 · 386 yds · Shot 1</span></div>
+      <div class="tp" id="pToPar">E</div>
+    </div>
+    <ol class="k-float players" id="players" aria-label="Players"></ol>
+
+    <div class="k-float info" id="info">
+      <div class="dist"><b id="iDist">386</b><small id="iUnit">yds to pin</small></div>
+      <div class="wind"><span class="arrow" id="iWindArrow"></span><b id="iWind">5</b><small>mph</small></div>
+      <canvas id="mini" width="180" height="270" aria-label="Hole map"></canvas>
+    </div>
+
+    <div class="k-float turn" id="turn" hidden></div>
+
+    <div class="k-float clubcard" id="clubCard">
+      <button type="button" class="arr" id="clubPrev" aria-label="Longer club">‹</button>
+      <div class="cc"><b id="cName">Driver</b><small id="cCarry">Carry 235 yds</small><span class="lie" id="cLie">Tee box</span></div>
+      <button type="button" class="arr" id="clubNext" aria-label="Shorter club">›</button>
+    </div>
+
+    <div class="k-float meter" id="meter">
+      <div class="bar" id="mBar">
+        <div class="zone"></div><div class="over"></div>
+        <div class="fill" id="mFill"></div>
+        <div class="set" id="mSet" hidden></div>
+        <div class="mark" id="mMark"></div>
+        <span class="pct" id="mPct">0%</span>
+      </div>
+      <div class="hint" id="mHint">Space or click to swing</div>
+    </div>
+
+    <div class="k-float banner" id="banner" hidden><small id="bSmall"></small><b id="bBig"></b><span id="bLine"></span></div>
+
+    <div class="k-float k-say quiet" id="say" aria-live="polite"><span class="av" aria-hidden="true"></span><div class="bub"><span class="tag"></span><span class="txt"></span></div></div>
+
+    <div class="k-float chat" id="chat" hidden>
+      <ul id="chatLog" aria-live="polite"></ul>
+      <div class="quick" id="quick"></div>
+      <form id="chatForm" autocomplete="off"><input id="chatIn" maxlength="120" placeholder="Say something (T)" aria-label="Chat message"></form>
+    </div>
+  </main>
+</div>
+
+<!-- scorecard -->
+<div class="k-modal" id="card" hidden>
+  <div class="k-box wide">
+    <div class="k-eyebrow" id="cardEyebrow">Scorecard</div>
+    <h3 id="cardTitle">BDB National</h3>
+    <div class="tablewrap"><table class="scores" id="cardTable"></table></div>
+    <p id="cardNote"></p>
+    <div class="k-row"><button type="button" class="k-btn primary" id="cardNext">Next hole</button><button type="button" class="k-btn" id="cardClose">Close</button></div>
+  </div>
+</div>
+
+<!-- end of round -->
+<div class="k-modal" id="end" hidden>
+  <div class="k-box wide">
+    <div class="bigav"></div>
+    <div class="k-eyebrow" id="endEyebrow">Final card</div>
+    <h3 id="endTitle"></h3>
+    <p id="endLine"></p>
+    <ol class="podium" id="endList"></ol>
+    <div class="tablewrap"><table class="scores" id="endTable"></table></div>
+    <div class="k-row"><button type="button" class="k-btn primary" id="again">Play again</button><button type="button" class="k-btn" id="toMenu">Main menu</button></div>
+  </div>
+</div>
+
+<!-- menu -->
+<div class="k-modal" id="menu" hidden>
+  <div class="k-box">
+    <div class="k-eyebrow">Paused round</div>
+    <h3>Menu</h3>
+    <p id="menuNote">Your round is saved after every hole.</p>
+    <div class="k-row">
+      <button type="button" class="k-btn primary" id="menuBack">Keep playing</button>
+      <button type="button" class="k-btn" id="menuQuit">Quit to title</button>
+    </div>
+  </div>
+</div>
+
+<!-- online lobby -->
+<div class="k-modal" id="lobby" hidden>
+  <div class="k-box wide">
+    <div class="k-eyebrow">Play friends online</div>
+    <h3 id="lobbyTitle">Your room</h3>
+    <div class="me-row">
+      <label>Your name <input id="myName" maxlength="16" autocomplete="nickname"></label>
+      <div class="swatches" id="mySwatches" role="group" aria-label="Shirt colour"></div>
+      <button type="button" class="build" id="myStats" title="Your stats"></button>
+    </div>
+    <div id="lobbyStart">
+      <p id="lobbyIntro">Make a room and send your friends the link. Up to 8 players, everyone plays the hole at the same time.</p>
+      <div class="k-row"><button type="button" class="k-btn primary" id="makeRoom">Make a room</button><button type="button" class="k-btn" id="lobbyCancel">Back</button></div>
+    </div>
+    <div id="lobbyRoom" hidden>
+      <div class="invite"><input id="inviteLink" readonly aria-label="Invite link"><button type="button" class="k-btn" id="copyLink">Copy link</button></div>
+      <p class="status" id="lobbyStatus">Looking for your friends…</p>
+      <ul class="roster online" id="lobbyPlayers"></ul>
+      <div class="k-seg" id="lobbyHoles" role="group" aria-label="Holes">
+        <button type="button" data-v="all" aria-pressed="true">All 18</button>
+        <button type="button" data-v="front" aria-pressed="false">Front 9</button>
+        <button type="button" data-v="back" aria-pressed="false">Back 9</button>
+      </div>
+      <div class="k-row"><button type="button" class="k-btn primary" id="startOnline">Start round</button><button type="button" class="k-btn" id="leaveRoom">Leave room</button><button type="button" class="k-btn" id="lobbyHide" hidden>Close</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- player card -->
+<div class="k-modal" id="statsModal" hidden>
+  <div class="k-box statsbox">
+    <div class="k-eyebrow">Player card</div>
+    <h3 id="statsTitle">You</h3>
+    <p class="pts">Points left <b id="statsLeft">0</b> of 25</p>
+    <ul class="stats" id="statsList"></ul>
+    <div class="presets" id="statsPresets"></div>
+    <p class="note" id="statsNote"></p>
+    <div class="k-row"><button type="button" class="k-btn primary" id="statsDone">Done</button></div>
+  </div>
+</div>
+
+<div class="loading" id="loading" hidden><div class="spin"></div><span id="loadingTxt">Mowing the fairway…</span></div>
+
+<script type="module" src="game.js?v=1"></script>
+</body>
+</html>

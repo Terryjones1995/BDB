@@ -4,6 +4,16 @@ Games starring BDB. Made for laughs, all roasts are fictional.
 
 Play: https://terryjones1995.github.io/BDB/
 
+## BDB Golf (`/golf`)
+
+18 holes at BDB National, par 72: three par 3s, a mix of par 4s and par 5s, through pines, parkland and seaside links. Low-poly 3D with big-headed golfers. BDB's golfer wears his face.
+
+- **Swing:** aim with A and D (arrows or right-drag), change clubs with W and S or the mouse wheel. Press Space or click to start the meter, again to set power, and a third time on the line. Early pulls and hooks left, late pushes and slices right. Over 100% adds power and risk. Wind, lie, slopes and backspin all count. Water and out of bounds cost a stroke. Putts inside about half a metre are tapped in.
+- **Player stats:** every golfer gets 25 points across Power, Accuracy, Control, Putting and Recovery (1 to 10 each, 5 is average). Power changes distance (driver roughly 215 to 260 yards), Accuracy widens the sweet spot and cuts the curve on mistimed swings, Control slows the swing meter, Putting slows and steadies the putting meter, Recovery cuts the distance lost from rough and sand. Presets: Balanced, Big hitter, Sniper, Short game, Grinder.
+- **Modes:** up to four people on one computer, plus BDB at Rec League, Varsity or Tour Pro. Play all 18, the front nine or the back nine. Local rounds save after each hole. Best 18-hole score is kept on this device.
+- **Online:** up to 8 friends, everyone plays the hole at the same time. Each player's swing is sent to the others and replayed with the same wind and stats, so you see their shots fly. The room creator keeps the card and moves everyone on; if they drop, the next player takes over. **Wrap up** gives anyone still playing their strokes plus two. Same WebRTC transport as the other games; `?net=local` for a same-browser test.
+- Code: `terrain.mjs` (holes to land), `ball.mjs` (clubs, flight, bounce, roll, stats), `bot.mjs` (BDB's shot planner), `world.js` and `golfer.js` (three.js), `net.mjs` (rooms). Run `node --test golf/*.test.mjs`.
+
 ## Velvet Ace (`/poker`)
 
 No-limit Texas Hold’em with $10,000 in play chips for each new player. A single chip balance in this browser pays for bets and wardrobe items. Unbet chips carry over when you leave. Choose a two-to-six-seat offline table with computer opponents or host a private room for two to six people. Choose a preset or type in custom blinds. The last player with chips wins the table.

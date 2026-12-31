@@ -1,0 +1,227 @@
+/* Ball flight, bounce and roll. A fixed 1/120 s step, so the same shot always ends up in the same place.
+   Flight: gravity, air drag, lift from backspin, curve from sidespin, wind. Ground: bounce and roll by surface. */
+import {OB, DEEP, ROUGH, FAIRWAY, FRINGE, GREEN, SAND, WATER, TEE, PATH, heightAt, slopeAt, surfaceAt, treesNear, YD} from './terrain.mjs';
+
+export const DT = 1 / 120;
+export const CUP = .065;              // a bit bigger than a real cup
+export const PUTT_MAX = 6.2;          // m/s at full power with the putter (about 30 m on a flat green)
+export const AERO = {K: .0191, CD: .23, KS: .0042};   // K = air density x ball area / (2 x mass)
+const G = 9.81;
+
+/* speed m/s at 100%, launch angle, backspin (thousand rpm); carry is what it flies in yards on a calm day (filled in below) */
+export const CLUBS = [
+  {id: 'DR', name: 'Driver', speed: 69.1, launch: 11.5, spin: 2.6},
+  {id: '3W', name: '3 Wood', speed: 60.9, launch: 12.5, spin: 3.4},
+  {id: '5W', name: '5 Wood', speed: 56.2, launch: 14, spin: 4.2},
+  {id: '4I', name: '4 Iron', speed: 53.0, launch: 15, spin: 4.8},
+  {id: '5I', name: '5 Iron', speed: 51.1, launch: 16.5, spin: 5.4},
+  {id: '6I', name: '6 Iron', speed: 49.7, launch: 18, spin: 6.1},
+  {id: '7I', name: '7 Iron', speed: 48.5, launch: 20, spin: 6.9},
+  {id: '8I', name: '8 Iron', speed: 46.4, launch: 22.5, spin: 7.8},
+  {id: '9I', name: '9 Iron', speed: 43.6, launch: 25, spin: 8.6},
+  {id: 'PW', name: 'Pitching Wedge', speed: 40.2, launch: 28, spin: 9.3},
+  {id: 'SW', name: 'Sand Wedge', speed: 34.2, launch: 33, spin: 10},
+  {id: 'LW', name: 'Lob Wedge', speed: 28.6, launch: 40, spin: 10.5},
+  {id: 'PT', name: 'Putter', speed: PUTT_MAX, launch: 0, spin: 0, putter: true},
+];
+
+// how each surface treats the ball: bounce, keep (share of speed kept along the ground on impact), roll (slowing, m/s²)
+const GROUND = [];
+GROUND[OB] = {e: .25, keep: .5, roll: 4};
+GROUND[DEEP] = {e: .12, keep: .32, roll: 7.5};
+GROUND[ROUGH] = {e: .18, keep: .45, roll: 5};
+GROUND[FAIRWAY] = {e: .3, keep: .6, roll: 2.5};
+GROUND[FRINGE] = {e: .28, keep: .58, roll: 1.4};
+GROUND[GREEN] = {e: .25, keep: .62, roll: .62};
+GROUND[SAND] = {e: .04, keep: .14, roll: 13};
+GROUND[WATER] = {e: 0, keep: 0, roll: 99};
+GROUND[TEE] = {e: .3, keep: .6, roll: 2.5};
+GROUND[PATH] = {e: .55, keep: .9, roll: .8};
+// how much a lie takes off a full swing
+export const LIE_POWER = [1, .68, .88, 1, .97, 1, .78, 1, 1, .96];
+
+/* Player attributes: 1 to 10 each, 25 points to share. 5 is average.
+   power: ball speed · accuracy: a wider sweet spot and less curve on a mistimed swing · control: a slower swing meter
+   putting: a slower, more forgiving putting meter · recovery: less distance lost from rough, sand and deep grass */
+export const STATS = [
+  {key: 'power', name: 'Power', short: 'PWR', help: 'How far the ball goes'},
+  {key: 'accuracy', name: 'Accuracy', short: 'ACC', help: 'Bigger sweet spot, mistimed shots curve less'},
+  {key: 'control', name: 'Control', short: 'CTL', help: 'Slower swing meter, easier to time'},
+  {key: 'putting', name: 'Putting', short: 'PUT', help: 'Slower putting meter, putts stay on line'},
+  {key: 'recovery', name: 'Recovery', short: 'REC', help: 'Lose less distance from rough and bunkers'},
+];
+export const STAT_BUDGET = 25, STAT_MIN = 1, STAT_MAX = 10;
+export const DEFAULT_STATS = {power: 5, accuracy: 5, control: 5, putting: 5, recovery: 5};
+export function cleanStats(s, budget = true){
+  if (!s || typeof s !== 'object') return {...DEFAULT_STATS};
+  const o = {};
+  let sum = 0;
+  for (const {key} of STATS){ const v = Math.round(Number(s[key])); o[key] = Number.isFinite(v) ? Math.max(STAT_MIN, Math.min(STAT_MAX, v)) : 5; sum += o[key]; }
+  return budget && sum > STAT_BUDGET ? {...DEFAULT_STATS} : o;
+}
+export function mods(st){
+  const s = cleanStats(st, false);
+  return {
+    speed: 1 + (s.power - 5) * .018,
+    curve: 1 + (5 - s.accuracy) * .13,
+    window: .005 + s.accuracy * .0024,
+    meter: 1 + (5 - s.control) * .065,
+    puttMeter: 1 + (5 - s.putting) * .07,
+    puttCurve: 1 + (5 - s.putting) * .14,
+    recovery: Math.max(.2, 1 - (s.recovery - 5) * .13),
+  };
+}
+
+export function windVec(w){ return {x: Math.sin(w.dir) * w.speed, z: Math.cos(w.dir) * w.speed}; }
+
+/* start a shot: aim = angle (radians, 0 = +z; direction is (sin, cos), so positive turns toward +x, which is the player's LEFT),
+   power 0..1.1, acc -1..1 (0 = perfect, negative pulls and hooks left, positive pushes and slices right) */
+export function launch(club, power, aim, acc, lie = FAIRWAY, stats = null){
+  const c = CLUBS[club] || club, m = mods(stats);
+  if (c.putter){
+    const v = PUTT_MAX * power, a = aim - acc * .04 * m.puttCurve;
+    return {vx: Math.sin(a) * v, vy: 0, vz: Math.cos(a) * v, back: 0, side: 0, putt: true};
+  }
+  let lp = LIE_POWER[lie] ?? 1;
+  if (lie === SAND && (c.id === 'SW' || c.id === 'LW')) lp = .94;
+  if (lie === TEE) lp = 1;
+  lp = 1 - (1 - lp) * m.recovery;
+  const v = c.speed * power * lp * m.speed;
+  const la = (c.launch + (lie === SAND ? 4 : lie === DEEP ? 5 : 0)) * Math.PI / 180;
+  const a = aim - acc * .075 * m.curve;
+  const h = Math.cos(la) * v;
+  return {vx: Math.sin(a) * h, vy: Math.sin(la) * v, vz: Math.cos(a) * h, back: c.spin * (lie === ROUGH || lie === DEEP ? .55 : 1), side: acc * 3.6 * m.curve * (power > .3 ? 1 : power / .3)};
+}
+
+/* the ball: {x, y, z, vx, vy, vz, back, side, mode: 'air'|'roll'|'rest', hits: Set} */
+export function newBall(x, z, H){ return {x, y: heightAt(H, x, z), z, vx: 0, vy: 0, vz: 0, back: 0, side: 0, mode: 'rest', hit: -1}; }
+export function strike(b, l){ b.vx = l.vx; b.vy = l.vy; b.vz = l.vz; b.back = l.back; b.side = l.side; b.mode = l.putt ? 'roll' : 'air'; b.hit = -1; b.t = 0; b.bounces = 0; }
+
+const sl = [0, 0];
+/* one step. Returns an event or null: 'land' (first touch), 'bounce', 'tree', 'water', 'ob', 'holed', 'rest' */
+export function step(H, b, wind){
+  if (b.mode === 'rest') return null;
+  b.t += DT;
+  if (b.mode === 'air'){
+    const rx = b.vx - wind.x, ry = b.vy, rz = b.vz - wind.z;
+    const sp = Math.hypot(rx, ry, rz) || 1e-6, hs = Math.hypot(rx, rz) || 1e-6;
+    // lift points up and back from the direction of travel; sidespin pushes sideways
+    const fx = rx / sp, fy = ry / sp, fz = rz / sp;
+    const rgx = -rz / hs, rgz = rx / hs;                       // right of travel, flat (three.js is right-handed: right = forward × up)
+    const lx = -rgz * fy, ly = rgz * fx - rgx * fz, lz = rgx * fy;   // right × forward points up and back
+    // spin ratio sets lift (and a little extra drag); sidespin curves the ball the same way
+    const w = b.back * 1000 * .10472 * .02135, sr = Math.min(.45, w / sp);
+    const cl = Math.min(.32, 1.99 * sr - 3.25 * sr * sr), cd = AERO.CD + .18 * sr;
+    const k = AERO.K * sp;
+    let ax = -k * cd * rx + k * sp * cl * lx + AERO.KS * b.side * sp * rgx;
+    let ay = -G - k * cd * ry + k * sp * cl * ly;
+    let az = -k * cd * rz + k * sp * cl * lz + AERO.KS * b.side * sp * rgz;
+    b.vx += ax * DT; b.vy += ay * DT; b.vz += az * DT;
+    b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT;
+    const dec = Math.exp(-DT / 9); b.back *= dec; b.side *= dec;
+    // trees: the canopy swallows the ball's speed, the trunk bounces it
+    let ev = null;
+    treesNear(H, b.x, b.z, (t, i) => {
+      if (ev || i === b.hit) return;
+      const dx = b.x - t.x, dz = b.z - t.z, d = Math.hypot(dx, dz), y = b.y - t.y;
+      if (t.trunk && d < t.trunk + .03 && y < t.h * .55){
+        const nx = dx / (d || 1), nz = dz / (d || 1), vn = b.vx * nx + b.vz * nz;
+        if (vn < 0){ b.vx -= 1.6 * vn * nx; b.vz -= 1.6 * vn * nz; b.vx *= .5; b.vz *= .5; b.hit = i; ev = 'tree'; }
+        return;
+      }
+      const cy = t.kind === 'palm' ? t.h * .9 : t.kind === 'pine' ? t.h * .55 : t.h * .62, ry2 = t.kind === 'pine' ? t.h * .45 : t.kind === 'palm' ? 1.2 : t.h * .4;
+      const cr = t.kind === 'pine' ? t.r * Math.max(.15, 1 - (y - t.h * .15) / (t.h * .9)) : t.r;
+      if (Math.hypot(d / cr, (y - cy) / ry2) < 1){
+        const k = .28, j = ((i * 7919) % 100) / 100 - .5;
+        const vx = b.vx * k, vz = b.vz * k;
+        b.vx = vx * Math.cos(j) - vz * Math.sin(j); b.vz = vx * Math.sin(j) + vz * Math.cos(j);
+        b.vy = Math.min(b.vy * .3, 1); b.back *= .2; b.side = 0; b.hit = i; ev = 'tree';
+      }
+    });
+    if (ev) return ev;
+    const gy = heightAt(H, b.x, b.z);
+    if (b.y > gy) return null;
+    // touching down
+    const s = surfaceAt(H, b.x, b.z);
+    if (s === WATER){ b.y = gy; b.mode = 'rest'; return 'water'; }
+    if (s === OB){ b.y = gy; b.mode = 'rest'; return 'ob'; }
+    const dcup = Math.hypot(b.x - H.pin.x, b.z - H.pin.z);
+    if (dcup < CUP * 1.3 && Math.hypot(b.vx, b.vy, b.vz) < 11){ b.y = gy; b.mode = 'rest'; b.x = H.pin.x; b.z = H.pin.z; return 'holed'; }
+    slopeAt(H, b.x, b.z, sl);
+    let nx = -sl[0], ny = 1, nz = -sl[1]; const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+    const g = GROUND[s];
+    const vn = b.vx * nx + b.vy * ny + b.vz * nz;
+    let tx = b.vx - vn * nx, ty = b.vy - vn * ny, tz = b.vz - vn * nz;
+    const first = b.bounces === 0;
+    // backspin bites on the first bounce, harder on the green
+    const bite = first ? Math.min(.55, b.back * (s === GREEN ? .06 : s === FAIRWAY || s === FRINGE ? .035 : .015)) : 0;
+    const keep = Math.max(.05, g.keep - bite);
+    tx *= keep; ty *= keep; tz *= keep;
+    b.vx = tx - vn * g.e * nx; b.vy = ty - vn * g.e * ny; b.vz = tz - vn * g.e * nz;
+    b.y = gy + .001; b.back *= .35; b.side *= .3; b.bounces++;
+    if (-vn * g.e < 1.3){ b.mode = 'roll'; b.vy = 0; b.y = gy; }
+    return first ? 'land' : 'bounce';
+  }
+  // rolling along the ground
+  const s = surfaceAt(H, b.x, b.z);
+  const g = GROUND[s];
+  slopeAt(H, b.x, b.z, sl);
+  b.vx -= G * .714 * sl[0] * DT; b.vz -= G * .714 * sl[1] * DT;
+  let sp = Math.hypot(b.vx, b.vz);
+  const dcup = Math.hypot(H.pin.x - b.x, H.pin.z - b.z);
+  if (dcup < CUP * 2.5 && dcup > 1e-4 && sp < 1.6){ b.vx += (H.pin.x - b.x) / dcup * 1.2 * DT; b.vz += (H.pin.z - b.z) / dcup * 1.2 * DT; sp = Math.hypot(b.vx, b.vz); }
+  const ns = Math.max(0, sp - (g.roll + .04 * sp) * DT);
+  if (sp > 0){ b.vx *= ns / sp; b.vz *= ns / sp; }
+  b.x += b.vx * DT; b.z += b.vz * DT; b.y = heightAt(H, b.x, b.z);
+  // trunks stop rolling balls too
+  let ev = null;
+  treesNear(H, b.x, b.z, (t, i) => {
+    if (ev || !t.trunk) return;
+    const dx = b.x - t.x, dz = b.z - t.z, d = Math.hypot(dx, dz);
+    if (d < t.trunk + .03){ const nx = dx / d, nz = dz / d, vn = b.vx * nx + b.vz * nz; if (vn < 0){ b.vx -= 1.5 * vn * nx; b.vz -= 1.5 * vn * nz; ev = 'tree'; } }
+  });
+  const s2 = surfaceAt(H, b.x, b.z);
+  if (s2 === WATER){ b.mode = 'rest'; return 'water'; }
+  if (s2 === OB){ b.mode = 'rest'; return 'ob'; }
+  const d2 = Math.hypot(H.pin.x - b.x, H.pin.z - b.z);
+  if (d2 < CUP && ns < 1.7){ b.mode = 'rest'; b.x = H.pin.x; b.z = H.pin.z; b.y = heightAt(H, b.x, b.z); return 'holed'; }
+  if (ns < .04){
+    const pull = G * .714 * Math.hypot(sl[0], sl[1]);
+    if (pull < g.roll * .85 + .05 || b.t > 40){ b.mode = 'rest'; b.vx = b.vz = 0; return 'rest'; }
+  }
+  if (b.t > 60){ b.mode = 'rest'; b.vx = b.vz = 0; return 'rest'; }
+  return ev;
+}
+
+/* play a whole shot without drawing it. Returns where it stopped and how: {x, y, z, end, carry, path?} */
+export function simulate(H, x, z, l, wind, keepPath = false){
+  const b = newBall(x, z, H);
+  strike(b, l);
+  let carry = null, end = 'rest';
+  const path = keepPath ? [] : null;
+  for (let i = 0; i < 9000; i++){
+    const ev = step(H, b, wind);
+    if (keepPath && i % 4 === 0) path.push(b.x, b.y, b.z);
+    if (ev === 'land' && carry === null) carry = Math.hypot(b.x - x, b.z - z);
+    if (ev === 'water' || ev === 'ob' || ev === 'holed'){ end = ev; if (carry === null) carry = Math.hypot(b.x - x, b.z - z); break; }
+    if (b.mode === 'rest'){ end = 'rest'; break; }
+  }
+  if (carry === null) carry = Math.hypot(b.x - x, b.z - z);
+  return {x: b.x, y: b.y, z: b.z, end, carry, path, lie: surfaceAt(H, b.x, b.z), t: b.t};
+}
+
+// calm-day carry and total for each club on flat ground, in yards (shown on the club card); per player's power too
+const FLAT = {x0: -50, z0: -50, W: 100, H: 600, hgt: new Float32Array(101 * 601), typ: new Uint8Array(100 * 600).fill(FAIRWAY), pin: {x: 1e6, z: 1e6}, treeGrid: new Map(), trees: []};
+const carryCache = new Map();
+export function carries(stats){
+  const key = stats ? cleanStats(stats, false).power : 5;
+  if (carryCache.has(key)) return carryCache.get(key);
+  const out = CLUBS.map(c => {
+    if (c.putter) return {carry: 0, total: Math.round(PUTT_MAX * PUTT_MAX / (2 * GROUND[GREEN].roll) / YD)};
+    const r = simulate(FLAT, 0, 0, launch(c, 1, 0, 0, TEE, {...DEFAULT_STATS, power: key}), {x: 0, z: 0});
+    return {carry: Math.round(r.carry / YD), total: Math.round(Math.hypot(r.x, r.z) / YD)};
+  });
+  carryCache.set(key, out);
+  return out;
+}
+carries(null).forEach((v, i) => { CLUBS[i].carry = v.carry; CLUBS[i].total = v.total; });
