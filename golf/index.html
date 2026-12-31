@@ -10,54 +10,55 @@
 <link rel="icon" href="../assets/face.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Teko:wght@500;600&family=Figtree:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Teko:wght@500;600&family=Figtree:wght@400;600;700;800&family=Caveat:wght@700&display=swap">
 <link rel="stylesheet" href="../assets/kit.css">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <link rel="modulepreload" href="../chess/vendor/three.module.min.js">
 <script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js"}}</script>
 <script src="../assets/roasts.js"></script>
 <script src="../assets/kit.js"></script>
 </head>
-<body class="k">
+<body class="k golf">
 
 <section class="k-splash" id="splash">
   <div class="k-splash-in">
     <a class="k-home" href="../">← All games</a>
-    <div class="k-face" aria-hidden="true"></div>
-    <div class="k-eyebrow">BDB National · Par 72</div>
-    <h2>BDB <span>Golf</span></h2>
-    <p>Eighteen holes through the pines, the parkland and the seaside links. BDB says he plays off scratch. He has never once broken 100.</p>
+    <div class="crest"><span class="k-face" aria-hidden="true"></span><h2>BDB <span>Golf</span></h2></div>
+    <p>Eighteen holes at BDB National, through the parkland, the pines and the seaside links. BDB says he plays off scratch. He has never once broken 100.</p>
 
     <div class="setup" id="setup">
-      <div class="k-label">Who's playing</div>
+      <div class="lab">Who’s playing</div>
       <ul class="roster" id="roster"></ul>
-      <div class="k-row">
-        <button type="button" class="k-btn" id="addPlayer">Add player</button>
-        <button type="button" class="k-btn" id="addBot">Add BDB</button>
+      <div class="adds">
+        <button type="button" id="addPlayer">Add a player</button>
+        <button type="button" id="addBot">Add BDB</button>
       </div>
-      <div class="k-label">Holes</div>
-      <div class="k-seg" id="holesSeg" role="group" aria-label="Holes">
-        <button type="button" data-v="all" aria-pressed="true">All 18</button>
-        <button type="button" data-v="front" aria-pressed="false">Front 9</button>
-        <button type="button" data-v="back" aria-pressed="false">Back 9</button>
+      <div class="holes">
+        <span class="lab">Holes</span>
+        <div class="k-seg" id="holesSeg" role="group" aria-label="Holes">
+          <button type="button" data-v="all" aria-pressed="true">All 18</button>
+          <button type="button" data-v="front" aria-pressed="false">Front 9</button>
+          <button type="button" data-v="back" aria-pressed="false">Back 9</button>
+        </div>
       </div>
-      <div class="k-row go">
+      <div class="go">
         <button type="button" class="k-btn primary big" id="play">Tee off</button>
-      </div>
-      <div class="k-row">
-        <button type="button" class="k-btn ghost" id="resume" hidden>Resume round</button>
-        <button type="button" class="k-btn ghost" id="online">Play friends online</button>
+        <button type="button" class="k-btn" id="online">Play friends online</button>
+        <button type="button" class="k-btn" id="resume" hidden>Resume round</button>
       </div>
     </div>
 
-    <ul class="k-how">
-      <li><b>Aim:</b> hold A or D (or the arrow keys), drag left and right, or click the spot you want to hit. Clicking the map works too.</li>
-      <li><b>Power:</b> drag the bar (or hold Z and X) to pick how hard you hit it. The yards update as you go.</li>
-      <li><b>Swing:</b> press Space (or the Swing button), then press once more on the white line to hit it straight. If you didn’t set the power first, press at the mark on the way up. Esc restarts the swing.</li>
-      <li><b>Look around:</b> Q flies to the hole, E to where your shot lands, V looks down from above.</li>
-      <li><b>In a hurry?</b> Space speeds up the ball after you hit it, Enter skips to the result.</li>
-      <li><b>Stats:</b> every player gets 25 points for Power, Accuracy, Control, Putting and Recovery. Go big off the tee and shaky on the greens, or the other way round.</li>
-    </ul>
+    <details class="how">
+      <summary>How to play</summary>
+      <ul>
+        <li><b>Aim:</b> hold A or D (or the arrow keys), drag left and right, or click the spot you want to hit. Clicking the map works too.</li>
+        <li><b>Power:</b> drag the bar (or hold Z and X) to pick how hard you hit it. The yards update as you go.</li>
+        <li><b>Swing:</b> press Space (or the ball), then press once more on the white line to hit it straight. If you didn’t set the power first, press at the mark on the way up. Esc restarts the swing.</li>
+        <li><b>Look around:</b> Q flies to the hole, E to where your shot lands, V looks down from above.</li>
+        <li><b>In a hurry?</b> Space speeds up the ball after you hit it, Enter skips to the result.</li>
+        <li><b>Stats:</b> every player gets 25 points for Power, Accuracy, Control, Putting and Recovery. Go big off the tee and shaky on the greens, or the other way round.</li>
+      </ul>
+    </details>
   </div>
 </section>
 
@@ -65,27 +66,28 @@
   <header class="k-top">
     <a class="k-home" href="../" aria-label="All games">←<span> All games</span></a>
     <div class="k-brand">BDB <span>Golf</span></div>
-    <div class="holename" id="holeName"></div>
     <div class="k-spacer"></div>
-    <button type="button" class="k-pill" id="cardBtn" title="Scorecard (Tab)">Card</button>
     <button type="button" class="k-pill" id="wrapBtn" hidden title="Give anyone still playing their score">Wrap up</button>
-    <span class="k-pill best" title="Your best 18-hole score on this device">Best <span class="k-led" id="best">-</span></span>
+    <button type="button" class="k-pill" id="cardBtn" title="Scorecard (Tab)">Scorecard</button>
+    <span class="k-pill best" title="Your best 18-hole score on this device">Best <b id="best">-</b></span>
     <button type="button" class="k-pill" id="mute" aria-label="Sound">Sound on</button>
     <button type="button" class="k-pill" id="menuBtn">Menu</button>
   </header>
   <main class="k-stage" id="stage">
     <canvas id="cv"></canvas>
 
-    <div class="k-float plate" id="plate">
-      <div class="num"><small>Hole</small><b id="pHole">1</b></div>
-      <div class="who"><span class="nm" id="pName">You</span><span class="sub" id="pSub">Par 4 · 386 yds · Shot 1</span></div>
-      <div class="tp" id="pToPar">E</div>
+    <!-- the scoreboard by the clubhouse -->
+    <div class="k-float board" id="board">
+      <div class="head"><b id="pHole">1</b><div><strong id="bdName"></strong><span id="bdPar"></span></div></div>
+      <ol id="players" aria-label="Players"></ol>
     </div>
-    <ol class="k-float players" id="players" aria-label="Players"></ol>
 
+    <!-- a page from the yardage book -->
     <div class="k-float info" id="info">
-      <div class="dist"><b id="iDist">386</b><small id="iUnit">yds to pin</small></div>
-      <div class="wind"><span class="arrow" id="iWindArrow"></span><b id="iWind">5</b><small>mph</small></div>
+      <div class="head">
+        <div class="dist"><b id="iDist">386</b><small id="iUnit">yds to pin</small></div>
+        <div class="wind"><span class="arrow" id="iWindArrow"><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 1 18 11h-5v12H7V11H2z"/></svg></span><span><b id="iWind">5</b><small>mph wind</small></span></div>
+      </div>
       <canvas id="mini" width="400" height="600" aria-label="Hole map. Click to aim there."></canvas>
       <div class="views" id="views" role="group" aria-label="Look around">
         <button type="button" data-view="hole" aria-pressed="false"><kbd>Q</kbd>Hole</button>
@@ -101,8 +103,9 @@
 
     <div class="k-float clubcard" id="clubCard">
       <button type="button" class="arr" id="clubPrev" aria-label="Longer club">‹</button>
-      <div class="cc"><b id="cName">Driver</b><small id="cCarry">Carry 235 yds</small><span class="lie" id="cLie">Tee box</span></div>
+      <div class="cc"><span class="pic" id="cPic" aria-hidden="true"></span><div><b id="cName">Driver</b><small id="cCarry">Carry 235 yds</small><span class="lie" id="cLie">Tee box</span></div></div>
       <button type="button" class="arr" id="clubNext" aria-label="Shorter club">›</button>
+      <div class="bag" id="cBag" aria-hidden="true"></div>
     </div>
 
     <div class="k-float meter" id="meter" hidden>
@@ -128,8 +131,9 @@
       <button type="button" id="boostBtn" aria-pressed="false">Speed up <kbd>Space</kbd></button><button type="button" id="skipBtn">Skip <kbd>Enter</kbd></button>
     </div>
 
-    <div class="k-float keys" id="keys" hidden><ul id="keyList"></ul><button type="button" id="keysToggle" title="Show or hide the keys">Keys</button></div>
+    <div class="k-float keys" id="keys" hidden><ul id="keyList"></ul><button type="button" id="keysToggle" title="Show or hide the keys">keys</button></div>
 
+    <div class="k-float plaque" id="plaque" hidden><b id="plNum"></b><div><strong id="plName"></strong><span id="plPar"></span></div></div>
     <div class="k-float banner" id="banner" hidden><small id="bSmall"></small><b id="bBig"></b><span id="bLine"></span></div>
 
     <div class="k-float k-say quiet" id="say" aria-live="polite"><span class="av" aria-hidden="true"></span><div class="bub"><span class="tag"></span><span class="txt"></span></div></div>
@@ -144,9 +148,9 @@
 
 <!-- scorecard -->
 <div class="k-modal" id="card" hidden>
-  <div class="k-box wide">
-    <div class="k-eyebrow" id="cardEyebrow">Scorecard</div>
+  <div class="k-box wide paper">
     <h3 id="cardTitle">BDB National</h3>
+    <div class="when" id="cardEyebrow">Scorecard</div>
     <div class="tablewrap"><table class="scores" id="cardTable"></table></div>
     <p id="cardNote"></p>
     <div class="k-row"><button type="button" class="k-btn primary" id="cardNext">Next hole</button><button type="button" class="k-btn" id="cardClose">Close</button></div>
@@ -155,10 +159,9 @@
 
 <!-- end of round -->
 <div class="k-modal" id="end" hidden>
-  <div class="k-box wide">
-    <div class="bigav"></div>
-    <div class="k-eyebrow" id="endEyebrow">Final card</div>
+  <div class="k-box wide paper">
     <h3 id="endTitle"></h3>
+    <div class="when" id="endEyebrow">Final card</div>
     <p id="endLine"></p>
     <ol class="podium" id="endList"></ol>
     <div class="tablewrap"><table class="scores" id="endTable"></table></div>
@@ -169,10 +172,9 @@
 <!-- menu -->
 <div class="k-modal" id="menu" hidden>
   <div class="k-box">
-    <div class="k-eyebrow">Paused round</div>
-    <h3>Menu</h3>
+        <h3>Menu</h3>
     <p id="menuNote">Your round is saved after every hole.</p>
-    <div class="k-label">Graphics</div>
+    <div class="lab">Graphics</div>
     <div class="k-seg" id="gfxSeg" role="group" aria-label="Graphics">
       <button type="button" data-v="auto" aria-pressed="true">Auto</button>
       <button type="button" data-v="high" aria-pressed="false">High</button>
@@ -189,7 +191,6 @@
 <!-- online lobby -->
 <div class="k-modal" id="lobby" hidden>
   <div class="k-box wide">
-    <div class="k-eyebrow">Play friends online</div>
     <h3 id="lobbyTitle">Your room</h3>
     <div class="me-row">
       <label>Your name <input id="myName" maxlength="16" autocomplete="nickname"></label>
@@ -217,7 +218,6 @@
 <!-- player card -->
 <div class="k-modal" id="statsModal" hidden>
   <div class="k-box statsbox">
-    <div class="k-eyebrow">Player card</div>
     <h3 id="statsTitle">You</h3>
     <p class="pts">Points left <b id="statsLeft">0</b> of 25</p>
     <ul class="stats" id="statsList"></ul>
@@ -229,6 +229,6 @@
 
 <div class="loading" id="loading" hidden><div class="spin"></div><span id="loadingTxt">Mowing the fairway…</span></div>
 
-<script type="module" src="game.js?v=5"></script>
+<script type="module" src="game.js?v=6"></script>
 </body>
 </html>
