@@ -3,7 +3,9 @@
 import * as THREE from 'three';
 
 const base = new URL('./assets/', import.meta.url).href, models = {};
-async function unzip(name){ const r = await fetch(base + name); if (!r.ok) throw new Error('Could not load ' + name); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }
+async function unzip(name){ const r = await fetch(base + name); if (!r.ok) throw new Error('Could not load ' + name); 
+  const b = await r.arrayBuffer(), u = new Uint8Array(b, 0, 2); if (u[0] !== 0x1f || u[1] !== 0x8b) return b;      // some servers unpack .gz files on the way out
+  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }
 function chunk(buf){ const n = new DataView(buf).getUint32(4, true); return {head: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n))), at: 8 + n}; }
 const texture = name => new Promise((ok, no) => new THREE.TextureLoader().load(base + name, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; ok(t); }, undefined, no));
 let loading = null, hairTex = null;
