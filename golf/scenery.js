@@ -204,7 +204,7 @@ if (sa > .22 && sa < .86){   // the lip: turf rolls over the edge and shades the
 if (mS > .001){ vec2 q = vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8) / 2.2; vec3 s = texture2D(tSand, q).rgb * vec3(.90, .87, .80) * (.90 + .24 * n1.r); vec3 sn = texture2D(tSandN, q).xyz * 2. - 1.; gN += vec3(sn.x * .8 + sn.y * -.6, 0., sn.x * -.6 + sn.y * .8) * mS * .75; c = mix(c, s, mS); gGrass *= 1. - mS; }
 gSun *= sh.r; gAO *= mix(.42, 1., sh.g);
 // wet, muddy banks at the water's edge
-float wet = smoothstep(.42, .02, vW.y - uWY) * step(-39., uWY); c = mix(c, c * vec3(.42, .40, .38), wet); gGrass *= 1. - wet;
+float wet = smoothstep(.42, .02, vW.y - uWY) * step(-39., uWY) * smoothstep(.01, .16, B.b); c = mix(c, c * vec3(.42, .40, .38), wet); gGrass *= 1. - wet;
 gAlb = c; diffuseColor.rgb = c;`)
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(gN, 0.)).xyz);')
     .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= gSun;'))
@@ -442,7 +442,7 @@ export function buildWorld(scene, H, opts = {}){
   const pole = new THREE.Group(), pm = std(0xf7f6ef, .3, {transparent: true}), pr = std(0xc22630, .4, {transparent: true}); pole.add(mesh(rod(.014, .011, 2.35, 10), pm, 0, 1.10, 0)); for (const y of [.35, .85, 1.35]) pole.add(mesh(rod(.0145, .0145, .22, 10), pr, 0, y, 0)); pole.position.set(H.pin.x, py, H.pin.z); G.add(pole);
   const ft = flagTexture(opts.number || H.index + 1, opts.face); own.push(ft);
   const fg = new THREE.PlaneGeometry(.78, .52, 18, 6); fg.translate(.39, 0, 0); const fu = {uT: {value: 0}, uW: {value: 1}}, fm = std(0xffffff, .85, {map: ft, side: THREE.DoubleSide, transparent: true});
-  fm.onBeforeCompile = s => { Object.assign(s.uniforms, fu); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT, uW;').replace('#include <beginnormal_vertex>', 'float fk = position.x / .78, fa = position.x * 9. - uT * (4. + uW), fA = .055 * fk * (.4 + uW * .6); vec3 objectNormal = normalize(vec3(-cos(fa) * fA * 9., 0., 1.));').replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.z += sin(fa) * fA; transformed.y -= fk * fk * .16 * (1. - .75 * uW); transformed.x *= 1. - .10 * (1. - uW) * fk;'); };
+  fm.onBeforeCompile = s => { Object.assign(s.uniforms, fu); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT, uW;').replace('#include <beginnormal_vertex>', 'float fk = position.x / .78, fa = position.x * 9. - uT * (4. + uW), fA = .055 * fk * (.4 + uW * .6); vec3 objectNormal = normalize(vec3(-cos(fa) * fA * 9., 0., 1.));').replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.z += sin(fa) * fA; transformed.y -= fk * fk * .16 * (1. - .75 * uW); transformed.x *= 1. - .10 * (1. - uW) * fk;'); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, gl_FrontFacing ? vMapUv : vec2(1. - vMapUv.x, vMapUv.y));'); };
   const flag = new THREE.Mesh(fg, fm); flag.castShadow = true; flag.position.set(H.pin.x, py + 1.98, H.pin.z); G.add(flag);
 
   // around the tee: basketball markers, the hole sign, a bench, a cart on the path
