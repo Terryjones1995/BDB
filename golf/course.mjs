@@ -8,7 +8,7 @@
    theme   park · pine · coast        hills  how rolling the land is (metres)        gap  rough before the tree line (yards) */
 
 export const HOLES = [
-  {name: 'Opening Drive', par: 4, theme: 'park', hills: 2.5,
+  {name: 'Opening Drive', par: 4, theme: 'park', hills: 2.5, gallery: [{line: [-4, 19], l: 9.5, rows: 2}, {line: [-4, 19], l: -11.5, rows: 2}],
     marks: [{k: 'balloon1', s: 1, f: 250, l: -92, up: 50, size: 1.5}, {k: 'balloon2', s: 1, f: 430, l: 96, up: 92, size: 1.4}, {k: 'balloon3', s: 1, f: 520, l: -60, up: 128, size: 1.4}],
     tip: 'Nice easy par 4 to start. BDB has bogeyed it eleven years in a row.',
     path: [[0, 0], [0, 255], [16, 385]], fw: 36,
@@ -60,7 +60,7 @@ export const HOLES = [
     green: {r: 15, tilt: [1, -1.5]},
     water: [{pond: [452, -34, 18, 1.2]}],
     bunkers: [[236, -13, 11, 1.3], [250, 40, 10, 1.2], [392, 26, 12, 1.4], [-14, -18, 8, 1], [-4, 19, 8, 1]]},
-  {name: 'Clubhouse Turn', par: 4, theme: 'park', hills: 2, gallery: true, marks: [{k: 'clubhouse', f: 50}],
+  {name: 'Clubhouse Turn', par: 4, theme: 'park', hills: 2, gallery: [{arc: [-58, 58], r: 8.5, rows: 3}], marks: [{k: 'clubhouse', f: 50}],
     tip: 'Uphill to the clubhouse green. The gallery has seen BDB putt. They came anyway.',
     path: [[0, 0], [0, 400]], fw: 34,
     green: {r: 15, tilt: [0, 2.2], elev: 6},
@@ -116,7 +116,7 @@ export const HOLES = [
     path: [[0, 0], [0, 445]], fw: 28, ocean: {side: 'right', off: 40},
     green: {r: 14, tilt: [1, -1]},
     bunkers: [[262, -18, 11, 1.6], [-14, -17, 8, 1], [-4, 18, 8, 1]]},
-  {name: 'Buzzer Beater', par: 4, theme: 'coast', hills: 2, gallery: true,
+  {name: 'Buzzer Beater', par: 4, theme: 'coast', hills: 2, gallery: [{arc: [-30, 30], r: 9, rows: 3}],
     marks: [{k: 'standr', f: 25, l: -25, turn: .72}, {k: 'standl', f: 25, l: 25, turn: -.72}, {k: 'board', f: 38}, {k: 'bridge', s: 404, l: -13}, {k: 'sailboat', s: 200, l: -190}, {k: 'sailboat', s: 420, l: -150}],
     tip: 'Last hole. Creek in front of the green and the whole gallery watching. No pressure.',
     path: [[0, 0], [-20, 280], [0, 440]], fw: 34, ocean: {side: 'left', off: 58},

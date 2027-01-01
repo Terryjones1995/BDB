@@ -28,7 +28,7 @@ def umbrella(m,x,z,y,cols,r=1.35,h=2.35):
     for i in range(4): chair(m,x+math.sin(i*math.pi/2+.5)*.95,z+math.cos(i*math.pi/2+.5)*.95,y,i*math.pi/2+.5+math.pi)
 def chair(m,x,z,y,ry,col='#f3efe2'):
     with m.push(x,y,z,ry):
-        m.box(-.22,.22,.42,.46,-.22,.22,WOOD,col,cell=3); m.box(-.22,.22,.46,.90,-.24,-.20,WOOD,col,cell=3); [m.box(a-.02,a+.02,0,.42,b-.02,b+.02,WOOD,col,cell=3,skip='tb') for a in(-.19,.19) for b in(-.19,.19)]
+        m.box(-.22,.22,.42,.46,-.22,.22,WOOD,col,cell=3); m.box(-.22,.22,.46,.90,-.24,-.20,WOOD,col,cell=3); [m.box(a-.02,a+.02,0,.42,b-.02,b+.02,WOOD,col,cell=3,skip='tb') for a in(-.19,.19) for b in(-.19,.19)]; m.spot(0,.02,0,0,1)
 def planter(m,x,z,y,r=.34):
     m.push(x,y,z); m.lathe([(.01,.02),(r*.7,.02),(r,.46),(r*1.1,.48),(r*1.1,.54),(r*.9,.54),(r*.9,.48),(.01,.48)],STONE,'#cfc4ae',seg=12); rng=np.random.default_rng(int(abs(x*7+z*13))+1)
     for i in range(26): a=rng.random()*6.28; q=math.sqrt(rng.random())*r*1.05; g=rng.random()<.5; m.ball((math.sin(a)*q,.56+rng.random()*.30*(1.15-q/r),math.cos(a)*q),.09+rng.random()*.05 if g else .045+rng.random()*.03,PLAIN,['#3f7030','#4c8038','#35602a'][rng.integers(0,3)] if g else ['#e8643c','#f2f0e6','#d94f6b','#f0b83c'][rng.integers(0,4)],6,4)
@@ -83,7 +83,7 @@ def clubhouse(roof='#3c4a45',sid='#f0eadb',shut='#21483a'):
     for x in(-3.0,3.0): planter(m,x,19.2,.72)
     for x in(-4.9,4.9): planter(m,x,10.4,.06,.42)
     for x in(-20,20): flagpole(m,x,14.5,0,10.)
-    m.box(-4.2,4.2,-3,.02,19.2,20.4,STONE,'#c6bba6',skip='b'); return m
+    m.box(-4.2,4.2,-3,.02,19.2,20.4,STONE,'#c6bba6',skip='b'); m.floor(-25.4,25.4,-5.2,9.5); m.floor(-16.3,16.3,9,19.4); m.floor(-4.3,4.3,19,20.5); return m
 
 def merlons(m,x0,x1,z,y,t=.45,w=.9,h=.85,axis='x',col='#b5ab9a'):
     n=max(2,int(round((x1-x0)/(w*1.75)))); g=(x1-x0)/(n-.43)
@@ -109,11 +109,12 @@ def castle():
     for x in np.linspace(-1.5,1.5,6): m.rod((x,.0,.9),(x,4.1,.9),.055,METAL,'#2b2e30',6)
     for y in(1.0,2.0,3.0): m.rod((-1.7,y,.9),(1.7,y,.9),.05,METAL,'#2b2e30',6)
     m.box(-1.9,1.9,.08,.34,1.9,14.5,WOOD,'#7a5836'); [m.rod((sx*1.8,5.2,2.1),(sx*1.8,.40,9.0),.05,METAL,'#3a3f42',6) for sx in(-1,1)]; [m.box(sx*1.9-.08,sx*1.9+.08,.34,.54,1.9,14.5,WOOD,'#5f4329',skip='b') for sx in(-1,1)]; m.quad((-1.9,.0,15.7),(1.9,.0,15.7),(1.9,.34,14.5),(-1.9,.34,14.5),WOOD,'#7a5836'); [m.box(sx*1.5-.2,sx*1.5+.2,-4,-.2,zz-.2,zz+.2,WOOD,'#4f3a26',skip='tb') for sx in(-1,1) for zz in(6,10,14)]
+    [m.spot(x,7.2,-.15,0) for x in(-13.4,-8.1,7.3,12.2)]
     with m.push(0,0,-12):                                             # the keep
         m.box(-6,6,-4,14.5,-5,5,STONE,c,skip='b'); m.box(-6.3,6.3,13.9,14.5,-5.3,5.3,STONE,d); merlons(m,-6,6,5.0,14.5); merlons(m,-6,6,-5.0,14.5); merlons(m,-5,5,6.0,14.5,axis='z'); merlons(m,-5,5,-6.0,14.5,axis='z'); m.shade(0,0,6,5,15); rtower(m,-5.2,-4.2,1.7,18.5,'#3b4a6b',c,slits=3,seg=14)
         for x in(-3.6,0,3.6):
             for y in(8.2,11.0): m.window(x,y,5.0,.9,1.5,cols=2,rows=2,trim='#d8d0bf',sill=False)
-    return m
+    m.floor(-2,2,1.5,15.9); m.floor(-20,20,-1.2,1.2); m.floor(-6.5,6.5,-17.5,-6.5); return m
 def boulder(m,x,y,z,r,seed,col='#7d766b',sy=.7):
     rng=np.random.default_rng(seed); k=rng.normal(size=(6,3)); ph=rng.random(6)*6.28; P=[];N=[];S,RR=14,9
     for j in range(RR+1):
@@ -135,7 +136,7 @@ def lighthouse():
         for h,a in((3.4,.3),(7.6,-.4),(11.6,.5)): m.window(math.sin(a)*(R(h)-.06),h,math.cos(a)*(R(h)-.06),.55,1.0,a,cols=2,rows=2)
         m.push(0,0,0,-.6); m.box(-.6,.6,.3,2.6,2.3,3.0,PLAIN,W,skip='nb'); m.box(-.45,.45,.3,2.35,3.0,3.04,WOOD,'#274b63',skip='n'); m.pop(); m.shade(0,0,2.5,2.5,17.5); m.shade(0,0,1.5,1.5,22)
         with m.push(-6.6,-.35,-1.0,.25): m.box(-3.1,3.1,-3,2.9,-2.2,2.2,SIDING,'#f6f3ea',skip='tb'); m.gable(-3.1,3.1,-2.2,2.2,2.9,1.9,SHINGLE,'#a5392d',SIDING,'#f6f3ea',over=.35); [m.window(x,.9,2.2,.95,1.2,shut='#274b63') for x in(-1.8,1.8)]; m.box(-.5,.5,0,2.1,2.2,2.26,WOOD,'#274b63',skip='nb'); chimney(m,1.8,-.3,3.6,5.7,.7,.6); m.window(3.1,.9,0,.95,1.2,math.pi/2); m.window(-3.1,.9,0,.95,1.2,-math.pi/2)
-    return m
+    m.spot(math.sin(.35)*1.85,21.5,math.cos(.35)*1.85,.35); return m
 def clocktower():
     """Clock-In Corner: a brick works clock. The faces are pictures, so the hands can show the real time"""
     m=Model(.9); b='#9a4f38'; t='#d9cfbb'; h=21.
@@ -148,8 +149,8 @@ def clocktower():
         with m.push(0,0,0,i*math.pi/2):
             m.quad((-2.1,h+1.25,2.96),(2.1,h+1.25,2.96),(2.1,h+5.45,2.96),(-2.1,h+5.45,2.96),PICTURE,'#ffffff',cell=2.2,uv=True); [m.box(a,b_,c,d,2.9,3.1,STONE,t,skip='n') for a,b_,c,d in((-2.35,2.35,h+5.45,h+5.75),(-2.35,2.35,h+.95,h+1.25),(-2.35,-2.1,h+1.25,h+5.45),(2.1,2.35,h+1.25,h+5.45))]
             for y in(3.2,9.0,15.2): [m.window(x,y,3.0,.95,2.4,cols=2,rows=3,trim=t) for x in(-1.2,1.2)]
-    with m.push(7.4,0,0): m.box(-4,4,-4,4.6,-3.2,3.2,BRICK,b,skip='tb'); m.gable(-4,4,-3.2,3.2,4.6,2.6,SHINGLE,'#3f4549',BRICK,b); [m.window(x,1.5,3.2,1.5,2.0,cols=3,rows=3,trim=t) for x in(-2.2,0.4)]; m.box(1.9,3.3,0,2.9,3.2,3.26,WOOD,'#274b63',skip='nb')
-    return m
+    with m.push(7.4,0,0): m.box(-4,4,-4,4.6,-3.2,3.2,BRICK,b,skip='tb'); m.gable(-4,4,-3.2,3.2,4.6,2.6,SHINGLE,'#3f4549',BRICK,b); [m.window(x,1.5,3.2,1.5,2.0,cols=3,rows=3,trim=t) for x in(-2.2,0.4)]; m.box(1.9,3.3,0,2.9,3.2,3.26,WOOD,'#274b63',skip='nb'); [m.spot(x,0,z,a) for x,z,a in((2.55,4.3,math.pi),(1.9,5.1,2.6),(1.0,5.5,2.0),(.1,5.6,1.7))]
+    m.floor(-3.6,3.6,-3.6,3.6); m.floor(3.4,11.5,-3.3,3.3); return m
 def stand(w=26.,rows=9):
     """bleachers with a canvas back. people are added in the game. rows start at z=4 and climb toward -z"""
     m=Model(1.2); d=.82; rise=.40; zb=4-rows*d
@@ -158,7 +159,7 @@ def stand(w=26.,rows=9):
     H=.55+rows*rise+1.3; m.quad((w/2,-3,zb-.1),(-w/2,-3,zb-.1),(-w/2,H,zb-.1),(w/2,H,zb-.1),CLOTH,'#0f4a35'); m.quad((-w/2,H-1.2,zb-.06),(w/2,H-1.2,zb-.06),(w/2,H,zb-.06),(-w/2,H,zb-.06),CLOTH,'#f0ebda')
     for sx in(-1,1):
         x=sx*w/2; P=[(x,-3,4),(x,.55,4),(x,H-1.0,zb),(x,-3,zb)]; m.quad(*(P if sx<0 else P[::-1]),CLOTH,'#0f4a35'); m.rod((x,.55,4),(x,1.6,4),.04,METAL,'#dfe3e5',6); m.rod((x,1.55,4),(x,H-.1,zb),.04,METAL,'#dfe3e5',6); m.rod((x,0,zb),(x,H+2.2,zb),.06,METAL,'#dfe3e5',8); m.flag(x,H+2.1,zb,1.1)
-    m.rod((-w/2,1.45,4.02),(w/2,1.45,4.02),.035,METAL,'#dfe3e5',6); [m.rod((x,.5,4.02),(x,1.45,4.02),.03,METAL,'#dfe3e5',5) for x in np.linspace(-w/2,w/2,12)]; m.quad((-w/2,.05,4.05),(w/2,.05,4.05),(w/2,.62,4.05),(-w/2,.62,4.05),CLOTH,'#e8742a'); m.shade(0,(4+zb)/2,w/2,(4-zb)/2*.35,H*.55); m.shade(0,zb+.5,w/2,.6,H); return m
+    m.rod((-w/2,1.45,4.02),(w/2,1.45,4.02),.035,METAL,'#dfe3e5',6); [m.rod((x,.5,4.02),(x,1.45,4.02),.03,METAL,'#dfe3e5',5) for x in np.linspace(-w/2,w/2,12)]; m.quad((-w/2,.05,4.05),(w/2,.05,4.05),(w/2,.62,4.05),(-w/2,.62,4.05),CLOTH,'#e8742a'); m.shade(0,(4+zb)/2,w/2,(4-zb)/2*.35,H*.55); m.shade(0,zb+.5,w/2,.6,H); m.floor(-w/2-.1,w/2+.1,zb-.2,4.2); return m
 def board():
     """leaderboard. the front is a picture drawn by the game"""
     m=Model(1.); m.box(-4.4,4.4,2.2,8.2,-.35,.25,PLAIN,'#0b3d2c',skip='f'); m.quad((-4.4,2.2,.25),(4.4,2.2,.25),(4.4,8.2,.25),(-4.4,8.2,.25),PICTURE,'#ffffff',cell=3,uv=True); [m.box(a,b,c,d,-.45,.42,WOOD,W) for a,b,c,d in((-4.7,4.7,8.2,8.5),(-4.7,4.7,1.9,2.2),(-4.7,-4.4,2.2,8.2),(4.4,4.7,2.2,8.2))]; [m.box(x-.2,x+.2,-3,2.0,-.2,.2,WOOD,W,skip='tb') for x in(-3.6,0,3.6)]; m.gable(-4.7,4.7,-.8,.8,8.5,.9,SHINGLE,'#3c4a45',PLAIN,W,over=.3,th=.1); m.shade(0,0,4.7,.4,9.); return m
@@ -174,12 +175,12 @@ def bridge(L=13.,w=2.6,rise=1.15):
     for a,b in zip(A,A[1:]): m.quad((w/2+.32,arch(a),a),(w/2+.32,arch(b),b),(-w/2-.32,arch(b),b),(-w/2-.32,arch(a),a),STONE,'#8f8676')
     for sx in(-1,1):
         for z in(-L/2-1.2,L/2+1.2): m.box(sx*(w/2+.16)-.36,sx*(w/2+.16)+.36,-3,1.15,z-.36,z+.36,STONE,c,skip='b'); m.ball((sx*(w/2+.16),1.38,z),.27,STONE,'#cfc5b2',10,8)
-    m.shade(0,0,w/2+.3,L/2,.9); return m
+    m.shade(0,0,w/2+.3,L/2,.9); m.spot(.72,1.24,.5,1.35); return m
 def picnic(m,x,z,ry=0):
-    with m.push(x,0,z,ry): m.box(-.9,.9,.72,.77,-.38,.38,WOOD,'#a97c4f'); [m.box(-.9,.9,.42,.46,s_*.72-.13,s_*.72+.13,WOOD,'#a97c4f') for s_ in(-1,1)]; [m.rod((q,.72,s_*.15),(q,0,s_*.78),.035,WOOD,'#8a6238',5) for q in(-.65,.65) for s_ in(-1,1)]; [m.box(q-.03,q+.03,.38,.43,-.8,.8,WOOD,'#8a6238') for q in(-.65,.65)]
+    with m.push(x,0,z,ry): m.box(-.9,.9,.72,.77,-.38,.38,WOOD,'#a97c4f'); [m.box(-.9,.9,.42,.46,s_*.72-.13,s_*.72+.13,WOOD,'#a97c4f') for s_ in(-1,1)]; [m.rod((q,.72,s_*.15),(q,0,s_*.78),.035,WOOD,'#8a6238',5) for q in(-.65,.65) for s_ in(-1,1)]; [m.box(q-.03,q+.03,.38,.43,-.8,.8,WOOD,'#8a6238') for q in(-.65,.65)]; [m.spot(q,.02,s_*.72,math.pi if s_>0 else 0,1) for q in(-.46,.46) for s_ in(-1,1)]
 def pavilion():
     """Break Room: a picnic shelter with a pop machine and a water cooler"""
-    m=Model(.8); m.box(-7,7,-3,.0,-4.5,4.5,STONE,'#c6bba6',skip='b'); wd='#8d6239'
+    m=Model(.8); m.push(0,.07,0); m.box(-7,7,-3,.0,-4.5,4.5,STONE,'#c6bba6',skip='b'); wd='#8d6239'
     for x in(-6.2,-2.1,2.1,6.2):
         for z in(-3.8,3.8): m.box(x-.16,x+.16,0,3.0,z-.16,z+.16,WOOD,wd,skip='tb'); m.box(x-.28,x+.28,0,.7,z-.28,z+.28,STONE,'#a79b88',skip='b'); [m.rod((x+s_*.9,3.0,z),(x,2.2,z),.06,WOOD,wd,5) for s_ in(-1,1) if abs(x+s_*.9)<6.6]
     for z in(-3.8,3.8): m.box(-6.9,6.9,3.0,3.28,z-.14,z+.14,WOOD,wd)
@@ -188,7 +189,7 @@ def pavilion():
     for x in(-2.2,2.2): picnic(m,x,-1.7,.1)
     with m.push(5.2,0,-3.2): m.box(-.55,.55,.06,2.0,-.45,.45,PLAIN,'#c92b2b'); m.quad((-.42,.72,.455),(.20,.72,.455),(.20,1.86,.455),(-.42,1.86,.455),GLASS,'#31424a'); [m.rod((q,1.02+.28*r_,.47),(q,1.16+.28*r_,.47),.05,PLAIN,['#e8742a','#3aa0d8','#f2f0e6','#4caf50'][(k+r_)%4],6) for k,q in enumerate((-.32,-.16,0.,.13)) for r_ in(0,1,2)]; m.quad((-.5,.25,.46),(.5,.25,.46),(.5,.6,.46),(-.5,.6,.46),PLAIN,'#f6f3ea')
     with m.push(-5.3,0,-3.3): m.box(-.18,.18,0,1.0,-.18,.18,PLAIN,'#f2f0e6'); m.lathe([(.01,1.0),(.10,1.02),(.17,1.14),(.17,1.46),(.01,1.5)],GLASS,'#7fb8d8',seg=12)
-    return m
+    m.spot(5.0,0,-2.0,math.pi); m.spot(-4.5,0,-2.7,-2.4); m.spot(-2.6,0,3.0,.3); m.floor(-7.1,7.1,-4.6,4.6); return m
 def buggy():
     m=Model(.6); o='#f07a1e'; k='#1c1e20'
     for sx in(-1,1):
@@ -203,7 +204,7 @@ def pillbox():
     for i in range(8): a=math.pi/8+i*math.pi/4; m.push(0,0,0,a); m.box(-.2,.2,1.35,1.95,4.75,5.55,PLAIN,c,skip='tbn'); m.pop()
     for r_ in range(3):
         for i in range(20-r_): a=-1.15+2.3*(i+.5*(r_%2))/(20-r_); q=7.1-r_*.12; m.push(math.sin(a)*q,.14+r_*.25,math.cos(a)*q,a+rng.normal()*.05); m.T=m.T@np.diag([1.45,1,.9,1]); m.ball((0,0,0),.30,CLOTH,['#c2ae82','#b7a276','#cbb98e'][rng.integers(0,3)],10,6,.46); m.pop()
-    m.rod((2.2,3.6,-1),(2.2,8.2,-1),.05,PLAIN,'#f5f5f0',8); m.flag(2.2,8.1,-1,1.3); m.rod((1.0,1.66,4.2),(1.0,1.9,7.6),.02,METAL,'#c9ced4',6); m.box(.88,1.06,1.82,1.94,7.5,7.66,METAL,'#c9ced4'); m.shade(0,0,5.0,5.0,3.1); return m
+    m.rod((2.2,3.6,-1),(2.2,8.2,-1),.05,PLAIN,'#f5f5f0',8); m.flag(2.2,8.1,-1,1.3); m.rod((1.0,1.66,4.2),(1.0,1.9,7.6),.02,METAL,'#c9ced4',6); m.box(.88,1.06,1.82,1.94,7.5,7.66,METAL,'#c9ced4'); m.shade(0,0,5.0,5.0,3.1); m.floor(-5.4,5.4,-5.4,5.4,1.8); return m
 def mill():
     """windmill body; the sails are their own model so they can turn"""
     m=Model(.8); m.lathe([(5.2,-4),(5.0,1.6)],STONE,'#a79b88',seg=8,smooth=False); m.lathe([(4.7,1.6),(3.1,12.6)],SIDING,'#e9e2d0',seg=8,smooth=False); m.lathe([(5.0,1.6),(4.7,1.6)],STONE,'#cfc5b2',seg=8,smooth=False); R=lambda y:4.7-1.6*(y-1.6)/11.
@@ -214,7 +215,7 @@ def mill():
             a=math.pi/8+i*math.pi/4; r_=R(y+.6)*math.cos(math.pi/8); w_=.95
             if i==0 and y<2: m.push(0,0,0,a); m.box(-.65,.65,1.6,3.9,r_-.3,r_+.12,WOOD,'#7a2f22',skip='nb'); m.pop()
             else: m.window(math.sin(a)*(r_+.05),y,math.cos(a)*(r_+.05),w_,1.25,a,cols=2,rows=2)
-    m.lathe([(3.45,12.6),(3.5,13.0),(2.7,14.9),(1.2,16.1),(.02,16.5)],SHINGLE,'#5b4a3a',seg=16); m.rod((0,13.9,1.5),(0,14.2,4.6),.26,WOOD,'#5f4329',10); m.shade(0,0,3.8,3.8,11); m.shade(0,0,2.6,2.6,15); return m
+    m.lathe([(3.45,12.6),(3.5,13.0),(2.7,14.9),(1.2,16.1),(.02,16.5)],SHINGLE,'#5b4a3a',seg=16); m.rod((0,13.9,1.5),(0,14.2,4.6),.26,WOOD,'#5f4329',10); m.shade(0,0,3.8,3.8,11); m.shade(0,0,2.6,2.6,15); [m.spot(math.sin(a)*5.0,4.75,math.cos(a)*5.0,a) for a in(-.5,.75)]; m.floor(-5,5,-5,5,1.5); return m
 def sails():
     m=Model(1.); m.lathe([(.01,-.3),(.34,-.3),(.34,.3),(.01,.3)],WOOD,'#5f4329',seg=10); m.T=np.eye(4)
     for i in range(4):
@@ -237,7 +238,7 @@ def boathouse():
                 for sx in(-1,1): P=[(sx*wa,ya,za),(sx*wb,yb,zb),(sx*wb*.55,.02,zb),(sx*wa*.55,.02,za)]; m.quad(*(P if sx<0 else P[::-1]),PLAIN,col); m.quad(*[(q[0]*.93,q[1],q[2]) for q in(P[::-1] if sx<0 else P)],WOOD,'#c79a63')
                 m.quad((-wa*.55,.04,za),(-wb*.55,.04,zb),(wb*.55,.04,zb),(wa*.55,.04,za),WOOD,'#b98d57')
             for q in(-1.0,1.0): m.box(-.36,.36,.26,.30,q-.1,q+.1,WOOD,'#c79a63')
-    canoe(1.75,-.56,6.6,.05,'#c8332a'); canoe(-5.0,-.56,10.4,.2,'#2f6f9a'); canoe(-2.6,.13,10.1,1.57,'#e8a23a'); [m.rod((-2.6+i*.3,.12,8.95),(-2.5+i*.3,1.5,9.5),.02,WOOD,'#c79a63',5) for i in range(0)]; m.rod((3.4,.12,10.1),(3.4,2.6,10.1),.05,WOOD,W,6); m.ball((3.4,2.75,10.1),.16,PLAIN,'#fff3c4',8,6); m.shade(0,-6,3.2,2.9,3.9); m.shade(0,3,1.1,6,.3); return m
+    canoe(1.75,-.56,6.6,.05,'#c8332a'); canoe(-5.0,-.56,10.4,.2,'#2f6f9a'); canoe(-2.6,.13,10.1,1.57,'#e8a23a'); [m.rod((-2.6+i*.3,.12,8.95),(-2.5+i*.3,1.5,9.5),.02,WOOD,'#c79a63',5) for i in range(0)]; m.rod((3.4,.12,10.1),(3.4,2.6,10.1),.05,WOOD,W,6); m.ball((3.4,2.75,10.1),.16,PLAIN,'#fff3c4',8,6); m.shade(0,-6,3.2,2.9,3.9); m.shade(0,3,1.1,6,.3); m.spot(-3.7,.12,10.8,0); m.spot(.6,.12,10.5,.2); m.floor(-3.5,3.5,-9.7,-2.9); return m
 def truck():
     """The Long Haul: a rig with BDB's name down the side"""
     m=Model(.9); k='#1c1e20'
@@ -247,7 +248,7 @@ def truck():
     for sx in(-1,1): P=[(sx*1.29,1.35,4.3),(sx*1.29,1.35,-8.1),(sx*1.29,3.85,-8.1),(sx*1.29,3.85,4.3)]; m.quad(*(P if sx>0 else [P[1],P[0],P[3],P[2]]),PICTURE,'#ffffff',cell=3,uv=True); [wheel(sx*1.08,z) for z in(-7.2,-6.0,3.6,4.8,8.1)]; m.rod((sx*.95,1.0,5.5),(sx*.95,4.3,5.5),.09,METAL,'#dfe3e5',8); m.box(sx*1.02-.25,sx*1.02+.25,.45,.95,-3.5,1.5,METAL,'#aeb4b8')
     m.box(-.5,.5,.7,1.1,-8.2,8.4,PLAIN,k); m.box(-1.2,1.2,.75,3.1,5.3,7.3,PLAIN,'#e8742a'); m.box(-1.0,1.0,.75,1.95,7.3,8.9,PLAIN,'#e8742a'); m.quad((-1.05,2.05,7.33),(1.05,2.05,7.33),(1.02,2.95,7.30),(-1.02,2.95,7.30),GLASS,'#26343d'); [m.quad(*((sx*1.21,2.0,z) for z in(0,)),*[] ) if False else None for sx in(1,)]
     for sx in(-1,1): P=[(sx*1.21,2.0,7.1),(sx*1.21,2.0,6.1),(sx*1.21,2.9,6.1),(sx*1.21,2.9,7.05)]; m.quad(*(P if sx>0 else [P[1],P[0],P[3],P[2]]),GLASS,'#26343d'); m.ball((sx*.72,1.2,8.92),.16,GLASS,'#dfe8ee',8,6); m.box(sx*1.05-.28,sx*1.05+.28,.75,1.15,7.5,8.75,PLAIN,'#e8742a')
-    m.quad((-.55,.95,8.92),(.55,.95,8.92),(.55,1.85,8.92),(-.55,1.85,8.92),METAL,'#dfe3e5'); m.box(-1.1,1.1,.45,.75,8.8,9.1,METAL,'#dfe3e5'); m.box(-1.1,1.1,3.1,3.9,5.3,6.6,PLAIN,'#e8742a'); m.shade(0,-2,1.3,6.5,4.); m.shade(0,7,1.2,1.9,3.); return m
+    m.quad((-.55,.95,8.92),(.55,.95,8.92),(.55,1.85,8.92),(-.55,1.85,8.92),METAL,'#dfe3e5'); m.box(-1.1,1.1,.45,.75,8.8,9.1,METAL,'#dfe3e5'); m.box(-1.1,1.1,3.1,3.9,5.3,6.6,PLAIN,'#e8742a'); m.shade(0,-2,1.3,6.5,4.); m.shade(0,7,1.2,1.9,3.); m.spot(2.0,0,6.3,1.2); m.spot(-2.0,0,6.3,-1.2); return m
 def lookout():
     """Pine Alley: a fire tower over the trees"""
     m=Model(1.); h=23.; wd='#8a6a48'; B,T=3.6,1.9
@@ -261,7 +262,7 @@ def lookout():
     m.box(-2.1,2.1,h+.2,h+1.3,-2.1,2.1,SIDING,'#5d6f4e',skip='b')
     for i in range(4):
         with m.push(0,h+1.3,0,i*math.pi/2): m.quad((-1.95,0,2.06),(1.95,0,2.06),(1.95,1.25,2.06),(-1.95,1.25,2.06),GLASS,'#26343d'); [m.box(x-.05,x+.05,0,1.3,2.02,2.14,WOOD,W,skip='n') for x in(-2.05,-.68,.68,2.05)]
-    m.hip(-2.1,2.1,-2.1,2.1,h+2.6,1.7,SHINGLE,'#5b2f24',over=.8,trim='#8a6a48'); m.rod((0,h+4,0),(0,h+6.5,0),.03,METAL,'#3a3f42',5); m.shade(0,0,2.9,2.9,h); [m.shade(sx*2.6,sz*2.6,.16,.16,h*.9) for sx in(-1,1) for sz in(-1,1)]; return m
+    m.hip(-2.1,2.1,-2.1,2.1,h+2.6,1.7,SHINGLE,'#5b2f24',over=.8,trim='#8a6a48'); m.rod((0,h+4,0),(0,h+6.5,0),.03,METAL,'#3a3f42',5); m.shade(0,0,2.9,2.9,h); [m.shade(sx*2.6,sz*2.6,.16,.16,h*.9) for sx in(-1,1) for sz in(-1,1)]; [m.spot(x,h+.2,2.6,0) for x in(-1.3,.9)]; return m
 def hoop():
     """Two Point Oh: regulation rim, irregular size"""
     m=Model(.9); k='#23282c'; m.box(-1.6,1.6,-3,.5,-4.6,-1.6,STONE,'#a79b88',skip='b'); m.rod((0,.4,-3.1),(0,9.2,-3.1),.42,METAL,'#3d5a80',14,.36); m.rod((0,9.0,-3.1),(0,11.6,-.35),.34,METAL,'#3d5a80',12,.28); m.rod((0,7.2,-3.1),(0,10.0,-.4),.14,METAL,'#3d5a80',8)
@@ -273,7 +274,7 @@ def hoop():
         for i in range(N):
             a=2*math.pi*(i+.5*(lv%2))/N; p=(math.sin(a)*r*f0,y0,zc+math.cos(a)*r*f0)
             for s_ in(-.5,.5): b=a+s_*2*math.pi/N; m.rod(p,(math.sin(b)*r*f1,y1,zc+math.cos(b)*r*f1),.035,CLOTH,'#fbf9f2',5)
-    m.shade(0,-.2,5.4,.3,15.4); m.shade(0,-3.1,.4,.4,9.); return m
+    m.shade(0,-.2,5.4,.3,15.4); m.shade(0,-3.1,.4,.4,9.); m.spot(-2.3,0,3.6,math.pi-.5); m.spot(1.7,0,4.4,math.pi+.3); m.spot(3.0,0,2.9,math.pi+.9); m.floor(-1.7,1.7,-4.7,-1.5); return m
 def cabanas():
     """Palm Run: beach huts in a row"""
     m=Model(.7); cols=['#e8643c','#3aa6b9','#f2c14e','#5fb37a','#e07aa0']
@@ -283,7 +284,7 @@ def cabanas():
             with m.push(0,0,-.15,math.pi/2): m.gable(-2.1,1.9,-1.4,1.4,2.7,1.5,SHINGLE,'#f3eddd',SIDING,c,over=.28,th=.1)
             m.box(-.48,.48,.35,2.35,1.4,1.46,WOOD,W,skip='nb'); m.window(0,2.95,1.4,.55,.6,cols=2,rows=1); [m.box(s_*.95-.14,s_*.95+.14,.9,2.1,1.4,1.45,WOOD,W,skip='n') for s_ in(-1,1)]; [m.rod((s_*1.35,.35,2.45),(s_*1.35,2.65,2.45),.06,WOOD,W,6) for s_ in(-1,1)]
     for x in(-6.2,-2.1,2.1,6.2): umbrella(m,x,5.2,0,('#f6f3ea',cols[int(x)%5]),1.5,2.4)
-    return m
+    m.floor(-10.1,10.1,-2,2.7); return m
 def sandcastle():
     """Sand Trap Hill: somebody had time on their hands. Bucket and spade left where they fell"""
     m=Model(.75); S,D,L='#e2c68c','#cfae72','#ecd6a4'; X=np.array([[1,0,0,0],[0,0,-1,0],[0,1,0,0],[0,0,0,1.]])
@@ -310,7 +311,7 @@ def sandcastle():
             a,b=-1+2*i/n,-1+2*(i+1)/n; f=lambda u:(u*1.35,.34*u*u); (xa,za),(xb,zb)=f(a),f(b); lo=lambda u:-1.3+.9*abs(u)**2.4; hi=lambda u:3.1-.35*abs(u)**3
             m.quad((xa,lo(a),za+.10),(xb,lo(b),zb+.10),(xb,hi(b),zb+.10),(xa,hi(a),za+.10),PLAIN,B); m.quad((xb,lo(b),zb-.06),(xa,lo(a),za-.06),(xa,hi(a),za-.06),(xb,hi(b),zb-.06),PLAIN,B); m.quad((xa,hi(a),za+.10),(xb,hi(b),zb+.10),(xb,hi(b),zb-.06),(xa,hi(a),za-.06),PLAIN,'#4a96d6')
         m.shade(0,0,1.2,.25,3.)
-    m.shade(0,0,5.6,4.0,4.4); return m
+    m.shade(0,0,5.6,4.0,4.4); m.spot(1.7,.72,9.5,math.pi+.2); m.spot(2.9,.70,9.5,math.pi+.4); m.floor(-11.4,11.4,-11.4,11.4,3.4); return m
 def balloon(stripes,face=False,gores=24):
     """hot air balloon. y 0 is the bottom of the basket"""
     m=Model(3.); prof=[(.95,5.2),(2.6,7.0),(4.6,9.6),(6.3,12.6),(7.1,15.4),(7.0,18.0),(5.9,20.4),(3.9,22.2),(1.8,23.1),(.02,23.35)]; A=np.linspace(0,2*math.pi,gores+1)

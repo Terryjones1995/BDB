@@ -104,6 +104,8 @@ const sfx = {
   cup(){ blip(700, .08, 'triangle', .14, -300); blip(520, .1, 'triangle', .12, -250, .09); blip(340, .14, 'sine', .12, -150, .2); },
   cheer(n = 1){ hiss(2.2 * n, .35, 1400, 0, .3, .25); hiss(1.8 * n, .25, 700, .1, .4, .3); },
   aww(){ blip(330, .7, 'sawtooth', .025, -120); hiss(1.2, .15, 500, 0, .4, .3); },
+  // a crowd clapping: a few hundred little slaps, thick at first and then thinning out
+  applause(vol = 1){ const a = ac(); if (!a) return; const R = a.sampleRate, L = 2.9, b = a.createBuffer(2, Math.floor(R * L), R); for (let c = 0; c < 2; c++){ const d = b.getChannelData(c); for (let i = 0; i < 300; i++){ const t = L * .92 * Math.random() ** 1.35, n = 120 + Math.random() * 260 | 0, o = Math.floor(t * R), v = (.15 + Math.random() * .5) * Math.min(1, t * 5 + .2) * (1 - t / L); let s = 0; for (let q = 0; q < n * 3 && o + q < d.length; q++){ s = s * .45 + (Math.random() * 2 - 1) * .55; d[o + q] += s * v * Math.exp(-q / n); } } } const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); s.buffer = b; f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = .45; g.gain.value = .55 * vol; s.connect(f).connect(g).connect(a.destination); s.start(a.currentTime + .12); },
   ace(){ [523, 659, 784, 1046, 1318].forEach((f, i) => blip(f, .16, 'square', .045, 0, i * .09)); },
   tick(){ blip(900, .03, 'square', .02); },
   lip(){ blip(900, .05, 'triangle', .1); blip(640, .05, 'triangle', .07, 0, .05); },
@@ -525,6 +527,7 @@ function swingNow(p, sh, fromNet){
     if (lie === SAND) fx.burst('sand', x, y, z, sh.ang, hard); else if (lie === TEE && sh.club <= 2) fx.burst('tee', x, y, z, sh.ang, hard);
     else { fx.burst('turf', x, y, z, sh.ang, hard); if (sh.club > 2 && hard > .3 && lie !== PATH){ const sl = slopeAt(H, x, z, [0, 0]) || [0, 0]; fx.mark(x + Math.sin(sh.ang) * .10, y, z + Math.cos(sh.ang) * .10, sh.ang, .07 + .03 * hard, .13 + .09 * hard, -sl[0], -sl[1]); } } }
   if (putt) sfx.putt(sh.power); else if (sh.club <= 2) sfx.drive(); else sfx.iron();
+  if (p.prev.lie === TEE && world.crowd && world.crowd.heart(H.tee, 32)) later(.55, () => { if (world && world.crowd){ world.crowd.react('clap', .85, H.tee); sfx.applause(.45); } });      // people round the tee
   if (!fromNet && round.mode !== 'online') round.phase = 'flight';
   if (!fromNet){
     cam.mode = putt ? 'putt-watch' : 'flight'; cam.follow = p; cam.holdT = 0; cam.ft = 0; cam.spot = null; cam.stay = putt ? 0 : .35 + .75 * Math.min(1, sh.power * CLUBS[sh.club].carry / 200); cam.view = 'ball';
@@ -595,15 +598,17 @@ function settle(p, how){
     if (round.mode === 'online') round.room.finish(round.hi, MAX_STROKES);
   }
   if (p.lipped && mine && !p.done && how === 'rest') showBanner('', 'Lip out', '', true, 1.4);
-  if (!mine){ if (p.posWait){ const d = p.posWait; p.posWait = null; settleRemote(p, d); } return; }
-  if (round.mode === 'online'){ sendPos(); round.phase = 'landed'; later(1.3, () => { if (round && round.phase === 'landed') round.phase = 'aim'; if (round && !p.done){ meter.stage = 0; beginTurn(); } else refreshUI(); }); return; }
+  if (!mine){ galleryReacts(p, how); if (p.posWait){ const d = p.posWait; p.posWait = null; settleRemote(p, d); } return; }
+  if (round.mode === 'online'){ galleryReacts(p, how); sendPos(); round.phase = 'landed'; later(1.3, () => { if (round && round.phase === 'landed') round.phase = 'aim'; if (round && !p.done){ meter.stage = 0; beginTurn(); } else refreshUI(); }); return; }
+  galleryReacts(p, how);
   round.phase = 'result';
   cam.holdT = 0;
   const mood = reaction(p, how), cut = mood && p.golfer && speedPref < 4 && !boost;
-  if (cut) later(p.done ? 1.05 : 1.1, () => { if (round && round.phase === 'result' && active() === p){ cam.mode = 'react'; cam.who = p; cam.rt = 0; cam.snap = true; p.golfer.react(mood); } });
+  const hero = cut && p.done && mood === 'cheer' && world.crowd && world.crowd.heart(H.pin);      // with a gallery round the green, finish on them
+  if (cut) later(p.done ? 1.05 : 1.1, () => { if (round && round.phase === 'result' && active() === p){ cam.mode = 'react'; cam.who = p; cam.rt = 0; cam.snap = true; cam.hero = hero; cam.turned = false; p.golfer.react(mood); } });
   // rivals enjoy it the other way round; friends only cheer
   if (mood) for (const q of round.players) if (q !== p && q.spot && q.golfer){ const m = q.kind === 'bot' || p.kind === 'bot' ? (mood === 'cheer' ? 'sulk' : 'cheer') : mood === 'cheer' ? 'cheer' : null; if (m) later(.5 + Math.random() * .5, () => { if (q.spot && q.golfer) q.golfer.react(m); }); }
-  later((p.done ? 2.6 : 1.5) + (cut ? p.done ? .5 : 1.3 : 0), () => {
+  later((p.done ? 2.6 : 1.5) + (cut ? p.done ? .5 : 1.3 : 0) + (hero ? 1.9 : 0), () => {
     if (!round || round.mode === 'online' || round.phase !== 'result') return;
     if (round.players.every(q => q.done)) return holeDone();
     round.turn = nextTurn();
@@ -611,6 +616,16 @@ function settle(p, how){
     if (active().kind === 'human' && round.players.filter(q => q.kind === 'human').length > 1) showBanner('', `${active().name.toLowerCase() === 'you' ? 'Your' : active().name + '’s'} shot`, '', false, 1.3);
   });
   refreshUI();
+}
+// what the gallery looks at: a ball on the move, or whoever is about to hit
+function watched(){ const p = round && (round.players.find(q => q.flying) || active()); return p && p.ball ? p.ball : H.pin; }
+// what it makes of a shot
+function galleryReacts(p, how){
+  const C = world && world.crowd; if (!C) return; const d = Math.hypot(p.ball.x - H.pin.x, p.ball.z - H.pin.z), from = p.prev ? Math.hypot(p.prev.x - H.pin.x, p.prev.z - H.pin.z) : 0, putt = p.lastShot && CLUBS[p.lastShot.club].putter, bot = p.kind === 'bot', n = p.strokes - H.par, big = C.folk.length > 50;
+  if (p.done || how === 'holed'){ C.react(n <= 0 ? 'cheer' : 'clap', n < 0 ? 1 : n === 0 ? (bot ? .45 : .8) : .5, H.pin); if (big) sfx.applause(n < 0 ? 1 : .6); }
+  else if (how === 'water' || how === 'ob' || p.lie === SAND){ C.react('groan', .75, p.ball); if (big && near(p)) sfx.aww(); }
+  else if (putt && d < 1.3){ C.react('groan', .7, H.pin); if (big) sfx.aww(); }
+  else if (!putt && p.lie === GREEN && from > 25){ C.react(d < 2.5 ? 'cheer' : 'clap', d < 7 ? .95 : .55, H.pin); if (big) sfx.applause(d < 7 ? .7 : .4); }
 }
 // how the golfer takes it: the camera cuts to him for the good ones and the bad ones
 function reaction(p, how){
@@ -1446,7 +1461,11 @@ function updateCamera(dt){
   } else if (cam.mode === 'react' && cam.who && cam.who.prev && cam.who.golfer){
     // in front of him, easing in
     cam.rt += dt; stage.classList.add('reacting'); const q = cam.who, g0 = q.golfer.root.position, a = q.lastShot ? q.lastShot.ang : q.aim, pt = q.lastShot && CLUBS[q.lastShot.club].putter, ax = Math.sin(a), az = Math.cos(a), r = 3.15 - .22 * Math.min(2, cam.rt), f = pt ? .72 : .97, sd = pt ? .70 : -.24;   // sd: toward the side he faces
-    tP.set(g0.x + (ax * f - az * sd) * r, g0.y + 1.45, g0.z + (az * f + ax * sd) * r); tL.set(g0.x, g0.y + 1.16, g0.z); k = 9;
+    if (cam.hero && cam.rt > 1.7){      // round behind him, looking past at the crowd
+      if (!cam.turned){ cam.turned = cam.snap = true; q.golfer.react('cheer'); } const c = cam.hero, l = Math.hypot(c.x - g0.x, c.z - g0.z) || 1, ux = (c.x - g0.x) / l, uz = (c.z - g0.z) / l, b = 3.9 + .35 * (cam.rt - 1.7), x = g0.x - ux * b - uz * .95, z = g0.z - uz * b + ux * .95;
+      tP.set(x, heightAt(H, x, z) + 1.22, z); tL.set(g0.x + ux * 9, g0.y + 1.72, g0.z + uz * 9); k = 9;
+    } else {
+    tP.set(g0.x + (ax * f - az * sd) * r, g0.y + 1.45, g0.z + (az * f + ax * sd) * r); tL.set(g0.x, g0.y + 1.16, g0.z); k = 9; }
   } else if (cam.follow && (cam.follow.flying || cam.holdT < 1.1) && ['flight', 'putt-watch'].includes(cam.mode)){
     dt *= Math.min(4, rate());
     const f = cam.follow, b = !f.flying && cam.spot || f.ball;      // after a splash, keep watching the water
@@ -1590,12 +1609,12 @@ function update(dt, now){
     const p = active();
     if (p && p.ball && !p.done && (round.phase === 'aim' || round.phase === 'swing')) updatePreview(p); else hidePreview();
     for (const r of [arc, puttLine, rulers]){ r.u.time.value = clock * .55; r.u.res.value.set(cv.clientWidth, cv.clientHeight); }
-    world.update(clock, dt, windV, camera, cv.height);
+    world.update(clock, dt, windV, camera, cv.height, watched());
     hud(); drawKeys();
     drawMini();
-    if (p && world.pole){ const near = p.ball && Math.hypot(p.ball.x - H.pin.x, p.ball.z - H.pin.z) < 6 && CLUBS[p.club].putter; world.flagFade(near ? .35 : 1); }
+    if (p && world.pole){ const near = p.ball && Math.hypot(p.ball.x - H.pin.x, p.ball.z - H.pin.z) < 6 && CLUBS[p.club].putter && cam.mode !== 'react'; world.flagFade(near ? .35 : 1); }
     birdT -= dt; if (birdT < 0){ birdT = 3 + Math.random() * 8; if (H.theme !== 'coast' || Math.random() < .4) sfx.bird(); }
-  } else { if (show && !round && H) runTitle(dt); if (world && H) world.update(clock, dt, windV, camera, cv.height); hidePreview(); $('pinTag').hidden = $('landTag').hidden = true; }
+  } else { if (show && !round && H) runTitle(dt); if (world && H) world.update(clock, dt, windV, camera, cv.height, H.pin); hidePreview(); $('pinTag').hidden = $('landTag').hidden = true; }
   updateCamera(dt);
 }
 

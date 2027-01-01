@@ -8,7 +8,7 @@ EL,AZ=math.radians(40),math.radians(-25); SUN=np.array([math.cos(EL)*math.cos(AZ
 n_=lambda v:np.asarray(v,float)/max(1e-12,np.linalg.norm(v))
 hexc=lambda h:tuple(int(h[i:i+2],16)/255 for i in(1,3,5))
 class Model:
-    def __init__(s,cell=.7): s.V=[];s.N=[];s.C=[];s.M=[];s.F=[];s.U=[]; s.cell=cell; s.T=np.eye(4); s.sh=[]; s.stack=[]; s.flags=[]
+    def __init__(s,cell=.7): s.V=[];s.N=[];s.C=[];s.M=[];s.F=[];s.U=[]; s.cell=cell; s.T=np.eye(4); s.sh=[]; s.stack=[]; s.flags=[]; s.spots=[]; s.floors=[]
     # placing
     def push(s,x=0,y=0,z=0,ry=0,sc=1.): s.stack.append(s.T.copy()); c,q=math.cos(ry),math.sin(ry); m=np.array([[c*sc,0,q*sc,x],[0,sc,0,y],[-q*sc,0,c*sc,z],[0,0,0,1]]); s.T=s.T@m; return s
     def pop(s): s.T=s.stack.pop(); return s
@@ -97,6 +97,12 @@ class Model:
             if sill: s.box(-w/2-.16,w/2+.16,-t-.06,-t,0,.15,PLAIN,trim,skip='n')
             if shut: [s.box(a,b,-.02,h+.02,0,.06,WOOD,shut,skip='n') for a,b in((-w/2-t-.46,-w/2-t-.03),(w/2+t+.03,w/2+t+.46))]
     def flag(s,x,y,z,w=1.5): q=s.T@np.array([x,y,z,1]); s.flags.append([round(float(v),2) for v in(*q[:3],w)])
+    def spot(s,x,y,z,ry=0.,sit=0):
+        """somewhere a spectator can stand or sit, facing ry"""
+        q=s.T@np.array([x,y,z,1]); d=s.T[:3,:3]@np.array([math.sin(ry),0,math.cos(ry)]); s.spots.append([round(float(v),2) for v in(*q[:3],math.atan2(d[0],d[2]))]+[sit])
+    def floor(s,x0,x1,z0,z1,cut=0.):
+        """paving or decking: no grass grows here. cut: corner to take off"""
+        c=cut; P=[(x0+c,z0),(x1-c,z0),(x1,z0+c),(x1,z1-c),(x1-c,z1),(x0+c,z1),(x0,z1-c),(x0,z0+c)] if c else [(x0,z0),(x1,z0),(x1,z1),(x0,z1)]; s.floors.append([[round(float(v),2) for v in(s.T@np.array([x,0,z,1]))[[0,2]]] for x,z in P])
     def shade(s,cx,cz,hx,hz,h): p=[s.T@np.array([cx+a*hx,0,cz+b*hz,1]) for a,b in((-1,-1),(1,-1),(1,1),(-1,1))]; s.sh.append([[round(float(q[0]),2),round(float(q[2]),2)] for q in p]+[round(float(h*np.linalg.norm(s.T[:3,1])+s.T[1,3]),2)])
 def bake(m,ry=0.,rays=40,reach=9.,ground=True,free=False):
     """sun and sky at every corner, for a model that will stand turned by ry"""
@@ -117,5 +123,5 @@ def pack(models,path,extra=None):
     head={};blobs=[];off=0
     for nm,m in models.items():
         V,N,C,M,U=np.array(m.V),np.array(m.N),np.array(m.C),np.array(m.M),np.array(m.U); key=np.c_[np.round(V,3),np.round(N,2),np.round(C,2),M,np.round(m.sun,2),np.round(m.ao,2),np.round(U,3)]; _,ia,inv=np.unique(key,axis=0,return_index=True,return_inverse=True); inv=inv.ravel(); F=inv[np.array(m.F)]; F=F[(F[:,0]!=F[:,1])&(F[:,1]!=F[:,2])&(F[:,0]!=F[:,2])].astype(np.uint32); V,N,C,M,U,su,ao=V[ia],N[ia],C[ia],M[ia],U[ia],m.sun[ia],m.ao[ia]; lo=V.min(0); sc=(V.max(0)-lo).max()/65535; n=len(V)
-        b=[np.c_[np.round((V-lo)/sc),np.zeros(n)].astype(np.uint16).tobytes(),np.c_[np.round(N*127),M].astype(np.int8).tobytes(),np.c_[np.round(np.clip(C,0,1)*255),np.zeros(n)].astype(np.uint8).tobytes(),np.c_[np.round(su*255),np.round(np.clip(ao,0,1)*255),np.round(np.clip(U,0,1)*255)].astype(np.uint8).tobytes(),F.tobytes()]; head[nm]=dict(n=n,i=int(F.size),off=off,lo=[round(float(x),4) for x in lo],sc=float(sc),shade=m.sh,flags=m.flags); [blobs.append(x) for x in b]; off+=sum(len(x) for x in b); print(nm,'corners',n,'triangles',F.size//3)
+        b=[np.c_[np.round((V-lo)/sc),np.zeros(n)].astype(np.uint16).tobytes(),np.c_[np.round(N*127),M].astype(np.int8).tobytes(),np.c_[np.round(np.clip(C,0,1)*255),np.zeros(n)].astype(np.uint8).tobytes(),np.c_[np.round(su*255),np.round(np.clip(ao,0,1)*255),np.round(np.clip(U,0,1)*255)].astype(np.uint8).tobytes(),F.tobytes()]; head[nm]=dict(n=n,i=int(F.size),off=off,lo=[round(float(x),4) for x in lo],sc=float(sc),shade=m.sh,flags=m.flags,spots=m.spots,floors=m.floors); [blobs.append(x) for x in b]; off+=sum(len(x) for x in b); print(nm,'corners',n,'triangles',F.size//3)
     head['_']=extra or {}; j=json.dumps(head,separators=(',',':')).encode(); j+=b' '*(-len(j)%4); raw=struct.pack('<4sI',b'BDBL',len(j))+j+b''.join(blobs); g=gzip.compress(raw,9); open(path,'wb').write(g); print('raw',len(raw)//1024,'KB gz',len(g)//1024,'KB')

@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import {OB, DEEP, ROUGH, FAIRWAY, FRINGE, GREEN, SAND, WATER, TEE, PATH, heightAt, slopeAt, surfaceAt, fbm} from './terrain.mjs';
 import {CUP} from './ball.mjs';
-import {loadMarks, makeMark, paintShade} from './landmarks.js';
+import {loadMarks, makeMark, paintShade, spotsOf} from './landmarks.js';
+import {loadCrowd, gallery, ropes, paintFolk, folkShade, makeCrowd} from './crowd.js';
 
 export function rng(seed){ let s = (seed % 2147483646 + 2147483646) % 2147483646 + 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
@@ -46,7 +47,7 @@ const got = {}, sky_ = th => tex(`sky-${th}.webp`, {mips: false}), trees_ = th =
 export async function loadScenery(theme, renderer, marks){
   maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   if (!atlasInfo){ const r = await fetch(base + 'trees.json'); atlasInfo = await r.json(); }
-  const [fair, rough, green, sand, path, sandN, sky, trees] = await Promise.all([turf('fair'), turf('rough'), turf('green'), turf('sand'), turf('path'), tex('turf-sand-n.webp', {repeat: 1, srgb: false, aniso: 1}), sky_(theme), trees_(theme), loadMarks(marks)]);
+  const [fair, rough, green, sand, path, sandN, sky, trees] = await Promise.all([turf('fair'), turf('rough'), turf('green'), turf('sand'), turf('path'), tex('turf-sand-n.webp', {repeat: 1, srgb: false, aniso: 1}), sky_(theme), trees_(theme), loadMarks(marks), loadCrowd()]);
   Object.assign(got, {fair, rough, green, sand, sandN, path}); got['sky-' + theme] = sky; got['trees-' + theme] = trees;
 }
 export function preload(theme, marks){ sky_(theme).catch(() => {}); trees_(theme).catch(() => {}); loadMarks(marks); }
@@ -139,7 +140,7 @@ function heightTex(H){
   return dataTex(d, w, h, {format: THREE.RedFormat, type: THREE.HalfFloatType});
 }
 // tree shadows and the gloom under the canopy, drawn once from above: r = sunlight, g = open sky
-function shadeTex(H, plants){
+function shadeTex(H, plants, folk){
   const k = Math.min(4, 4000 / H.H, 4000 / H.W), W = Math.round(H.W * k), D = Math.round(H.H * k), mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = D; const x = c.getContext('2d', {willReadFrequently: true}); x.fillStyle = '#fff'; x.fillRect(0, 0, W, D); return x; };
   const s = mk(), a = mk(), info = atlasInfo[H.theme], img = got['trees-' + H.theme].image, sil = {};
   const blob = document.createElement('canvas'); blob.width = blob.height = 64; { const x = blob.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.85)'); g.addColorStop(.45, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
@@ -151,6 +152,7 @@ function shadeTex(H, plants){
     const big = h > 1.4, r = w * (big ? .62 : .5) * k; a.globalAlpha = big ? Math.min(.9, h / 9) : .8; a.drawImage(blob, px - r, pz - r, r * 2, r * 2);
   }
   for (const m of H.marks) if (!/^(balloon|sailboat|lighthouse)/.test(m.k)) paintShade(m.k, m, s, a, ([x, z]) => [(x - H.x0) * k, (z - H.z0) * k], [-SUN.x / SUN.y, -SUN.z / SUN.y]);
+  paintFolk(folk, a, ([x, z]) => [(x - H.x0) * k, (z - H.z0) * k], k);
   const sd = s.getImageData(0, 0, W, D).data, ad = a.getImageData(0, 0, W, D).data, o = new Uint8Array(W * D * 2), q = new Uint8Array(W * D);
   // soften the edges once, for the whole picture (blurring tree by tree takes minutes)
   for (let y = 0, i = 0; y < D; y++) for (let x = 0; x < W; x++, i++) q[i] = (sd[(x ? i - 1 : i) * 4] + 2 * sd[i * 4] + sd[(x < W - 1 ? i + 1 : i) * 4] + 2) >> 2;
@@ -318,7 +320,7 @@ function grassLayer(H, T, count, size, blades, tall, wide){
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: u, side: THREE.DoubleSide, vertexShader: COMMON + `attribute vec4 iR; uniform vec2 uC, uWind; uniform float uTime, uPx; uniform vec4 uBox; uniform sampler2D tM0, tM1, tH, tShade, tNoise; varying vec3 vC;
     void main(){ const float S = ${size.toFixed(1)}; vec2 cell = iR.xy * S, w = cell + floor((uC - cell) / S + .5) * S; float d = distance(w, uC), fade = 1. - smoothstep(S * .34, S * .5, d);
       vec2 uv = (w - uBox.xy) * uBox.zw; vec4 A = texture2D(tM0, uv), B = texture2D(tM1, uv); float mown = max(max(max(A.r, A.b), max(A.a, B.r)), max(B.g, B.b) * 1.1), lg = (1. - smoothstep(.24, .40, mown)) * step(0., min(min(uv.x, uv.y), min(1. - uv.x, 1. - uv.y)));
-      float deep = 1. - smoothstep(.35, .65, B.a); vec4 nz = texture2D(tNoise, w / 23.); float sc = lg * fade * (.45 + .75 * iR.w) * (.65 + .75 * nz.a) * mix(1., mix(2.0, .7, smoothstep(.55, .30, texture2D(tShade, uv).g)), deep);
+      float deep = 1. - smoothstep(.35, .65, B.a); vec4 nz = texture2D(tNoise, w / 23.); float sc = lg * step(.03, texture2D(tShade, uv).g) * fade * (.45 + .75 * iR.w) * (.65 + .75 * nz.a) * mix(1., mix(2.0, .7, smoothstep(.55, .30, texture2D(tShade, uv).g)), deep);
       if (sc < .06){ gl_Position = vec4(2., 2., 2., 1.); return; }
       float b = position.z, a = iR.z * 6.2832 + b * 2.4, h = ${tall.toFixed(3)} * sc * (.62 + .38 * fract(iR.w * 7. + b * .37)), t = position.y; vec2 dir = vec2(cos(a), sin(a)); vec3 p = vec3(w.x, texture2D(tH, (w - uBox.xy + .5) / (1. / uBox.zw + 1.)).r - .012, w.y);
       p.xz += dir * (.012 + .03 * fract(b * .71)) * ${(tall * 6).toFixed(2)}; float lean = .35 + .5 * fract(iR.x * 13. + b * .61); float dist = distance(p, cameraPosition); vec3 to = normalize(cameraPosition - p); vec2 sd = normalize(vec2(-to.z, to.x) + dir * .35);
@@ -424,7 +426,7 @@ function flagTexture(n, face){
 export function buildWorld(scene, H, opts = {}){
   noises();
   const G = new THREE.Group(), own = [], anim = [], K = shared(); scene.add(G);
-  const plants = plantList(H), [m0, m1] = makeMasks(H), T = {m0, m1, h: heightTex(H), shade: shadeTex(H, plants)}; own.push(m0, m1, T.h, T.shade);
+  const folk = gallery(H, spotsOf, rng(H.index * 17 + 5)), feet = folk.filter(p => !p.sit && !p.deck), plants = plantList(H).filter(q => !feet.some(p => Math.abs(p.x - q.x) < 1.1 && Math.abs(p.z - q.z) < 1.1)), [m0, m1] = makeMasks(H), T = {m0, m1, h: heightTex(H), shade: shadeTex(H, plants, folk)}; own.push(m0, m1, T.h, T.shade);
   const mat = groundMaterial(H, T), land = groundMesh(H, mat), outer = outerMesh(H, mat); land.renderOrder = 15; outer.renderOrder = 16; G.add(land, outer);
   const P = plantMeshes(H, plants); G.add(...P.meshes);
   const near = grassLayer(H, T, 9500, 17, 5, .15, .0042), farG = grassLayer(H, T, 9000, 54, 4, .19, .0075); G.add(near.m, farG.m);
@@ -449,6 +451,8 @@ export function buildWorld(scene, H, opts = {}){
   { const lat = H.cartSide * (H.fwHalf + H.gap * .6 + 6), p = H.along(26), x = p.x - p.dz * lat, z = p.z + p.dx * lat; if (surfaceAt(H, x, z) === PATH) at(golfCart(), x, z, Math.atan2(p.dx, p.dz)); }
   // landmarks
   let board = null; for (const m of H.marks){ const o = makeMark(m, {common: COMMON, sky: got['sky-' + H.theme], face: opts.face}); if (!o) continue; G.add(o.group); own.push(...o.own); anim.push((t, dt, wind) => o.update(t, dt, wind)); if (o.rows) board = o.rows; }
+  // the gallery, and the ropes that hold it back
+  const crowd = makeCrowd(folk, COMMON), rope = ropes(H, K.green, K.white); if (crowd){ G.add(crowd.group, crowd.shade = folkShade(crowd.folk, H, Math.atan2(-SUN.x, -SUN.z), 1 / Math.tan(EL))); own.push(...crowd.own); } if (rope) G.add(rope);
   // distance stakes 200, 150 and 100 yards out, and a rake by the greenside bunkers
   for (const [y, c] of [[200, K.green], [150, K.white], [100, K.red]]){ const s = H.len - y * .9144; if (s < 55) continue; const p = H.along(s); for (const q of [-1, 1]){ const o = q * (H.fwHalf + 2.5), x = p.x + p.dz * o, z = p.z - p.dx * o, t = surfaceAt(H, x, z); if (t !== ROUGH && t !== DEEP) continue; const g = new THREE.Group(); g.add(mesh(rounded(.07, .95, .07, .012), K.white, 0, .46, 0), mesh(rounded(.075, .20, .075, .012), c, 0, .82, 0)); at(g, x, z, hd); } }
   { const r = rng(H.index + 3); let n = 0; for (let i = 0; i < 400 && n < 3; i++){ const a = r() * 6.28, q = H.greenR + 3 + r() * 14, x = H.pin.x + Math.cos(a) * q, z = H.pin.z + Math.sin(a) * q; if (surfaceAt(H, x, z) === ROUGH && surfaceAt(H, x + Math.cos(a + 2.6) * 1.8, z + Math.sin(a + 2.6) * 1.8) === SAND){ at(rake(), x, z, r() * 3); n++; i += 40; } } }
@@ -465,11 +469,12 @@ export function buildWorld(scene, H, opts = {}){
 
   let gust = 0;
   return {
-    blades(k){ for (const [g, n] of [[near, 9500], [farG, 9000]]){ g.m.geometry.instanceCount = Math.round(n * k); g.m.visible = k > 0; } },      // how much of the grass to draw
+    crowd, blades(k){ if (crowd) crowd.density(Math.min(1, .3 + .7 * k)); for (const [g, n] of [[near, 9500], [farG, 9000]]){ g.m.geometry.instanceCount = Math.round(n * k); g.m.visible = k > 0; } },      // how much of the grass to draw
     leaders(rows){ if (board) board(rows); },      // who is winning, for the board by the last green
     group: G, flag, pole, arrows, plants, water: water && water.m, grass: [near.m, farG.m], 
     flagFade(o){ pm.opacity = pr.opacity = fm.opacity = o; },      // so the flagstick never hides the putt
-    update(t, dt, wind, cam, px = 1000){
+    update(t, dt, wind, cam, px = 1000, ball = null){
+      if (crowd && cam) crowd.update(t, dt, cam, px, ball);
       const w = Math.min(1, Math.hypot(wind.x, wind.z) / 5); gust += dt; fu.uT.value = t; fu.uW.value = w; flag.rotation.y = Math.atan2(-wind.z, wind.x) + Math.sin(gust * .7) * .10;
       P.u.uTime.value = t; P.u.uWind.value = w; if (water) water.u.uTime.value = t;
       if (cam){ const e = cam.matrixWorld.elements, fx = -e[8], fz = -e[10], l = Math.hypot(fx, fz) || 1; for (const g of [near, farG]){ g.u.uC.value.set(cam.position.x + fx / l * g.size * .36, cam.position.z + fz / l * g.size * .36); g.u.uTime.value = t; g.u.uWind.value.set(wind.x, wind.z).multiplyScalar(.2); g.u.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(300, px); } }

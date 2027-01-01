@@ -4,15 +4,16 @@ import * as THREE from 'three';
 
 const base = new URL('./assets/', import.meta.url).href, files = new Map();
 async function load(k){
-  const r = await fetch(`${base}mark-${k}.gz?v=1`); if (!r.ok) throw new Error('Could not load ' + k); let b = await r.arrayBuffer(); const u = new Uint8Array(b, 0, 2);
+  const r = await fetch(`${base}mark-${k}.gz?v=3`); if (!r.ok) throw new Error('Could not load ' + k); let b = await r.arrayBuffer(); const u = new Uint8Array(b, 0, 2);
   if (u[0] === 0x1f && u[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();      // some servers unpack .gz files on the way out
   const n = new DataView(b).getUint32(4, true), m = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n)))[k]; let o = 8 + n + m.off; const take = (C, c) => { const a = new C(b.slice(o, o + c * C.BYTES_PER_ELEMENT)); o += c * C.BYTES_PER_ELEMENT; return a; };
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(take(Uint16Array, m.n * 4), 4, true)); g.setAttribute('aN', new THREE.BufferAttribute(take(Int8Array, m.n * 4), 4, true)); g.setAttribute('aC', new THREE.BufferAttribute(take(Uint8Array, m.n * 4), 4, true)); g.setAttribute('aB', new THREE.BufferAttribute(take(Uint8Array, m.n * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(take(Uint32Array, m.i), 1)); g.userData.keep = true;
-  return {g, lo: new THREE.Vector3(...m.lo), sc: m.sc * 65535, shade: m.shade, flags: m.flags || []};
+  return {g, lo: new THREE.Vector3(...m.lo), sc: m.sc * 65535, shade: m.shade, flags: m.flags || [], spots: m.spots || [], floors: m.floors || []};
 }
 // a hole still opens if one of its landmarks can't be fetched
 export function loadMarks(marks){ return Promise.all([...new Set((marks || []).flatMap(m => m.k === 'mill' ? ['mill', 'sails'] : [m.k]))].map(k => { if (!files.has(k)) files.set(k, load(k).then(m => { models[k] = m; }).catch(e => { files.delete(k); console.warn(e); })); return files.get(k); })); }
 const models = {};
+export const spotsOf = k => models[k] && models[k].spots;      // where people can stand or sit: [x, y, z, facing, seated]
 
 const VS = `attribute vec4 aN, aC, aB; uniform vec3 uLo; uniform float uSc; varying vec3 vO, vL, vW, vN, vC; varying vec4 vB; varying float vM;
 void main(){ vO = position * uSc + uLo; vL = normalize(aN.xyz); vN = normalize(mat3(modelMatrix) * vL); vM = floor(aN.w * 127. + .5); vC = pow(aC.rgb, vec3(2.2)); vB = aB; vec4 w = modelMatrix * vec4(vO, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
@@ -76,6 +77,8 @@ export function makeMark(m, ctx){
 export function paintShade(k, place, x, a, map, drop){
   const M = models[k]; if (!M) return;
   const c = Math.cos(place.ry), s = Math.sin(place.ry), hull = P => { P = P.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]); const cr = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]), half = L => { const r = []; for (const p of L){ while (r.length > 1 && cr(r[r.length - 2], r[r.length - 1], p) <= 0) r.pop(); r.push(p); } r.pop(); return r; }; return half(P).concat(half(P.reverse())); };
+  // no light and no grass under paving and decks
+  a.fillStyle = '#000'; a.globalAlpha = 1; for (const q of M.floors){ a.beginPath(); q.map(([u, v]) => map([place.x + c * u + s * v, place.z - s * u + c * v])).forEach((p, i) => i ? a.lineTo(...p) : a.moveTo(...p)); a.closePath(); a.fill(); }
   for (const q of M.shade){ const h = q[4], base = q.slice(0, 4).map(([u, v]) => [place.x + c * u + s * v, place.z - s * u + c * v]), P = hull(base.concat(base.map(([X, Z]) => [X + drop[0] * h, Z + drop[1] * h]))).map(map); x.globalAlpha = .9; x.fillStyle = '#000'; x.beginPath(); P.forEach((p, i) => i ? x.lineTo(...p) : x.moveTo(...p)); x.closePath(); x.fill();
     a.save(); a.globalAlpha = .55; a.fillStyle = '#000'; a.shadowColor = '#000'; a.shadowBlur = 14; a.beginPath(); base.map(map).forEach((p, i) => i ? a.lineTo(...p) : a.moveTo(...p)); a.closePath(); a.fill(); a.restore(); }
 }
