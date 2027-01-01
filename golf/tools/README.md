@@ -4,8 +4,9 @@ Nothing here runs in the browser. These scripts bake the pictures and models in 
 
 | Script | Makes |
 | --- | --- |
-| `tree.py`, `spr.py`, `bl_util.py` | Grows the trees and shrubs and path-traces them from three sides, lit by the same sun as the game |
-| `pack.py` | Packs those into `trees-*.webp` and `trees.json` |
+| `tree2.py`, `spr2.py`, `run_trees.sh` | Grows the trees from photographed twigs and bark and path-traces them from three sides, lit by the same sun as the game |
+| `tree.py`, `spr.py`, `bl_util.py` | The palms, shrubs, flowers, reeds and long grass, the same way |
+| `pack5.py` | Packs those into `trees-*.webp` and `trees.json` |
 | `sky.c`, `run_sky.sh`, `pack4.py` | Ray-marches the sky and mountains into `sky-*.webp`, and two strips of clouds on their own into `clouds-*.webp` so they can drift |
 | `ceil.py` | The sheet of low grey cloud, `ceiling.webp` |
 | `turf3.py`, `litter.py`, `pack3.py` | Path-traces millions of blades of grass, and the needles and leaves under the trees, into `turf-fair`, `turf-rough`, `turf-green`, `turf-litter` and the clumps in `turf-cards` |
@@ -24,5 +25,6 @@ Nothing here runs in the browser. These scripts bake the pictures and models in 
 
 - Bodies: [MakeHuman](http://www.makehumancommunity.org) base mesh, targets and rig weights, released CC0. Only the base mesh is used (its own body suit is the cloth the gallery's clothes are cut from). The clothes, shoes, hair and skin are made here.
 - Swings: the CMU Graphics Lab motion capture database, subject 64. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+- Leaves and bark on the trees: twig pictures from [ez-tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck (MIT). Oak and willow bark from [Poly Haven](https://polyhaven.com) (CC0), birch and pine bark from [Texture Can](https://www.texturecan.com) (CC0).
 - Rock on the cliffs (`rock.webp`, `rock-n.webp`): Rock Face 03 from [Poly Haven](https://polyhaven.com), CC0.
 - Everything else (trees, turf, skies, mountains, clubs, clothes, landmarks) is original.

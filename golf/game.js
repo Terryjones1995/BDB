@@ -104,6 +104,22 @@ function airLoop(){
   const line = (type, f, q) => { const s = a.createBufferSource(), fl = a.createBiquadFilter(), g = a.createGain(); s.buffer = b; s.loop = true; s.loopEnd = 2.75; s.playbackRate.value = type === 'lowpass' ? .5 : 1; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl).connect(g).connect(a.destination); s.start(0, Math.random() * 2); return {fl, g}; };
   return airs = {rain: line('highpass', 1700, .3), low: line('bandpass', 620, .5), wind: line('lowpass', 340, 2.2), t: 0};
 }
+/* the sound of the strike: a few ringing tones that die at once, a burst of noise, whatever the club digs up, and for the driver a slap back off the trees */
+const HITS = {
+  drive: {ring: [[1510, .55, .050], [2680, .80, .042], [3950, .62, .034], [5630, .40, .024], [7480, .22, .016], [318, .55, .030], [158, .95, .050]], crack: [1.25, .0048, .75], dig: [0, .05, .1], echo: .20, len: .75},
+  iron: {ring: [[2870, .34, .016], [4730, .46, .012], [6950, .30, .008], [236, .62, .028], [112, .95, .042]], crack: [1.1, .0040, .85], dig: [.42, .060, .10], echo: .09, len: .55},
+  thick: {ring: [[2100, .10, .010], [205, .60, .034], [96, 1.0, .055]], crack: [.45, .0060, .40], dig: [.95, .115, .24], echo: .04, len: .5},
+  sand: {ring: [[170, .55, .030], [84, .80, .050]], crack: [.35, .0060, .45], dig: [1.10, .150, .55], echo: .03, len: .55},
+  putt: {ring: [[1180, .55, .024], [2410, .30, .014], [430, .42, .026], [3900, .12, .008]], crack: [.28, .0022, .6], dig: [0, .02, .1], echo: 0, len: .18},
+};
+const hitBufs = {};
+function strikeSound(kind, vol, pitch = 1){
+  const a = ac(); if (!a) return; let b = hitBufs[kind];
+  if (!b){ const H_ = HITS[kind], R = a.sampleRate, n = Math.floor(R * H_.len), d = new Float32Array(n); let lo = 0, last = 0; for (let i = 0; i < n; i++){ const t = i / R, at = Math.min(1, t / .0004); let v = 0; for (const [f, g, dec] of H_.ring) v += g * Math.sin(6.2832 * f * t) * Math.exp(-t / dec); const w = Math.random() * 2 - 1, hp = w - last; last = w; v += H_.crack[0] * Math.exp(-t / H_.crack[1]) * (w * (1 - H_.crack[2]) + hp * H_.crack[2] * .7); lo += (w - lo) * H_.dig[2]; v += H_.dig[0] * Math.exp(-t / H_.dig[1]) * Math.min(1, t / .004) * lo * 1.9; d[i] = v * at; }
+    if (H_.echo){ let q = 0; const src = d.slice(); for (const [dt, g] of [[.083, 1], [.137, .7], [.229, .45], [.331, .25]]){ const o = Math.floor(dt * R); q = 0; for (let i = 0; i + o < n; i++){ q += (src[i] - q) * .22; d[i + o] += q * H_.echo * g * 2; } } }
+    let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); for (let i = 0; i < n; i++) d[i] = Math.tanh(d[i] / m * 1.5) * .8 * Math.min(1, (n - i) / (R * .03)); b = hitBufs[kind] = a.createBuffer(1, n, R); b.getChannelData(0).set(d); }
+  const s = a.createBufferSource(), g = a.createGain(); s.buffer = b; s.playbackRate.value = pitch; g.gain.value = vol; s.connect(g).connect(a.destination); s.start();
+}
 const sfx = {
   air(rain, wind, dt){
     if (BDB.sfx.muted || document.hidden){ if (airs) for (const k of ['rain', 'low', 'wind']) airs[k].g.gain.value = 0; return; } const want = rain > .02 || wind > 4; if (!airs && (!want || !actx)) return; const q = airLoop(); if (!q) return; q.t += dt;
@@ -111,9 +127,10 @@ const sfx = {
   },
   thunder(near){ const a = ac(); if (!a) return; const R = a.sampleRate, L = 3.6 + (1 - near) * 2, b = a.createBuffer(1, Math.floor(R * L), R), d = b.getChannelData(0), rolls = Array.from({length: 7}, (_, i) => [i * .32 + Math.random() * .5, .3 + Math.random() * .8]); let lp = 0, l2 = 0; for (let i = 0; i < d.length; i++){ const t = i / R; let e = Math.exp(-t * 7) * 1.6 * near; for (const [s, v] of rolls) if (t > s) e += v * Math.exp(-(t - s) * 2.3); const c = .012 + .22 * near * Math.exp(-t * 5); lp += ((Math.random() * 2 - 1) - lp) * c; l2 += (lp - l2) * .4; d[i] = l2 * e * Math.min(1, (L - t) * 1.2) * 5; } const s = a.createBufferSource(), g = a.createGain(); s.buffer = b; g.gain.value = .25 + .45 * near; s.connect(g).connect(a.destination); s.start(); },
   whoosh(){ hiss(.25, .25, 900, 0, .6, .5); },
-  drive(){ blip(180, .12, 'sine', .35, -90); hiss(.08, .6, 3000); blip(1600, .05, 'triangle', .1); },
-  iron(){ hiss(.06, .5, 4200, 0, 2); blip(2400, .04, 'triangle', .12); blip(220, .08, 'sine', .2, -80); },
-  putt(p){ blip(1200 - p * 300, .06, 'triangle', .16); hiss(.04, .25, 2600); },
+  // club on ball, and what was under the ball. how hard, 0 to 1
+  drive(k = 1){ strikeSound('drive', .30 + .55 * k, .97 + Math.random() * .06); },
+  iron(k = 1, lie = FAIRWAY){ strikeSound(lie === SAND ? 'sand' : lie === ROUGH || lie === DEEP ? 'thick' : 'iron', .26 + .52 * k, .95 + Math.random() * .1); },
+  putt(p){ strikeSound('putt', .22 + .4 * Math.min(1, p), 1.04 - .08 * p); },
   land(v){ blip(140, .08, 'sine', Math.min(.2, .04 + v * .01), -50); },
   tree(){ hiss(.35, .35, 1800, 0, .5); blip(300, .05, 'square', .04); },
   splash(){ hiss(.6, .55, 800); hiss(.35, .35, 260, .05); },
@@ -594,7 +611,7 @@ function swingNow(p, sh, fromNet){
   if (!putt && near(p)){ const {x, z, lie} = p.prev, y = heightAt(H, x, z), hard = Math.min(1, sh.power);
     if (lie === SAND) fx.burst('sand', x, y, z, sh.ang, hard); else if (lie === TEE && sh.club <= 2) fx.burst('tee', x, y, z, sh.ang, hard);
     else { fx.burst('turf', x, y, z, sh.ang, hard); if (sh.club > 2 && hard > .3 && lie !== PATH){ const sl = slopeAt(H, x, z, [0, 0]) || [0, 0]; fx.mark(x + Math.sin(sh.ang) * .10, y, z + Math.cos(sh.ang) * .10, sh.ang, .07 + .03 * hard, .13 + .09 * hard, -sl[0], -sl[1]); } } }
-  if (putt) sfx.putt(sh.power); else if (sh.club <= 2) sfx.drive(); else sfx.iron();
+  { const k = Math.min(1, sh.power); if (putt) sfx.putt(sh.power); else if (sh.club <= 2 && p.prev.lie !== ROUGH && p.prev.lie !== DEEP && p.prev.lie !== SAND) sfx.drive(k); else sfx.iron(k, p.prev.lie); }
   if (p.prev.lie === TEE && world.crowd && world.crowd.heart(H.tee, 32)) later(.55, () => { if (world && world.crowd){ world.crowd.react('clap', .85, H.tee); sfx.applause(.45); } });      // people round the tee
   if (!fromNet && round.mode !== 'online') round.phase = 'flight';
   if (!fromNet){
@@ -1682,6 +1699,7 @@ function frame(now){
   if (window.__golfHold){ requestAnimationFrame(frame); return; }   // automated checks draw when they want to
   watchSpeed(raw);
   update(Math.min(.05, raw), now);
+  if (world && world.mirror) world.mirror.render(renderer, scene, camera);
   film.render(scene, camera, clock);
   requestAnimationFrame(frame);
 }
@@ -1766,7 +1784,7 @@ requestAnimationFrame(frame);
 
 // hook for automated checks
 window.__golf = {
-  draw(){ film.render(scene, camera, clock); renderer.getContext().finish(); }, film, camera, renderer, scene, sky, get world(){ return world; },
+  draw(){ if (world && world.mirror) world.mirror.render(renderer, scene, camera); film.render(scene, camera, clock); renderer.getContext().finish(); }, film, camera, renderer, scene, sky, get world(){ return world; },
   get round(){ return round; }, get show(){ return show; }, get H(){ return H; }, get wind(){ return windV; }, get meter(){ return meter; }, get cam(){ return cam; }, get room(){ return room; },
   canSwing, skipIntro: endIntro, beginTurn, setRung, weather,
   hit(club, power, ang, acc = 0){ if (!canSwing()) return false; const p = active(); meter.power = power; swingNow(p, {club, power, ang, acc}); return true; },

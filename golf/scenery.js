@@ -28,7 +28,7 @@ const COMMON = `
 ` + LIGHT, PICTURE = COMMON + SKY;      // PICTURE has the sky in it too, for fragment shaders
 
 /* ---------------- pictures ---------------- */
-const base = new URL('./assets/', import.meta.url).href, loader = new THREE.TextureLoader(), cache = new Map(), VER = '?v=13';      // raise VER when the pictures change
+const base = new URL('./assets/', import.meta.url).href, loader = new THREE.TextureLoader(), cache = new Map(), VER = '?v=14';      // raise VER when the pictures change
 let maxAniso = 4, atlasInfo = null;
 function tex(name, o = {}){
   if (!cache.has(name)) cache.set(name, new Promise((ok, no) => loader.load(base + name + VER, t => {
@@ -105,7 +105,7 @@ export function makeSky(scene, renderer){
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.; }`}));
-  dome.frustumCulled = false; dome.renderOrder = 40; scene.add(dome);
+  dome.frustumCulled = false; dome.renderOrder = 40; scene.add(dome); for (const o of [dome, hemi, sun]) o.layers.enable(MIRROR);
   // reflections for metal, leather and glasses: the sky over turf
   function environment(theme){
     const key = theme + [WX.uWx.value.x, WX.uWx.value.y, WX.uWx.value.z, WX.uWy.value.y].map(v => v.toFixed(1)).join(); if (envs.key === key) return envs.now; if (envs.now) envs.now.dispose();
@@ -115,7 +115,7 @@ export function makeSky(scene, renderer){
   const blue = new THREE.Color(.42, .575, .84), dull = new THREE.Color(.62, .665, .73), turf0 = new THREE.Color(.13, .17, .07);
   return {hemi, sun, dome,
     // daylight for the golfers and everything made of ordinary materials. w: the weather right now, shade: what a passing cloud leaves of the sun
-    light(w, shade, flash = 0){ sun.intensity = SUN_I * w.sun * shade; sun.castShadow = w.sun * shade > .06; hemi.color.copy(blue).lerp(dull, w.grey); hemi.groundColor.copy(turf0).multiplyScalar(.3 + .7 * w.sun); hemi.intensity = 2.75 * w.sky * (1 + .12 * w.grey) + flash * 5; },
+    light(w, shade, flash = 0){ sun.intensity = SUN_I * w.sun * shade; hemi.color.copy(blue).lerp(dull, w.grey); hemi.groundColor.copy(turf0).multiplyScalar(.3 + .7 * w.sun); hemi.intensity = 2.75 * w.sky * (1 + .12 * w.grey) + flash * 5; },
     set(theme){ u.tSky.value = got['sky-' + theme]; scene.environment = environment(theme); },
     // the live shadow only has to cover the golfer, the ball and whoever stands beside them
     at: new THREE.Vector3(), reach: REACH, sunAngle: Math.atan2(-SUN.x, -SUN.z),
@@ -281,7 +281,7 @@ function outerMesh(H, mat){
 /* ---------------- trees, shrubs, reeds ---------------- */
 function plantList(H){
   const info = atlasInfo[H.theme].sprites, r = rng(H.index * 31 + 7), out = [], pick = a => a[Math.floor(r() * a.length)], add = (n, x, z, h, y) => { const sp = info[n]; if (sp) out.push({n, x, z, y: y ?? heightAt(H, x, z), s: h / sp.h, b: .88 + r() * .24, ph: r() * 6.28}); };
-  const kinds = {pine: H.theme === 'pine' ? ['spruce1', 'spruce2', 'spruce3', 'pine1', 'pine2', 'pine1', 'pine2', 'spruce1'] : ['spruce1', 'spruce2'], oak: H.theme === 'park' ? ['oak1', 'oak2', 'oak3', 'maple1', 'maple2'] : H.theme === 'pine' ? ['oak3'] : ['oak2'], palm: ['palm1', 'palm2', 'palm3'], bush: ['bush1', 'bush2', 'azalea1']};
+  const kinds = Object.fromEntries(Object.entries({pine: H.theme === 'pine' ? ['spruce1', 'spruce2', 'spruce3', 'pine1', 'pine2', 'pine3', 'pine1', 'pine2', 'spruce1'] : ['spruce1', 'spruce2'], oak: H.theme === 'park' ? ['oak1', 'oak2', 'oak3', 'maple1', 'maple2', 'ash1', 'birch1', 'oak1', 'maple1'] : H.theme === 'pine' ? ['birch2'] : ['oak2', 'ash2'], palm: ['palm1', 'palm2', 'palm3'], bush: ['bush1', 'bush2', 'azalea1']}).map(([k, v]) => [k, v.filter(n => info[n])]));
   for (const t of H.trees) add(pick(kinds[t.kind]), t.x, t.z, t.h * 1.04, t.y);
   // woods beyond the edge of play
   const far = H.theme === 'coast' ? ['palm', 'palm', 'bush', 'oak'] : H.theme === 'pine' ? ['pine', 'pine', 'pine', 'oak'] : ['oak', 'oak', 'pine'], M = 150;
@@ -338,6 +338,24 @@ function plantMeshes(H, plants){
   return {meshes: out, u};
 }
 
+/* ---------------- what the ponds reflect ---------------- */
+// draws the trees, the banks and the sky again from under the water, upside down, at a lower size. Only when a pond is in the picture.
+export const MIRROR = 2;      // the layer for everything worth reflecting
+function makeMirror(H, water){
+  const Y = H.waterY, box = new THREE.Box3(); let any = false; for (let j = 0; j < H.H; j += 2) for (let i = 0; i < H.W; i += 2) if (H.typ[j * H.W + i] === WATER){ any = true; box.expandByPoint(new THREE.Vector3(H.x0 + i, Y, H.z0 + j)); } if (!any) return null; box.min.y -= .1; box.max.y += .1;
+  const cam = new THREE.PerspectiveCamera(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(0, Y, 0), eye = new THREE.Vector3(), view = new THREE.Vector3(), look = new THREE.Vector3(), rot = new THREE.Matrix4(), fr = new THREE.Frustum(), pv = new THREE.Matrix4(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4(), size = new THREE.Vector2(); let rt = null, scale = .5; cam.layers.set(MIRROR);
+  const M = {detail(k){ scale = k; if (!k){ water.u.uMirOn.value = 0; if (rt){ rt.dispose(); rt = null; } } }, dispose(){ if (rt) rt.dispose(); },
+    render(renderer, scene, camera){
+      const u = water.u; u.uMirOn.value = 0; if (!scale) return; camera.updateMatrixWorld(); eye.setFromMatrixPosition(camera.matrixWorld); if (eye.y < Y + .25) return; fr.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); if (!fr.intersectsBox(box) || box.distanceToPoint(eye) > 320) return;
+      renderer.getDrawingBufferSize(size); const w = Math.max(64, Math.round(size.x * scale)), h = Math.max(64, Math.round(size.y * scale)); if (!rt) rt = new THREE.WebGLRenderTarget(w, h, {type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false}); else if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
+      view.subVectors(at, eye).reflect(up).negate().add(at); rot.extractRotation(camera.matrixWorld); look.set(0, 0, -1).applyMatrix4(rot).add(eye); const target = at.clone().sub(look).reflect(up).negate().add(at); cam.position.copy(view); cam.up.set(0, 1, 0).applyMatrix4(rot).reflect(up); cam.lookAt(target); cam.near = camera.near; cam.far = camera.far; cam.updateMatrixWorld(); cam.projectionMatrix.copy(camera.projectionMatrix);
+      u.uMir.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+      // cut off everything under the surface by tilting the near plane onto it
+      plane.setFromNormalAndCoplanarPoint(up, at).applyMatrix4(cam.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); const P = cam.projectionMatrix, e = P.elements; q.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); clip.multiplyScalar(2 / clip.dot(q)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1 - .003; e[14] = clip.w; cam.projectionMatrixInverse.copy(P).invert();
+      const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = auto; u.tMir.value = rt.texture; u.uMirOn.value = 1; }};
+  return M;
+}
+
 /* ---------------- blades of grass round the camera ---------------- */
 // little see-through cards, each a clump of real blades, standing on the ground wherever you look. o: how many, over what square, card size, and whether they grow on the mown grass or in the rough
 function turfCards(H, T, o){
@@ -382,11 +400,12 @@ function shoreTexture(H){
 }
 function waterMesh(H, T){
   const sea = !!H.ocean, g = sea ? new THREE.CircleGeometry(6500, 64) : new THREE.PlaneGeometry(H.W, H.H); g.rotateX(-Math.PI / 2); const sh = shoreTexture(H);
-  const u = {...WX, tSky: {value: got['sky-' + H.theme]}, tWave: {value: waveT}, tNoise: {value: noiseT}, tH: {value: T.h}, tShade: {value: T.shade}, tShore: {value: sh.t}, uShore: {value: sh.box}, uBox: {value: new THREE.Vector4(H.x0, H.z0, 1 / H.W, 1 / H.H)}, uTime: {value: 0}, uY: {value: H.waterY}};
+  const u = {...WX, tSky: {value: got['sky-' + H.theme]}, tWave: {value: waveT}, tNoise: {value: noiseT}, tH: {value: T.h}, tShade: {value: T.shade}, tShore: {value: sh.t}, uShore: {value: sh.box}, uBox: {value: new THREE.Vector4(H.x0, H.z0, 1 / H.W, 1 / H.H)}, uTime: {value: 0}, uY: {value: H.waterY}, tMir: {value: null}, uMir: {value: new THREE.Matrix4()}, uMirOn: {value: 0}};
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: u, transparent: true, depthWrite: false, vertexShader: 'varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }',
     fragmentShader: PICTURE + `varying vec3 vP; float h1(vec2 p){ p = fract(p * vec2(.1031, .1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
     // rings where the rain lands
     vec2 rings(vec2 p, float t){ vec2 s = vec2(0.); for (int k = 0; k < 2; k++){ vec2 q = p * (k == 0 ? 2.1 : 3.3) + float(k) * 7.7, c = floor(q); float f = t * (1.3 + .5 * h1(c)) + h1(c + 3.) * 5., n = floor(f); f = fract(f); vec2 o = fract(q) - .5 - (vec2(h1(c + n), h1(c + n + 9.)) - .5) * .5; float d = length(o), r = f * .46, w = (d - r) * 34.; s += o / max(d, .01) * sin(clamp(w, -3.14, 3.14)) * (1. - f) * (1. - f); } return s; }
+    uniform sampler2D tMir; uniform mat4 uMir; uniform float uMirOn;
     uniform sampler2D tWave, tNoise, tH, tShade, tShore; uniform vec4 uBox, uShore; uniform float uTime, uY;
     void main(){ vec2 p = vP.xz, uv = (p - uBox.xy) * uBox.zw; float inb = step(0., min(min(uv.x, uv.y), min(1. - uv.x, 1. - uv.y))); vec3 vd = vP - cameraPosition; float d = length(vd); vd /= d;
       float hh = mix(-9., texture2D(tH, (p - uBox.xy + .5) / (1. / uBox.zw + 1.)).r - uY, inb), dep = max(0., -hh); if (hh > .06) discard;
@@ -394,8 +413,9 @@ function waterMesh(H, T){
       // ripples: small and still on a pond, a proper swell at sea
       vec2 w = (texture2D(tWave, p / 9.3 + t * vec2(.012, .017)).xy + texture2D(tWave, p.yx / 4.1 - t * vec2(.021, .013)).xy - 1.) + (texture2D(tWave, p / 37. + t * vec2(.004, -.003)).xy - .5) * mix(.7, 2.6, S); if (uWr.x > .01){ w += rings(p, t) * uWr.x * 1.5 * smoothstep(46., 6., d); w += (texture2D(tWave, p / 1.3 + t * vec2(.05, -.04)).xy - .5) * uWr.x * .9; } float open = S * smoothstep(12., 95., D); vec3 N = normalize(vec3(w.x, 1. / (mix(.050, .15, open) * (1. / (1. + d * .006))), w.y));
       float nv = max(dot(N, -vd), 0.), F = .02 + .98 * pow(1. - nv, 5.); vec3 R = reflect(vd, N); R.y = abs(R.y) + .02 * S; R = normalize(R); vec3 refl = skyAt(R);
-      // woods stand round the ponds, so a low reflected ray meets leaves, not sky
-      if (S < .5){ float tn = texture2D(tNoise, vec2(atan(R.z, R.x) * 1.9, .4)).r, line = .15 + tn * .15; float k = 1. - smoothstep(line - .03, line + .015, R.y); vec3 wood = mix(vec3(.022, .042, .014), vec3(.070, .120, .034), smoothstep(.0, line, R.y) * (.4 + tn)) * DULL; refl = mix(refl, wood, k * .92); }
+      // a true mirror of the trees and banks when there is one, and a good guess at the woods when there isn't
+      if (uMirOn > .5){ vec4 m = uMir * vec4(vP, 1.); vec2 mu = m.xy / m.w + N.xz * vec2(.30, .55) * (1. / (1. + d * .03)); refl = texture2D(tMir, clamp(mu, .002, .998)).rgb; }
+      else if (S < .5){ float tn = texture2D(tNoise, vec2(atan(R.z, R.x) * 1.9, .4)).r, line = .15 + tn * .15; float k = 1. - smoothstep(line - .03, line + .015, R.y); vec3 wood = mix(vec3(.022, .042, .014), vec3(.070, .120, .034), smoothstep(.0, line, R.y) * (.4 + tn)) * DULL; refl = mix(refl, wood, k * .92); }
       vec4 n1 = texture2D(tNoise, p / 61. + t * .0012), n2 = texture2D(tNoise, p.yx / 23. - t * .002); vec2 sh = mix(vec2(1.), texture2D(tShade, uv).rg, inb); sh.r *= cloudSun(p);
       // colour by distance from the shore, broken up by sandbars and weed
       float q = D * (.62 + .76 * n1.r); vec3 sb = mix(vec3(.170, .440, .370), vec3(.040, .270, .285), smoothstep(0., 15., q)); sb = mix(sb, vec3(.010, .115, .165), smoothstep(9., 64., q)); sb = mix(sb, vec3(.004, .052, .092), smoothstep(48., 165., q)); sb *= 1. - .34 * smoothstep(.52, .74, n1.g) * smoothstep(6., 22., D) * smoothstep(120., 50., D);
@@ -475,9 +495,10 @@ export function buildWorld(scene, H, opts = {}){
   const G = new THREE.Group(), own = [], anim = [], K = shared(); scene.add(G);
   const folk = gallery(H, spotsOf, rng(H.index * 17 + 5)), feet = folk.filter(p => !p.sit && !p.deck), plants = plantList(H).filter(q => !feet.some(p => Math.abs(p.x - q.x) < 1.1 && Math.abs(p.z - q.z) < 1.1)), [m0, m1] = makeMasks(H), T = {m0, m1, h: heightTex(H), shade: shadeTex(H, plants, folk), turf: turfUniforms(H), ball: {value: new THREE.Vector3(0, 0, 0)}}; own.push(m0, m1, T.h, T.shade);
   const mat = groundMaterial(H, T), land = groundMesh(H, mat), outer = outerMesh(H, mat); land.renderOrder = 15; outer.renderOrder = 16; G.add(land, outer);
-  const P = plantMeshes(H, plants); G.add(...P.meshes);
+  const P = plantMeshes(H, plants); G.add(...P.meshes); for (const o of [land, outer, ...P.meshes]) o.layers.enable(MIRROR);
   const turfs = [turfCards(H, T, {count: 64000, size: 9, w: .062, h: .0175, near: .5, lead: .41}), turfCards(H, T, {count: 34000, size: 17, w: .30, h: .100, long: 1, near: .6}), turfCards(H, T, {count: 24000, size: 52, w: .52, h: .125, long: 1, near: 5})]; G.add(...turfs.map(q => q.m));
   let water = null; if (H.waterY > -40){ water = waterMesh(H, T); G.add(water.m); own.push(water.tex); }
+  const mirror = water && !H.ocean ? makeMirror(H, water) : null;
   const at = (o, x, z, ry = 0, dy = 0) => { o.position.set(x, heightAt(H, x, z) + dy, z); o.rotation.y = ry; G.add(o); return o; };
   const py = heightAt(H, H.pin.x, H.pin.z), d0 = H.segs[0], hd = Math.atan2(d0.dx, d0.dz), side = (f, l) => [H.tee.x + d0.dx * f + d0.dz * l, H.tee.z + d0.dz * f - d0.dx * l];   // f metres ahead of the tee, l to the left
 
@@ -499,7 +520,7 @@ export function buildWorld(scene, H, opts = {}){
   // coloured markers on the shorter tees
   H.pads.forEach((q, i) => { for (const s of [-1, 1]){ const x = q.x + d0.dz * s * 2.6 + d0.dx * 2.4, z = q.z - d0.dx * s * 2.6 + d0.dz * 2.4; at(mesh(ball(.075, 16, 12), i ? K.red : K.white), x, z, 0, .07); } });
   // landmarks
-  let board = null; for (const m of H.marks){ const o = makeMark(m, {common: PICTURE, sky: got['sky-' + H.theme], face: opts.face}); if (!o) continue; G.add(o.group); own.push(...o.own); anim.push((t, dt, wind) => o.update(t, dt, wind)); if (o.rows) board = o.rows; }
+  let board = null; for (const m of H.marks){ const o = makeMark(m, {common: PICTURE, sky: got['sky-' + H.theme], face: opts.face}); if (!o) continue; G.add(o.group); o.group.traverse(q => q.layers.enable(MIRROR)); own.push(...o.own); anim.push((t, dt, wind) => o.update(t, dt, wind)); if (o.rows) board = o.rows; }
   // the gallery, and the ropes that hold it back
   const crowd = makeCrowd(folk, PICTURE), rope = ropes(H, K.green, K.white); if (crowd){ G.add(crowd.group, crowd.shade = folkShade(crowd.folk, H, Math.atan2(-SUN.x, -SUN.z), 1 / Math.tan(EL))); own.push(...crowd.own); } if (rope) G.add(rope); const brolly = crowd && umbrellas(folk, PICTURE); if (brolly){ G.add(brolly.m); brolly.rain(WX.uWr.value.x, 0, true); }
   // distance stakes 200, 150 and 100 yards out, and a rake by the greenside bunkers
@@ -519,7 +540,7 @@ export function buildWorld(scene, H, opts = {}){
   let gust = 0;
   return {
     ground: {tH: T.h, box: new THREE.Vector4(H.x0, H.z0, 1 / H.W, 1 / H.H), y: H.waterY}, folk,
-    crowd, blades(k){ if (crowd) crowd.density(Math.min(1, .3 + .7 * k)); if (brolly) brolly.upTo(Math.min(1, .3 + .7 * k)); for (const g of turfs){ g.m.geometry.instanceCount = Math.round(g.n * k); g.m.visible = k > 0; } },
+    crowd, mirror, blades(k){ if (mirror) mirror.detail(k >= .7 ? .5 : k >= .4 ? .34 : 0); if (crowd) crowd.density(Math.min(1, .3 + .7 * k)); if (brolly) brolly.upTo(Math.min(1, .3 + .7 * k)); for (const g of turfs){ g.m.geometry.instanceCount = Math.round(g.n * k); g.m.visible = k > 0; } },
     clear(x, z, on){ T.ball.value.set(x, z, on ? 1 : 0); },      // the grass parts round the ball in play      // how much of the grass to draw
     leaders(rows){ if (board) board(rows); },      // who is winning, for the board by the last green
     group: G, flag, pole, arrows, plants, water: water && water.m, grass: turfs.map(q => q.m), 
@@ -531,6 +552,6 @@ export function buildWorld(scene, H, opts = {}){
       if (cam){ const e = cam.matrixWorld.elements, fx = -e[8], fz = -e[10], l = Math.hypot(fx, fz) || 1; for (const g of turfs){ g.u.uC.value.set(cam.position.x + fx / l * g.size * g.lead, cam.position.z + fz / l * g.size * g.lead); g.u.uTime.value = t; g.u.uWind.value.set(wind.x, wind.z).multiplyScalar(.07); } }
       for (const f of anim) f(t, dt, wind);
     },
-    dispose(){ scene.remove(G); const keep = new Set(Object.values(K)); G.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); if (o.material) for (const m of [].concat(o.material)) if (!keep.has(m)) m.dispose(); }); for (const t of own) t.dispose(); },
+    dispose(){ if (mirror) mirror.dispose(); scene.remove(G); const keep = new Set(Object.values(K)); G.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); if (o.material) for (const m of [].concat(o.material)) if (!keep.has(m)) m.dispose(); }); for (const t of own) t.dispose(); },
   };
 }

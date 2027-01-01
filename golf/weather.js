@@ -35,7 +35,7 @@ export const WX = {
   uWx: V4(1, 1, 0, 1),        // sun, sky light, grey, fog
   uWy: V4(1, 0, 0, 0),        // white clouds, heaviness, wet, lightning
   uWz: V4(0, 0, 0, 0),        // how far the near clouds, the far clouds and the low cloud have drifted
-  uWs: V4(0, 0, 0, .74),      // cloud shadows on the ground: drift, how much is covered, how dark
+  uWs: V4(0, 0, 0, .62),      // cloud shadows on the ground: drift, how much is covered, how dark
   uWr: V4(0, 1, 0, 0),        // rain, the shade over the golfer, rainbow, time
   uBolt: {value: new THREE.Vector3(0, 1, 0)}, tCN: {value: null}, tCF: {value: null}, tCeil: {value: null},
 };
