@@ -12,10 +12,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Teko:wght@500;600&family=Figtree:wght@400;600;700;800&family=Caveat:wght@700&display=swap">
 <link rel="stylesheet" href="../assets/kit.css">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 <link rel="modulepreload" href="../chess/vendor/three.module.min.js">
 <!-- every file of the game carries the same number, so a browser never mixes old and new ones. Raise it with each release. -->
-<script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js","./course.mjs":"./course.mjs?v=12","./terrain.mjs":"./terrain.mjs?v=12","./ball.mjs":"./ball.mjs?v=12","./bot.mjs":"./bot.mjs?v=12","./scenery.js":"./scenery.js?v=12","./golfer.js":"./golfer.js?v=12","./effects.js":"./effects.js?v=12","./film.js":"./film.js?v=12","./landmarks.js":"./landmarks.js?v=12","./crowd.js":"./crowd.js?v=12","./net.mjs":"./net.mjs?v=12"}}</script>
+<script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js","./course.mjs":"./course.mjs?v=13","./terrain.mjs":"./terrain.mjs?v=13","./ball.mjs":"./ball.mjs?v=13","./bot.mjs":"./bot.mjs?v=13","./scenery.js":"./scenery.js?v=13","./golfer.js":"./golfer.js?v=13","./effects.js":"./effects.js?v=13","./film.js":"./film.js?v=13","./landmarks.js":"./landmarks.js?v=13","./crowd.js":"./crowd.js?v=13","./net.mjs":"./net.mjs?v=13","./weather.js":"./weather.js?v=13"}}</script>
 <script src="../assets/roasts.js"></script>
 <script src="../assets/kit.js"></script>
 </head>
@@ -52,6 +52,13 @@
         </div>
         <small class="lvnote" id="levelNote"></small>
       </div>
+      <div class="holes">
+        <span class="lab">Weather</span>
+        <div class="k-seg" id="airSeg" role="group" aria-label="Weather">
+          <button type="button" data-v="any" aria-pressed="true">Changes</button>
+          <button type="button" data-v="fair" aria-pressed="false">Always sunny</button>
+        </div>
+      </div>
       <div class="go">
         <button type="button" class="k-btn primary big" id="play">Tee off</button>
         <button type="button" class="k-btn" id="online">Play friends online</button>
@@ -64,8 +71,9 @@
       <ul>
         <li><b>Aim:</b> hold A or D (or the arrow keys), drag left and right, or click the spot you want to hit. Clicking the map works too.</li>
         <li><b>Power:</b> it starts out set to reach the pin. Drag the bar, press + and −, or hold Z and X to change it. The big number is how far the ball will go.</li>
-        <li><b>Swing:</b> press Space (or the ball) and the club starts swinging back and forth. Press again when it’s in the green to hit it straight. Missed it? Wait for the next pass. Esc stops the swing.</li>
+        <li><b>Swing:</b> press Space (or the ball) and the club starts swinging back and forth. Press again when it’s in the green to hit it straight. The harder you swing, the smaller the green and the faster the club, so a full driver takes real timing. Missed it? Wait for the next pass. Esc stops the swing.</li>
         <li><b>Spin:</b> move the dot on the ball next to your club, or press B for backspin and F for topspin. Backspin flies high and stops fast, and a wedge can zip back. Topspin flies low and runs out.</li>
+        <li><b>Lie:</b> the card by your club says how the ball is sitting and how much power you will get, like “Rough, 78 to 91%”. Thick grass and sand also shrink the green and kill the spin. On a slope the ball curves downhill.</li>
         <li><b>Wind:</b> the line shows where the ball will really go, wind included. Turn until it lands where you want it.</li>
         <li><b>Look around:</b> Q flies to the hole, E to where your shot lands, V looks down from above.</li>
         <li><b>In a hurry?</b> Space speeds up the ball after you hit it, Enter skips to the result.</li>
@@ -101,6 +109,7 @@
         <div class="dist"><b id="iDist">386</b><small id="iUnit">yds to pin</small></div>
         <div class="wind"><span class="arrow" id="iWindArrow"><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 1 18 11h-5v12H7V11H2z"/></svg></span><span><b id="iWind">5</b><small>mph wind</small></span></div>
       </div>
+      <div class="skyrow"><span id="iSky"></span><small id="iNext"></small></div>
       <canvas id="mini" width="400" height="600" aria-label="Hole map. Click to aim there."></canvas>
       <div class="views" id="views" role="group" aria-label="Look around">
         <button type="button" data-view="hole" aria-pressed="false"><kbd>Q</kbd>Hole</button>
@@ -116,7 +125,7 @@
 
     <div class="k-float clubcard" id="clubCard">
       <button type="button" class="arr" id="clubPrev" aria-label="Longer club">‹</button>
-      <div class="cc"><span class="pic" id="cPic" aria-hidden="true"></span><div><b id="cName">Driver</b><small id="cCarry">Carry 235 yds</small><span class="lie" id="cLie">Tee box</span></div></div>
+      <div class="cc"><span class="pic" id="cPic" aria-hidden="true"></span><div><b id="cName">Driver</b><small id="cCarry">Carry 235 yds</small><span class="lie" id="cLie">Tee box</span><small class="slope" id="cSlope" hidden></small></div></div>
       <button type="button" class="arr" id="clubNext" aria-label="Shorter club">›</button>
       <div class="spin" id="spin" role="group" aria-label="Spin" title="Spin: hit the ball low for backspin, high for topspin (B and F)">
         <button type="button" id="spTop" aria-label="More topspin"><svg viewBox="0 0 12 8" aria-hidden="true"><path d="M6 1l5 6H1z"/></svg></button>
@@ -244,6 +253,10 @@
         <button type="button" data-v="3" aria-pressed="false">3</button>
         <button type="button" data-v="og" aria-pressed="false">Original 18</button>
       </div>
+      <div class="k-seg" id="lobbyAir" role="group" aria-label="Weather">
+        <button type="button" data-v="any" aria-pressed="true">Changing weather</button>
+        <button type="button" data-v="fair" aria-pressed="false">Always sunny</button>
+      </div>
       <div class="k-seg" id="lobbyLevel" role="group" aria-label="How hard the course plays">
         <button type="button" data-v="0" aria-pressed="false">Casual</button>
         <button type="button" data-v="1" aria-pressed="true">Tough</button>
@@ -268,6 +281,6 @@
 
 <div class="loading" id="loading" hidden><div class="spin"></div><span id="loadingTxt">Mowing the fairway…</span></div>
 
-<script type="module" src="game.js?v=12"></script>
+<script type="module" src="game.js?v=13"></script>
 </body>
 </html>

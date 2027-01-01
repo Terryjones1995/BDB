@@ -1,6 +1,7 @@
 // The gallery. Everyone in it is one of four bodies (tools/crowd.py) in a mix of clothes, hats and hair, drawn together in a
 // handful of calls. They sit or stand about, follow the ball with their heads, and clap, cheer or groan at what it does.
 import * as THREE from 'three';
+import {WX} from './weather.js';
 import {heightAt, surfaceAt, treesNear, ROUGH, DEEP, FAIRWAY} from './terrain.mjs';
 
 const VER = '?v=1';      // raise when crowd.gz changes
@@ -41,7 +42,7 @@ export function gallery(H, spots, r){
   return out;
 }
 // a rope is a curve round the green, {arc: [from, to] in degrees from straight behind it, r: metres out from its edge}, or a line along the hole, {line: [from, to] metres, l: metres right}
-const ropePath = (H, g) => { const P = []; if (g.arc){ const d = H.segs[H.segs.length - 1], a0 = Math.atan2(d.dx, d.dz), R = H.greenR + g.r, n = Math.max(2, Math.round((g.arc[1] - g.arc[0]) * Math.PI / 180 * R / 3.2)); for (let i = 0; i <= n; i++){ const a = a0 - (g.arc[0] + (g.arc[1] - g.arc[0]) * i / n) * Math.PI / 180; P.push([H.pin.x + Math.sin(a) * R, H.pin.z + Math.cos(a) * R, a + Math.PI]); } }
+const ropePath = (H, g) => { const P = []; if (g.arc){ const d = H.segs[H.segs.length - 1], a0 = Math.atan2(d.dx, d.dz), R = H.greenR + g.r, n = Math.max(2, Math.round((g.arc[1] - g.arc[0]) * Math.PI / 180 * R / 3.2)); for (let i = 0; i <= n; i++){ const a = a0 - (g.arc[0] + (g.arc[1] - g.arc[0]) * i / n) * Math.PI / 180; P.push([H.green.x + Math.sin(a) * R, H.green.z + Math.cos(a) * R, a + Math.PI]); } }
   else { const d = H.segs[0], n = Math.round((g.line[1] - g.line[0]) / 3.2), sg = Math.sign(g.l); for (let i = 0; i <= n; i++){ const s = g.line[0] + (g.line[1] - g.line[0]) * i / n; P.push([H.tee.x + d.dx * s - d.dz * g.l, H.tee.z + d.dz * s + d.dx * g.l, Math.atan2(d.dz * sg + d.dx * .45, -d.dx * sg + d.dz * .45)]); } } return P; };
 function ropeSpots(H, g, r){ const P = ropePath(H, g), out = []; for (let row = 0; row < (g.rows || 2); row++) for (let i = 0; i < P.length - 1; i++){ const [x0, z0, a0] = P[i], [x1, z1, a1] = P[i + 1], L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / .66); for (let j = 0; j < n; j++){ const f = (j + .5 * (row % 2) + .25 + (r() - .5) * .3) / n, a = a0 + Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) * f, nx = g.arc ? -Math.sin(a) : Math.sign(g.l) * (z0 - z1) / L, nz = g.arc ? -Math.cos(a) : Math.sign(g.l) * (x1 - x0) / L, b = .55 + row * .74 + (r() - .5) * .2; out.push([x0 + (x1 - x0) * f + nx * b, z0 + (z1 - z0) * f + nz * b, a, row]); } } return out; }
 // posts and a drooping rope, as one mesh each
@@ -53,6 +54,23 @@ export function ropes(H, post, rope){
 }
 // everyone standing on the grass darkens it at their feet, and throws a soft shadow the shape of a person
 export function paintFolk(folk, a, map, k){ a.fillStyle = 'rgba(0,0,0,.6)'; for (const p of folk){ if (p.sit || p.deck) continue; const [x, y] = map([p.x, p.z]); a.beginPath(); a.arc(x, y, .36 * k, 0, 7); a.fill(); } }
+// golf umbrellas, for about half of them. They go up when it starts to rain, not all at once, and come down after
+const BROLLY = [['#e8812f', '#f4f1e8'], ['#1f5743', '#f4f1e8'], ['#22395f', '#f4f1e8'], ['#22395f', '#22395f'], ['#9c3236', '#f4f1e8'], ['#2a2c30', '#2a2c30'], ['#d3ab50', '#1f5743'], ['#7ba6c4', '#f4f1e8']];
+export function umbrellas(folk, common){
+  const who = folk.filter(p => !p.sit || p.ph < .8).filter(p => (p.ph * 7.31) % 1 < .52).sort((a, b) => a.rank - b.rank); if (!who.length) return null;
+  const P = [], N = [], B = [], I = [], R = [0, .30, .52, .66], hgt = r => .30 * (1 - (r / .66) ** 2) + .02; for (let g = 0; g < 8; g++){ const o = P.length / 3; for (const r of R) for (let k = 0; k <= 2; k++){ const a = (g + k / 2) * Math.PI / 4, q = r * (k === 1 ? .955 : 1); P.push(Math.cos(a) * q, hgt(r) - (k === 1 ? .02 * r : 0), Math.sin(a) * q); const s = .9 * r / .66; N.push(Math.cos(a) * s, 1, Math.sin(a) * s); B.push(g % 2); } for (let i = 0; i < 3; i++) for (let k = 0; k < 2; k++){ const a = o + i * 3 + k; I.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); } }
+  { const o = P.length / 3; for (const [x, z] of [[.008, 0], [-.004, .007], [-.004, -.007]]) for (const y of [-.62, .36]){ P.push(x, y, z); N.push(x * 100, 0, z * 100); B.push(2); } for (let i = 0; i < 3; i++){ const a = o + i * 2, b = o + (i + 1) % 3 * 2; I.push(a, b, a + 1, b, b + 1, a + 1); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aB', new THREE.Float32BufferAttribute(B, 1)); g.setIndex(I);
+  const A = [], C = [], D = [], c = new THREE.Color(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = {value: 0};
+  const m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({uniforms: {...WX, uUp: up}, side: THREE.DoubleSide, vertexShader: `attribute float aB, iD; attribute vec3 iA, iC; uniform float uUp; varying vec3 vC, vN, vW; void main(){ float k = smoothstep(iD * .7, iD * .7 + .3, uUp); vec3 q = position; if (aB < 1.5){ q.xz *= .06 + .94 * k; q.y -= (1. - k) * length(position.xz) * .8; } vC = aB < .5 ? iA : aB < 1.5 ? iC : vec3(.05); vN = normalize(mat3(instanceMatrix) * normal); vec4 w = instanceMatrix * vec4(q, 1.); vW = w.xyz; gl_Position = k <= 0. ? vec4(3., 3., 3., 1.) : projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: common + `varying vec3 vC, vN, vW; void main(){ vec3 N = normalize(vN), vd = vW - cameraPosition; float d = length(vd); if (!gl_FrontFacing) N = -N; float nl = dot(N, SUNV), cs = cloudSun(vW.xz); vec3 L = SUNC * (max(nl, 0.) + .22 * max(-nl, 0.)) * cs + mix(BOUNCE, AMB, N.y * .5 + .5) * .92; gl_FragColor = vec4(haze(vC * L, d, vd / d), 1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`}), who.length);
+  who.forEach((p, i) => { const k = BROLLY[Math.floor(p.ph * 97) % BROLLY.length]; c.set(k[0]); A.push(c.r, c.g, c.b); c.set(k[1]); C.push(c.r, c.g, c.b); D.push((p.ph * 3.77) % 1); e.set(((p.ph * 5.1) % 1 - .5) * .30, p.ph * 6.28, ((p.ph * 9.7) % 1 - .5) * .30); q.setFromEuler(e); v.set(p.x + Math.sin(p.ry) * .10, p.y + (p.sit ? 1.36 : 1.86) * p.size + .10 + ((p.ph * 13.1) % 1) * .10, p.z + Math.cos(p.ry) * .10); s.setScalar(.92 + ((p.ph * 17.3) % 1) * .2); m.setMatrixAt(i, m4.compose(v, q, s)); });
+  g.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array(A), 3)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(new Float32Array(C), 3)); g.setAttribute('iD', new THREE.InstancedBufferAttribute(new Float32Array(D), 1)); m.frustumCulled = false; m.renderOrder = 13; m.visible = false; m.instanceMatrix.needsUpdate = true;
+  return {m, upTo(k){ m.count = who.filter(p => p.rank <= k).length; }, rain(r, dt, now){ const want = r > .1 ? 1 : 0; up.value = now ? want : Math.max(0, Math.min(1, up.value + (want ? dt / 5 : -dt / 4))); m.visible = up.value > 0; }};
+}
 let shadeM = null;
 function shadeMat(){ if (shadeM) return shadeM; const c = document.createElement('canvas'); c.width = 64; c.height = 160; const x = c.getContext('2d'); x.filter = 'blur(2.5px)'; x.strokeStyle = x.fillStyle = '#000'; x.lineCap = 'round';
   const line = (w, ...p) => { x.lineWidth = w; x.beginPath(); p.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.stroke(); }; line(9, [25, 10], [28, 74]); line(9, [39, 10], [36, 74]); line(20, [32, 80], [32, 112]); line(7, [22, 114], [16, 78]); line(7, [42, 114], [48, 78]); x.beginPath(); x.arc(32, 138, 8.5, 0, 7); x.fill();
@@ -77,7 +95,7 @@ void main(){
   vC = b * aC.rgb * 1.25; vS = vec4(dye(who, 6) * aC.rgb * 1.25, C.x > .5 && slot == 1 ? aP.z * 2. : -9.); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`;
 const FS = common => common + `varying vec3 vC, vN, vW; varying vec4 vS; varying float vA; void main(){ vec3 N = normalize(vN), vd = vW - cameraPosition, c = vC; float d = length(vd); vd /= d; if (!gl_FrontFacing) N = -N;
   if (vS.w > -1.){ float y = vS.w / .052, w = fwidth(y), f = abs(fract(y) - .5) * 2.; c = mix(c, vS.rgb, mix(smoothstep(.5 - w, .5 + w, f), .5, smoothstep(.35, .9, w))); }
-  float nl = dot(N, SUNV), sun = smoothstep(.08, .55, vA); vec3 L = SUNC * (max(nl, 0.) * .92 + .08 * smoothstep(-.3, .3, nl)) * sun + mix(vec3(.20, .26, .10), AMB, N.y * .5 + .5) * vA * (.26 + .46 * vA);
+  float nl = dot(N, SUNV), sun = smoothstep(.08, .55, vA) * cloudSun(vW.xz); vec3 L = SUNC * (max(nl, 0.) * .92 + .08 * smoothstep(-.3, .3, nl)) * sun + mix(BOUNCE, AMB, N.y * .5 + .5) * vA * (.26 + .46 * vA);
   gl_FragColor = vec4(haze(c * L, d, vd), 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -88,7 +106,7 @@ export function makeCrowd(folk, common){
   const G = new THREE.Group(), P = data.pose, n = folk.length, who = new Float32Array(n * 12), col = new Uint8Array(n * 28), sets = {}, own = []; let clock = 0, dense = 1;
   folk.forEach((p, i) => { who.set([p.x, p.y, p.z, p.ry], i * 4); who.set([p.size, p.hide, p.sleeve, p.beard], (n + i) * 4); who.set([p.stripe, p.ph, 0, 0], (n * 2 + i) * 4); p.cols.forEach((c, r) => col.set([...hex(c), 255], (r * n + i) * 4)); Object.assign(p, {i, h: 0, v: 0, q: 2.5 + p.ph * 4, a: 0, swap: p.ph * 9, act: '', cur: p.sit ? P.sit : P.stand, seen: false}); });
   const data2 = (a, w, h, t) => { const x = new THREE.DataTexture(a, w, h, THREE.RGBAFormat, t); x.needsUpdate = true; own.push(x); return x; }, tWho = data2(who, n, 3, THREE.FloatType), tCol = data2(col, n, 7, THREE.UnsignedByteType), uT = {value: 0};
-  for (const k of new Set(folk.map(p => p.k))){ const B = data.bodies[k], cap = folk.filter(p => p.k === k).length, m = new THREE.ShaderMaterial({uniforms: {tPose: {value: B.tex}, tWho: {value: tWho}, tCol: {value: tCol}, uRows: {value: B.rows}, uNeck: {value: B.neck}, uT}, vertexShader: VS(data.nP), fragmentShader: FS(common), side: THREE.DoubleSide});
+  for (const k of new Set(folk.map(p => p.k))){ const B = data.bodies[k], cap = folk.filter(p => p.k === k).length, m = new THREE.ShaderMaterial({uniforms: {...WX, tPose: {value: B.tex}, tWho: {value: tWho}, tCol: {value: tCol}, uRows: {value: B.rows}, uNeck: {value: B.neck}, uT}, vertexShader: VS(data.nP), fragmentShader: FS(common), side: THREE.DoubleSide});
     sets[k] = B.index.map(ix => { const g = new THREE.InstancedBufferGeometry(), iA = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4), iB = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); iA.setUsage(THREE.DynamicDrawUsage); iB.setUsage(THREE.DynamicDrawUsage); g.setIndex(ix); g.setAttribute('position', B.aC); g.setAttribute('aC', B.aC); g.setAttribute('aP', B.aP); g.setAttribute('iA', iA); g.setAttribute('iB', iB); g.instanceCount = 0; const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.renderOrder = 11; G.add(q); return {g, iA, iB, q, n: 0}; }); }
   // what somebody is doing right now: [pose, pose, how far between them, height off the ground]
   function doing(p){

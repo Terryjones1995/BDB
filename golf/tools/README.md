@@ -6,7 +6,8 @@ Nothing here runs in the browser. These scripts bake the pictures and models in 
 | --- | --- |
 | `tree.py`, `spr.py`, `bl_util.py` | Grows the trees and shrubs and path-traces them from three sides, lit by the same sun as the game |
 | `pack.py` | Packs those into `trees-*.webp` and `trees.json` |
-| `sky.c`, `run_sky.sh` | Ray-marches the clouds and mountains into `sky-*.webp` |
+| `sky.c`, `run_sky.sh`, `pack4.py` | Ray-marches the sky and mountains into `sky-*.webp`, and two strips of clouds on their own into `clouds-*.webp` so they can drift |
+| `ceil.py` | The sheet of low grey cloud, `ceiling.webp` |
 | `turf3.py`, `litter.py`, `pack3.py` | Path-traces millions of blades of grass, and the needles and leaves under the trees, into `turf-fair`, `turf-rough`, `turf-green`, `turf-litter` and the clumps in `turf-cards` |
 | `turf.py` | Paints the sand and path tiles |
 | `hair.py` | The longer hair in `hair.gz` |

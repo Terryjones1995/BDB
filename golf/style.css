@@ -109,6 +109,7 @@ kbd,.kcap{display:inline-grid;place-items:center;min-width:1.75em;height:1.75em;
 .clubcard .lie{display:inline-flex;align-items:center;gap:.4em;margin-top:.5em;font:600 .84em/1 var(--f-body)}
 .clubcard .lie::before{content:"";width:.8em;height:.8em;border-radius:.2em;background:#6fbf4b;box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}
 .clubcard .lie.rough::before{background:#3f7f2f}.clubcard .lie.deep::before{background:#2a5a22}.clubcard .lie.sand::before{background:#ecd9a4}.clubcard .lie.green::before{background:#8fdf6d}.clubcard .lie.path::before{background:#c9c5b8}
+.clubcard .cc>div{min-width:0}.clubcard .lie{white-space:nowrap}.clubcard .cc small.slope{margin-top:.4em;color:var(--sun);font-size:.76em;white-space:normal;line-height:1.1;max-width:14.5em}
 .clubcard .bag{grid-column:1/4;display:flex;gap:.24em;padding:0 .7em .6em}
 /* where the club meets the ball: low for backspin, high for topspin */
 .clubcard .spin{grid-column:4;grid-row:1/3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.16em;padding:.3em 0 .35em;background:rgba(0,0,0,.2);border-left:1px solid rgba(255,255,255,.1)}
@@ -372,7 +373,7 @@ body.golf .paper p{color:var(--soft)}
   .meter .restart{left:auto;right:0}
   .keys{display:none}
   .speed{bottom:8.7em;max-width:calc(100% - 1.8em)}.speed .lab,.speed kbd{display:none}
-  .k-stage .k-say{bottom:16.6em}
+  .k-stage .k-say{bottom:18.2em}
   body.golf .k-splash{background:rgba(7,42,30,.82)}
   body.golf .k-splash-in{box-sizing:border-box;width:100%;max-width:520px;margin:0 auto;padding:16px}
   .setup .go{grid-template-columns:1fr}
@@ -389,3 +390,8 @@ body.golf .paper p{color:var(--soft)}
 .setup .holes{flex-wrap:wrap}.setup .lvnote{flex-basis:100%;margin-top:-7px;text-align:right;font:600 12px/1.2 var(--f-body);color:#5d7267}
 /* leaves and grass leave see-through pixels behind them, so what shows through has to be black */
 #cv{background:#000}
+
+.info .skyrow{display:flex;align-items:center;justify-content:space-between;gap:.5em;padding:.34em .8em .38em;background:#0a3326;color:var(--cream)}
+.info #iSky{display:flex;align-items:center;gap:.45em;font:700 .86em/1 var(--f-body);white-space:nowrap}.info #iSky svg{width:1.55em;height:1.55em;margin:-.2em 0}
+.info #iNext{font:600 .74em/1.1 var(--f-body);color:var(--sun);text-align:right}
+@media (max-width:900px){ .info .skyrow{flex-wrap:wrap;row-gap:.2em} }

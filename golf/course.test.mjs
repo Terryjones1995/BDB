@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HOLES, PAR, GOOD, COURSES, deal, holeOf, holeYards} from './course.mjs';
-import {buildHole, heightAt, surfaceAt, TEE, GREEN, WATER, PATH} from './terrain.mjs';
-import {CLUBS, launch, simulate, setRules, carries, cleanStats, DEFAULT_STATS, STAT_BUDGET} from './ball.mjs';
+import {HOLES, PAR, GOOD, COURSES, deal, dice, holeOf, holeYards} from './course.mjs';
+import {buildHole, heightAt, surfaceAt, TEE, GREEN, WATER, PATH, FAIRWAY, ROUGH, DEEP, SAND} from './terrain.mjs';
+import {CLUBS, launch, simulate, shoot, readLie, setRules, carries, cleanStats, DEFAULT_STATS, STAT_BUDGET} from './ball.mjs';
 import {planNow} from './bot.mjs';
+import fs from 'node:fs';
 
 test('the course is 18 holes, par 72, with a tee box and a green on every hole', () => {
   assert.equal(HOLES.length, 18);
@@ -43,7 +44,7 @@ test('every hole can be finished by a steady player, on the hardest course too',
     let x = H.tee.x, z = H.tee.z, lie = TEE, n = 0, done = false;
     while (n < 8 && !done){
       const s = planNow(H, x, z, lie, wind, null);
-      const r = simulate(H, x, z, launch(CLUBS[s.club], s.power, s.ang, 0, lie, null, s.spin || 0), wind);
+      const r = shoot(H, x, z, {...s, acc: 0}, lie, wind);
       n += r.end === 'water' || r.end === 'ob' ? 2 : 1;
       if (r.end === 'holed') done = true;
       else if (r.end === 'rest'){ x = r.x; z = r.z; lie = r.lie; }
@@ -103,4 +104,21 @@ test('backspin comes back and topspin runs on', () => {
   const H = {x0: -50, z0: -50, W: 100, H: 400, hgt: new Float32Array(101 * 401), typ: new Uint8Array(100 * 400).fill(GREEN), pin: {x: 1e6, z: 1e6}, treeGrid: new Map(), trees: []}, wind = {x: 0, z: 0};
   const hit = spin => simulate(H, 0, 0, launch(CLUBS[10], 1, 0, 0, TEE, null, spin), wind), [top, flat, back] = [-1, 0, 1].map(hit);
   assert.ok(top.z > flat.z + 8, 'topspin'); assert.ok(back.z < flat.z - 2, 'backspin'); assert.ok(back.z < back.carry, 'it zips back past where it landed');
+});
+
+test('the lie costs power, and a slope bends the ball downhill', () => {
+  const flat = (gx = 0, gz = 0) => ({x0: -50, z0: -50, W: 100, H: 400, hgt: Float32Array.from({length: 101 * 401}, (_, i) => (i % 101 - 50) * gx + (Math.floor(i / 101) - 50) * gz), typ: new Uint8Array(100 * 400).fill(FAIRWAY), pin: {x: 1e6, z: 1e6}, treeGrid: new Map(), trees: []}), H = flat();
+  setRules(1); const avg = surf => { let s = 0, z = 0; for (let i = 0; i < 400; i++){ const l = readLie(H, i * .37 % 40, i * .19 % 80, surf); assert.ok(l.lo <= l.hi && l.lo >= .3 && l.hi <= 1.06); s += (l.lo + l.hi) / 2; z += l.zone; } return [s / 400, z / 400]; };
+  const [f, r, d] = [FAIRWAY, ROUGH, DEEP].map(avg); assert.ok(f[0] > r[0] && r[0] > d[0], 'power'); assert.ok(f[1] > r[1] && r[1] > d[1], 'meter'); assert.deepEqual(readLie(H, 3, 4, SAND), readLie(H, 3, 4, SAND));
+  const wind = {x: 0, z: 0}, hit = g => simulate(H, 0, 0, launch(CLUBS[6], 1, 0, 0, FAIRWAY, null, 0, readLie(g, 1, 2, FAIRWAY, 0, 6)), wind);
+  assert.ok(hit(flat(-.1)).x > 4 && hit(flat(.1)).x < -4, 'toward the low side'); assert.ok(readLie(flat(0, .1), 1, 2, FAIRWAY).loft > 1.5, 'uphill goes up'); setRules(0);
+});
+
+test('the forecast is the same for everyone in the room, and it does change', async () => {
+  // the weather file draws with three.js, which isn't here, so borrow just the dealing part of it
+  const src = fs.readFileSync(new URL('./weather.js', import.meta.url), 'utf8'), from = src.indexOf('export const SKIES'), to = src.indexOf('/* ---------------- what the shaders read');
+  const {forecast, blow, SKIES} = await import('data:text/javascript,' + encodeURIComponent(`const dice = ${dice.toString()};\n` + src.slice(from, to)));
+  const seen = new Set(); let turns = 0; for (let seed = 1; seed <= 60; seed++){ const a = forecast(seed * 7919, 18); assert.deepEqual(a, forecast(seed * 7919, 18)); assert.equal(a.length, 18); a.forEach((k, i) => { assert.ok(SKIES[k]); seen.add(k); if (i && a[i - 1] !== k) turns++; }); }
+  assert.equal(seen.size, Object.keys(SKIES).length, 'every kind turns up'); assert.ok(turns > 300); assert.ok(forecast(5, 9, 'fair').every(k => k === 'sunny'));
+  assert.ok(blow({dir: 1, speed: 20}, 'storm').speed <= 13.5); assert.ok(blow({dir: 1, speed: 4}, 'fog').speed < 2);
 });

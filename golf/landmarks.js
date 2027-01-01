@@ -1,6 +1,7 @@
 // Clubhouse, castle, lighthouse and the rest: modelled and lit offline (tools/marks.py), drawn here with one small material
 // that paints boards, stone, shingles and bricks from the shape itself, so there are no textures to download.
 import * as THREE from 'three';
+import {WX} from './weather.js';
 
 const base = new URL('./assets/', import.meta.url).href, files = new Map();
 async function load(k){
@@ -30,10 +31,10 @@ void main(){
   else if (m == 5){ vec3 k = course(p.yx * vec2(1., 1.), vec2(2.6, .145), 1., .008); c *= mix(.66, 1., k.x) * (1. + (k.y - .5) * .24 * k.z); }
   else if (m == 6){ vec3 k = course(p, vec2(.235, .078), 1., .010); c = mix(c * 1.25 + .03, c * (1. + (k.y - .5) * .5 * k.z), mix(1., k.x, .8)); }
   else if (m == 9) c = texture2D(tPic, vB.zw).rgb;
-  float nl = dot(N, SUNV), ao = vB.y; vec3 L = SUNC * max(nl, 0.) * vB.x + mix(vec3(.20, .26, .10), AMB, N.y * .5 + .5) * ao * (.35 + .65 * ao);
+  float nl = dot(N, SUNV), ao = vB.y; float cs = cloudSun(vW.xz); vec3 L = SUNC * max(nl, 0.) * vB.x * cs + mix(BOUNCE, AMB, N.y * .5 + .5) * ao * (.35 + .65 * ao);
   vec3 col = c * L;
-  if (m == 8) col += c * SUNC * max(-nl, 0.) * .42;      // sun coming through cloth
-  if (m == 7){ vec3 R = reflect(vd, N); col = c * L * .6 + c * skyAt(vec3(R.x, abs(R.y), R.z)) * .45 * ao + SUNC * pow(max(dot(R, SUNV), 0.), 60.) * vB.x * 1.2; }
+  if (m == 8) col += c * SUNC * cs * max(-nl, 0.) * .42;      // sun coming through cloth
+  if (m == 7){ vec3 R = reflect(vd, N); col = c * L * .6 + c * skyAt(vec3(R.x, abs(R.y), R.z)) * .45 * ao + SUNC * pow(max(dot(R, SUNV), 0.), 60.) * vB.x * cs * 1.2; }
   if (m == 4){ vec3 R = reflect(vd, N); float F = .10 + .90 * pow(1. - max(dot(-vd, N), 0.), 4.); vec3 sky = R.y > 0. ? skyAt(normalize(vec3(R.x, R.y + .03, R.z))) : vec3(.10, .15, .05); float lit = step(.62, h1(floor(vO.xy * .31 + vO.z * .17) + .5)); vec3 inside = mix(vec3(.018, .026, .032), vec3(.42, .27, .12), lit * .55) * (.6 + .5 * h1(floor(p * 1.7))); col = mix(inside, sky, clamp(F + .10, 0., 1.)) + SUNC * pow(max(dot(R, SUNV), 0.), 400.) * 8. * vB.x; }
   gl_FragColor = vec4(haze(col, d, vd), 1.);
   #include <tonemapping_fragment>
@@ -57,20 +58,20 @@ const PICS = {
 const FLAGS = {canada: () => { const p = picture(384, 232, (x, w, h) => { x.fillStyle = '#d8202c'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(w / 4, 0, w / 2, h); x.fillStyle = '#d8202c'; x.translate(w / 2, h / 2); x.scale(.047, .047); x.fill(new Path2D(LEAF)); }); p.paint(); return p; },
   bdb: face => { const p = picture(384, 232, (x, w, h) => { x.fillStyle = '#f07a1e'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(0, 0, w, 10); x.fillRect(0, h - 10, w, 10); x.beginPath(); x.arc(110, h / 2, 82, 0, 7); x.fill(); round(x, face, 110, h / 2, 76); x.font = `400 84px ${BIG}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('BDB', 284, h / 2 + 6, 168); }); p.paint(); if (face && !face.complete) face.addEventListener('load', () => p.paint(), {once: true}); return p; }};
 const FV = `uniform float uT, uW; varying vec2 vU; varying vec3 vN, vW; void main(){ vec3 q = position; float k = q.x, a = q.x * 5.2 - uT * (4. + uW), A = .11 * k * (.35 + uW * .65); q.z += sin(a) * A; q.y -= k * k * .10 * (1. - uW * .7); vU = uv; vN = normalize(mat3(modelMatrix) * vec3(-cos(a) * A * 5.2, 0., 1.)); vec4 w = modelMatrix * vec4(q, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const FF = common => common + `uniform sampler2D tPic; varying vec2 vU; varying vec3 vN, vW; void main(){ vec3 N = normalize(vN), vd = vW - cameraPosition, c = texture2D(tPic, gl_FrontFacing ? vU : vec2(1. - vU.x, vU.y)).rgb; float d = length(vd), nl = abs(dot(N, SUNV)); vec3 col = c * (SUNC * (.25 + .75 * nl) * .9 + AMB * .9); gl_FragColor = vec4(haze(col, d, vd / d), 1.);
+const FF = common => common + `uniform sampler2D tPic; varying vec2 vU; varying vec3 vN, vW; void main(){ vec3 N = normalize(vN), vd = vW - cameraPosition, c = texture2D(tPic, gl_FrontFacing ? vU : vec2(1. - vU.x, vU.y)).rgb; float d = length(vd), nl = abs(dot(N, SUNV)); vec3 col = c * (SUNC * cloudSun(vW.xz) * (.25 + .75 * nl) * .9 + AMB * .9); gl_FragColor = vec4(haze(col, d, vd / d), 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 // put a landmark on the course. m: its entry on the hole, ctx: {common, sky} from scenery.js and BDB's picture. returns {group, update(t, dt, wind), rows, own: things to throw away}
 export function makeMark(m, ctx){
   const M = models[m.k]; if (!M) return null; const own = [], G = new THREE.Group(), pic = PICS[m.k] && PICS[m.k](ctx.face), turning = [], flags = []; if (pic) own.push(pic.t);
-  const solid = (M, pic) => { const o = new THREE.Mesh(M.g, new THREE.ShaderMaterial({uniforms: {tSky: {value: ctx.sky}, tPic: {value: pic || blank}, uLo: {value: M.lo}, uSc: {value: M.sc}}, vertexShader: VS, fragmentShader: FS(ctx.common), side: THREE.DoubleSide})); o.frustumCulled = false; o.renderOrder = 12; return o; };
+  const solid = (M, pic) => { const o = new THREE.Mesh(M.g, new THREE.ShaderMaterial({uniforms: {...WX, tSky: {value: ctx.sky}, tPic: {value: pic || blank}, uLo: {value: M.lo}, uSc: {value: M.sc}}, vertexShader: VS, fragmentShader: FS(ctx.common), side: THREE.DoubleSide})); o.frustumCulled = false; o.renderOrder = 12; return o; };
   G.add(solid(M, pic && pic.t)); G.position.set(m.x, m.y, m.z); G.rotation.y = m.ry; G.scale.setScalar(m.size || 1);
   if (m.k === 'mill' && models.sails){ const s = solid(models.sails); s.position.set(0, 14.2, 4.5); G.add(s); turning.push((t, dt, w) => { s.rotation.z -= dt * (.25 + .09 * Math.hypot(w.x, w.z)); }); }
   const y0 = m.y, ph = m.x * .37 + m.z * .11;
   if (m.k.startsWith('balloon')) turning.push(t => { G.position.set(m.x + Math.sin(t * .021 + ph) * 16, y0 + Math.sin(t * .09 + ph) * 3.5, m.z + Math.cos(t * .017 + ph) * 16); G.rotation.y = m.ry + Math.sin(t * .05 + ph) * .55; });
   if (m.k === 'sailboat') turning.push(t => { const k = Math.sin(t * .006 + ph) * 46, a = m.ry + .9; G.position.set(m.x + Math.sin(a) * k, y0 + Math.sin(t * .8 + ph) * .12, m.z + Math.cos(a) * k); G.rotation.set(Math.sin(t * .7 + ph) * .025, a + (Math.cos(t * .006 + ph) < 0 ? Math.PI : 0), .07 + Math.sin(t * .55 + ph) * .03); });
-  M.flags.forEach(([x, y, z, w], i) => { const f = FLAGS[i % 2 || ['castle', 'pillbox', 'sandcastle'].includes(m.k) ? 'bdb' : 'canada'](ctx.face), g = new THREE.PlaneGeometry(1, .604, 16, 4); g.translate(.5, -.302, 0); own.push(f.t); const o = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: {tSky: {value: ctx.sky}, tPic: {value: f.t}, uT: {value: 0}, uW: {value: 1}}, vertexShader: FV, fragmentShader: FF(ctx.common), side: THREE.DoubleSide})); o.position.set(x, y, z); o.scale.setScalar(w); o.frustumCulled = false; o.renderOrder = 12; G.add(o); flags.push({o, ph: i * 1.7}); });
+  M.flags.forEach(([x, y, z, w], i) => { const f = FLAGS[i % 2 || ['castle', 'pillbox', 'sandcastle'].includes(m.k) ? 'bdb' : 'canada'](ctx.face), g = new THREE.PlaneGeometry(1, .604, 16, 4); g.translate(.5, -.302, 0); own.push(f.t); const o = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: {...WX, tSky: {value: ctx.sky}, tPic: {value: f.t}, uT: {value: 0}, uW: {value: 1}}, vertexShader: FV, fragmentShader: FF(ctx.common), side: THREE.DoubleSide})); o.position.set(x, y, z); o.scale.setScalar(w); o.frustumCulled = false; o.renderOrder = 12; G.add(o); flags.push({o, ph: i * 1.7}); });
   return {group: G, own, rows: pic && pic.rows, update(t, dt, wind){ if (pic && pic.update) pic.update(); for (const f of turning) f(t, dt, wind); const w = Math.min(1, Math.hypot(wind.x, wind.z) / 5); for (const f of flags){ f.o.material.uniforms.uT.value = t + f.ph; f.o.material.uniforms.uW.value = w; f.o.rotation.y = Math.atan2(-wind.z, wind.x) - m.ry + Math.sin(t * .7 + f.ph) * .12; } }};
 }
 // the shadow it throws on the grass: each part is a box outline and a height, slid along the ground away from the sun
