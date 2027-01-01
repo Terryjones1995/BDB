@@ -12,7 +12,7 @@ export function rng(seed){ let s = (seed % 2147483646 + 2147483646) % 2147483646
 // low-ish sun over the player's left shoulder: long shadows across the fairway, faces and trees lit from the front
 const EL = 40 * Math.PI / 180, AZ = -25 * Math.PI / 180;
 export const SUN = new THREE.Vector3(Math.cos(EL) * Math.cos(AZ), Math.sin(EL), Math.cos(EL) * Math.sin(AZ));
-const SUN_COL = [1, .945, .84], SUN_I = 4.6, HAZE = 2300;
+const SUN_COL = [1, .945, .84], SUN_I = 4.6, HAZE = 2300, REACH = 7.4;     // REACH: how far the live shadow stretches, in metres
 const f3 = a => a.map(v => Number(v).toFixed(4)).join(',');
 
 // one film curve for everything on the page, with a touch more colour than real life but greens kept off neon
@@ -24,7 +24,7 @@ const COMMON = `
 #define SUNC vec3(${f3(SUN_COL.map(c => c * SUN_I / Math.PI))})
 #define AMB vec3(.40,.545,.78)
 uniform sampler2D tSky;
-vec3 skyAt(vec3 d){ float el = degrees(asin(clamp(d.y, -1., 1.))), t = pow(max(el + 1.6, 0.) / 91.6, 1. / 1.5), a = atan(d.z, d.x) - (${AZ.toFixed(5)}); a = abs(mod(a + 3.14159265, 6.2831853) - 3.14159265) / 3.14159265; return texture2D(tSky, vec2(a, t)).rgb * 1.515; }
+vec3 skyAt(vec3 d){ float el = degrees(asin(clamp(d.y, -1., 1.))), t = pow(max(el + 1.6, 0.) / 91.6, 1. / 1.5), a = atan(d.z, d.x) - (${AZ.toFixed(5)}); a = abs(mod(a + 3.14159265, 6.2831853) - 3.14159265) / 3.14159265; vec3 c = texture2D(tSky, vec2(a, t)).rgb; float z = smoothstep(56., 82., el); if (z > 0.) c = mix(c, (textureLod(tSky, vec2(.2, t), 5.).rgb + textureLod(tSky, vec2(.5, t), 5.).rgb + textureLod(tSky, vec2(.8, t), 5.).rgb) / 3., z); return c * 1.515; }   // near the zenith the picture pinches, so ease into its average
 vec3 haze(vec3 c, float d, vec3 dir){ float f = (1. - exp(-pow(d / ${HAZE.toFixed(1)}, 1.15))) * (1. - .82 * smoothstep(.12, .75, -dir.y)); vec3 h = mix(vec3(.50,.66,.90), vec3(.95,.88,.74), .45 * pow(max(dot(dir, SUNV), 0.), 5.)); return mix(c, h * .92, f); }
 `;
 
@@ -89,8 +89,8 @@ export function makeSky(scene, renderer){
   noises();
   const hemi = new THREE.HemisphereLight(0x000000, 0x000000, 1); hemi.color.setRGB(.42, .575, .84); hemi.groundColor.setRGB(.13, .17, .07); hemi.intensity = 2.75; scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffffff, SUN_I); sun.color.setRGB(...SUN_COL);
-  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0006; sun.shadow.normalBias = .012; sun.shadow.radius = 2.2;
-  const c = sun.shadow.camera; c.left = c.bottom = -5.5; c.right = c.top = 5.5; c.near = 1; c.far = 60;
+  sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); sun.shadow.bias = -.0006; sun.shadow.normalBias = .012; sun.shadow.radius = 2.2;
+  const c = sun.shadow.camera; c.left = c.bottom = -REACH; c.right = c.top = REACH; c.near = 1; c.far = 60;
   scene.add(sun, sun.target);
   const u = {tSky: {value: null}}, pmrem = new THREE.PMREMGenerator(renderer), envs = {};
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({uniforms: u, depthWrite: false, side: THREE.BackSide,
@@ -107,8 +107,9 @@ export function makeSky(scene, renderer){
     return envs[theme] = pmrem.fromScene(s, .01).texture;
   }
   return {hemi, sun, dome, set(theme){ u.tSky.value = got['sky-' + theme]; scene.environment = environment(theme); },
-    // the live shadow only has to cover the golfer and the ball
-    focus(x, y, z){ const s = 11 / 1024; x = Math.round(x / s) * s; z = Math.round(z / s) * s; sun.target.position.set(x, y, z); sun.position.set(x + SUN.x * 30, y + SUN.y * 30, z + SUN.z * 30); }};
+    // the live shadow only has to cover the golfer, the ball and whoever stands beside them
+    at: new THREE.Vector3(), reach: REACH, sunAngle: Math.atan2(-SUN.x, -SUN.z),
+    focus(x, y, z){ this.at.set(x, y, z); const s = 2 * REACH / sun.shadow.mapSize.x; x = Math.round(x / s) * s; z = Math.round(z / s) * s; sun.target.position.set(x, y, z); sun.position.set(x + SUN.x * 30, y + SUN.y * 30, z + SUN.z * 30); }};
 }
 
 /* ---------------- what grows where, as soft masks ---------------- */
@@ -159,20 +160,20 @@ function shadeTex(H, plants){
 function groundMaterial(H, T){
   const m = new THREE.MeshLambertMaterial({color: 0xffffff}), th = Math.atan2(H.pin.x - H.tee.x, H.pin.z - H.tee.z), pat = H.index % 3, u = {
     tM0: {value: T.m0}, tM1: {value: T.m1}, tShade: {value: T.shade}, tNoise: {value: noiseT}, tFair: {value: got.fair}, tRough: {value: got.rough}, tGreen: {value: got.green}, tSand: {value: got.sand}, tSandN: {value: got.sandN}, tPath: {value: got.path}, tSky: {value: got['sky-' + H.theme]},
-    uBox: {value: new THREE.Vector4(H.x0, H.z0, 1 / H.W, 1 / H.H)}, uPin: {value: new THREE.Vector2(H.pin.x, H.pin.z)}, uWY: {value: H.waterY},
+    uBox: {value: new THREE.Vector4(H.x0, H.z0, 1 / H.W, 1 / H.H)}, uPin: {value: new THREE.Vector2(H.pin.x, H.pin.z)}, uWY: {value: H.waterY}, uOut: {value: H.theme === 'coast' ? new THREE.Vector2(.90, .84) : new THREE.Vector2(.62, .55)},
     uDA: {value: new THREE.Vector2(Math.sin(th + (pat ? .72 : 0)), Math.cos(th + (pat ? .72 : 0)))}, uDB: {value: new THREE.Vector2(Math.sin(th - (pat === 1 ? .72 : 1.571)), Math.cos(th - (pat === 1 ? .72 : 1.571)))}, uPat: {value: pat}, uDry: {value: H.theme === 'coast' ? 1 : H.theme === 'pine' ? .25 : 0}};
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMON + `
-varying vec3 vW; uniform sampler2D tM0, tM1, tShade, tNoise, tFair, tRough, tGreen, tSand, tSandN, tPath; uniform vec4 uBox; uniform vec2 uPin, uDA, uDB; uniform float uPat, uDry, uWY;
+varying vec3 vW; uniform sampler2D tM0, tM1, tShade, tNoise, tFair, tRough, tGreen, tSand, tSandN, tPath; uniform vec4 uBox; uniform vec2 uPin, uDA, uDB; uniform float uPat, uDry, uWY; uniform vec2 uOut;
 float gSun = 1., gAO = 1., gGrass = 1.; vec3 gAlb; vec3 gN;
 float cut(float m, float soft){ float w = max(fwidth(m) * .8, soft); return smoothstep(.5 - w, .5 + w, m); }
 // mown bands: which way the blades lie, +1 or -1, fading out before it can shimmer
 float band(vec2 p, vec2 d, float w){ float q = dot(p, d) / w, f = fwidth(q); return clamp(sin(q * 3.14159265) * 5., -1., 1.) * (1. - smoothstep(.35, 1., f)); }`)
     .replace('#include <map_fragment>', `
 vec2 p = vW.xz, uv = (p - uBox.xy) * uBox.zw; float inb = step(0., min(min(uv.x, uv.y), min(1. - uv.x, 1. - uv.y)));
-vec4 A = texture2D(tM0, uv) * inb, B = texture2D(tM1, uv) * inb; vec2 sh = mix(vec2(.62, .55), texture2D(tShade, uv).rg, inb);
+vec4 A = texture2D(tM0, uv) * inb, B = texture2D(tM1, uv) * inb; vec2 ed2 = min(uv, 1. - uv) / uBox.zw; float inner = inb * smoothstep(0., 22., min(ed2.x, ed2.y)); vec2 sh = mix(uOut, texture2D(tShade, uv).rg, inner);
 vec3 vd = vW - cameraPosition; float dist = length(vd); vd /= dist; vec2 vh = normalize(vd.xz + 1e-5);
 if (distance(p, uPin) < ${CUP.toFixed(4)}) discard;
 vec4 n1 = texture2D(tNoise, p / 39.), n2 = texture2D(tNoise, p.yx / 151. + .37);
@@ -180,7 +181,7 @@ vec3 tr = texture2D(tRough, p / 2.4).rgb; float lr = tr.g - .36;
 float macro = (n1.r - .5) * .30 + (n2.g - .5) * .34;
 vec3 rough = tr * vec3(.275, .345, .40) * (1. + macro); rough = mix(rough, rough * vec3(1.45, 1.12, .80), smoothstep(.45, .85, n2.b) * (.55 + .45 * uDry));
 vec3 deep = tr * vec3(.235, .245, .33) * (1. + macro * 1.4); deep = mix(deep, deep * vec3(1.75, 1.18, .85) + vec3(.012, .008, .003), clamp(smoothstep(.40, .78, n1.g + uDry * .22), 0., 1.)); deep = mix(deep, vec3(.085, .058, .034) * (.55 + 1.9 * tr.g), smoothstep(.75, .25, sh.g) * .72);
-float mR = cut(B.a + lr * .30 + (n1.a - .5) * .20, .05); vec3 c = mix(deep, rough, mR);
+float mR = cut(B.a * smoothstep(0., .5, inner + n1.b * .3) + lr * .30 + (n1.a - .5) * .20, .05); vec3 c = mix(deep, rough, mR);
 // fairway, with a band of first cut round it
 float ra = lr * .10; float mF = cut(A.r + ra, .02), mC = cut(A.r + .20 + ra, .03); vec3 tf = texture2D(tFair, p / 1.6).rgb;
 float nap; if (uPat < .5) nap = band(p, uDA, 9.) * dot(uDA, vh); else if (uPat < 1.5) nap = .75 * (band(p, uDA, 6.4) * dot(uDA, vh) + band(p, uDB, 6.4) * dot(uDB, vh)); else nap = band(p, uDA, 6.4) * dot(uDA, vh);
@@ -329,26 +330,48 @@ function grassLayer(H, T, count, size, blades, tall, wide){
 }
 
 /* ---------------- water ---------------- */
+// how far every bit of water is from dry land (red, metres) and whether it belongs to the sea (green). Sets the colour, the breakers and where the deep starts.
+function shoreTexture(H){
+  const pad = H.ocean ? 220 : 6, st = H.ocean ? 3 : 1.5, nx = Math.ceil((H.W + pad * 2) / st), nz = Math.ceil((H.H + pad * 2) / st), D = new Float32Array(nx * nz), x0 = H.x0 - pad, z0 = H.z0 - pad, x1 = H.x0 + H.W, z1 = H.z0 + H.H;
+  for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++){ const x = x0 + (i + .5) * st, z = z0 + (j + .5) * st, inside = x >= H.x0 && x <= x1 && z >= H.z0 && z <= z1; D[k] = (inside ? heightAt(H, x, z) : outerHeight(H, x, z)) < H.waterY ? 1e5 : 0; }
+  const sea = new Uint8Array(nx * nz); if (H.ocean){ const q = []; const hit = k => { if (D[k] > 0 && !sea[k]){ sea[k] = 1; q.push(k); } }; for (let i = 0; i < nx; i++){ hit(i); hit((nz - 1) * nx + i); } for (let j = 0; j < nz; j++){ hit(j * nx); hit(j * nx + nx - 1); } while (q.length){ const k = q.pop(), i = k % nx; if (i > 0) hit(k - 1); if (i < nx - 1) hit(k + 1); if (k >= nx) hit(k - nx); if (k < (nz - 1) * nx) hit(k + nx); } }
+  // carry the sea flag a little way up the beach so the waterline stays clean
+  if (H.ocean) for (let n = 0; n < 4; n++){ const p = sea.slice(); for (let j = 1, k; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++){ k = j * nx + i; if (!p[k] && !D[k] && (p[k - 1] || p[k + 1] || p[k - nx] || p[k + nx])) sea[k] = 1; } }
+  const s2 = st * 1.4142, low = (k, o, c) => { const v = D[k + o] + c; if (v < D[k]) D[k] = v; };
+  for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++){ if (i) low(k, -1, st); if (j){ low(k, -nx, st); if (i) low(k, -nx - 1, s2); if (i < nx - 1) low(k, -nx + 1, s2); } }
+  for (let j = nz - 1, k = nx * nz - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--, k--){ if (i < nx - 1) low(k, 1, st); if (j < nz - 1){ low(k, nx, st); if (i < nx - 1) low(k, nx + 1, s2); if (i) low(k, nx - 1, s2); } }
+  const px = new Uint16Array(nx * nz * 2), half = THREE.DataUtils.toHalfFloat; for (let k = 0; k < nx * nz; k++){ px[k * 2] = half(Math.min(400, D[k])); px[k * 2 + 1] = half(sea[k]); }
+  const t = new THREE.DataTexture(px, nx, nz, THREE.RGFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return {t, box: new THREE.Vector4(x0, z0, 1 / (nx * st), 1 / (nz * st))};
+}
 function waterMesh(H, T){
-  const sea = !!H.ocean, g = sea ? new THREE.CircleGeometry(6500, 64) : new THREE.PlaneGeometry(H.W, H.H); g.rotateX(-Math.PI / 2);
-  const u = {tSky: {value: got['sky-' + H.theme]}, tWave: {value: waveT}, tNoise: {value: noiseT}, tH: {value: T.h}, tShade: {value: T.shade}, uBox: {value: new THREE.Vector4(H.x0, H.z0, 1 / H.W, 1 / H.H)}, uTime: {value: 0}, uY: {value: H.waterY}, uSea: {value: sea ? 1 : 0}};
+  const sea = !!H.ocean, g = sea ? new THREE.CircleGeometry(6500, 64) : new THREE.PlaneGeometry(H.W, H.H); g.rotateX(-Math.PI / 2); const sh = shoreTexture(H);
+  const u = {tSky: {value: got['sky-' + H.theme]}, tWave: {value: waveT}, tNoise: {value: noiseT}, tH: {value: T.h}, tShade: {value: T.shade}, tShore: {value: sh.t}, uShore: {value: sh.box}, uBox: {value: new THREE.Vector4(H.x0, H.z0, 1 / H.W, 1 / H.H)}, uTime: {value: 0}, uY: {value: H.waterY}};
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: u, transparent: true, depthWrite: false, vertexShader: 'varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }',
-    fragmentShader: COMMON + `varying vec3 vP; uniform sampler2D tWave, tNoise, tH, tShade; uniform vec4 uBox; uniform float uTime, uY, uSea;
+    fragmentShader: COMMON + `varying vec3 vP; uniform sampler2D tWave, tNoise, tH, tShade, tShore; uniform vec4 uBox, uShore; uniform float uTime, uY;
     void main(){ vec2 p = vP.xz, uv = (p - uBox.xy) * uBox.zw; float inb = step(0., min(min(uv.x, uv.y), min(1. - uv.x, 1. - uv.y))); vec3 vd = vP - cameraPosition; float d = length(vd); vd /= d;
       float hh = mix(-9., texture2D(tH, (p - uBox.xy + .5) / (1. / uBox.zw + 1.)).r - uY, inb), dep = max(0., -hh); if (hh > .06) discard;
-      float t = uTime; vec2 w = (texture2D(tWave, p / 9.3 + t * vec2(.012, .017)).xy + texture2D(tWave, p.yx / 4.1 - t * vec2(.021, .013)).xy - 1.) + (texture2D(tWave, p / 37. + t * vec2(.004, -.003)).xy - .5) * mix(.7, 2.6, uSea); vec3 N = normalize(vec3(w.x, 1. / (mix(.055, .15, uSea) * (1. / (1. + d * .006))), w.y));
-      float nv = max(dot(N, -vd), 0.), F = .02 + .98 * pow(1. - nv, 5.); vec3 R = reflect(vd, N); R.y = abs(R.y) + .02 * uSea; R = normalize(R); vec3 refl = skyAt(R);
+      vec2 so = texture2D(tShore, (p - uShore.xy) * uShore.zw).rg; float D = so.r, S = step(.5, so.g), t = uTime, down = -vd.y;
+      // ripples: small and still on a pond, a proper swell at sea
+      vec2 w = (texture2D(tWave, p / 9.3 + t * vec2(.012, .017)).xy + texture2D(tWave, p.yx / 4.1 - t * vec2(.021, .013)).xy - 1.) + (texture2D(tWave, p / 37. + t * vec2(.004, -.003)).xy - .5) * mix(.7, 2.6, S); float open = S * smoothstep(12., 95., D); vec3 N = normalize(vec3(w.x, 1. / (mix(.050, .15, open) * (1. / (1. + d * .006))), w.y));
+      float nv = max(dot(N, -vd), 0.), F = .02 + .98 * pow(1. - nv, 5.); vec3 R = reflect(vd, N); R.y = abs(R.y) + .02 * S; R = normalize(R); vec3 refl = skyAt(R);
       // woods stand round the ponds, so a low reflected ray meets leaves, not sky
-      if (uSea < .5){ float tn = texture2D(tNoise, vec2(atan(R.z, R.x) * 1.9, .4)).r, line = .15 + tn * .15; float k = 1. - smoothstep(line - .03, line + .015, R.y); vec3 wood = mix(vec3(.022, .042, .014), vec3(.070, .120, .034), smoothstep(.0, line, R.y) * (.4 + tn)); refl = mix(refl, wood, k * .92); }
-      vec2 sh = mix(vec2(1.), texture2D(tShade, uv).rg, inb); vec3 deep = mix(vec3(.012, .055, .058), vec3(.004, .070, .105), uSea), shal = mix(vec3(.075, .115, .060), vec3(.075, .33, .31), uSea); vec3 body = mix(shal, deep, 1. - exp(-dep * mix(1.5, .55, uSea))) * (SUNC * .75 * mix(.5, 1., sh.r) + AMB * .7);
+      if (S < .5){ float tn = texture2D(tNoise, vec2(atan(R.z, R.x) * 1.9, .4)).r, line = .15 + tn * .15; float k = 1. - smoothstep(line - .03, line + .015, R.y); vec3 wood = mix(vec3(.022, .042, .014), vec3(.070, .120, .034), smoothstep(.0, line, R.y) * (.4 + tn)); refl = mix(refl, wood, k * .92); }
+      vec4 n1 = texture2D(tNoise, p / 61. + t * .0012), n2 = texture2D(tNoise, p.yx / 23. - t * .002); vec2 sh = mix(vec2(1.), texture2D(tShade, uv).rg, inb);
+      // colour by distance from the shore, broken up by sandbars and weed
+      float q = D * (.62 + .76 * n1.r); vec3 sb = mix(vec3(.170, .440, .370), vec3(.040, .270, .285), smoothstep(0., 15., q)); sb = mix(sb, vec3(.010, .115, .165), smoothstep(9., 64., q)); sb = mix(sb, vec3(.004, .052, .092), smoothstep(48., 165., q)); sb *= 1. - .34 * smoothstep(.52, .74, n1.g) * smoothstep(6., 22., D) * smoothstep(120., 50., D);
+      vec3 pb = mix(vec3(.074, .092, .046), vec3(.017, .058, .046), smoothstep(0., 5., q)); pb = mix(pb, vec3(.007, .034, .037), smoothstep(4., 17., q)); pb *= 1. + (n2.g - .5) * .30;
+      vec3 body = mix(pb, sb, S) * (SUNC * .75 * mix(.5, 1., sh.r) + AMB * .7);
+      float tilt = dot(w, normalize(SUNV.xz)); body *= 1. + tilt / (1. + abs(tilt)) * mix(.20, .38, S);      // faces of the waves turned to the sun
       float sp = pow(max(dot(R, SUNV), 0.), 420.) * 26. * sh.r; vec3 c = mix(body, refl, F) + vec3(1., .93, .8) * sp;
-      if (uSea > .5){ float n = texture2D(tNoise, p / 13. + t * .01).a, fo = smoothstep(.75, .0, dep - .30 * sin(t * .7 + n * 5. + p.x * .05)) * smoothstep(.30, .62, n + .22 * (1. - dep)); float cap = smoothstep(.70, .80, texture2D(tNoise, p / 61. + t * vec2(.006, .002)).a * .6 + texture2D(tNoise, p / 7. - t * .02).r * .45) * .35 * step(3., dep); c = mix(c, vec3(.92, .96, 1.) * 1.1, clamp(fo * .9 + cap, 0., 1.)); }
+      if (S > .5){ // breakers roll in along the beach and wash up the sand, with the odd whitecap further out
+        float ph = D * .46 + t * .50 + (n2.r - .5) * 5. + (n1.b - .5) * 6., cr = smoothstep(.80, .99, sin(ph)) * smoothstep(19., 7., D) * smoothstep(.34, .60, n2.a * .6 + texture2D(tNoise, p / 6.1 + t * .013).r * .5), wash = smoothstep(2.6, .3, D - 1.1 * sin(t * .45 + n2.r * 7.)) * smoothstep(.28, .62, texture2D(tNoise, p / 9. + t * .010).a + .20);
+        float cap = smoothstep(.70, .86, n2.r * .55 + texture2D(tNoise, p / 5.3 - t * .02).a * .55) * smoothstep(60., 130., D) * .30 * (1. - smoothstep(.25, .8, down)); c = mix(c, vec3(.90, .95, .98) * (SUNC * .20 + AMB * .45), clamp(cr * .80 + wash * .9 + cap, 0., .95)); }
       else c = mix(c, vec3(.32, .36, .30), smoothstep(.14, .0, dep) * .35);
-      gl_FragColor = vec4(haze(c, d, vd), mix(smoothstep(-.06, .22, dep) * .97, 1., uSea * step(.6, dep)));
+      gl_FragColor = vec4(haze(c, d, vd), mix(smoothstep(-.06, .22, dep) * .97, 1., S * step(.6, dep)));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`}));
-  m.position.set(sea ? H.pin.x : H.x0 + H.W / 2, H.waterY, sea ? H.pin.z : H.z0 + H.H / 2); m.renderOrder = 20; m.frustumCulled = false; return {m, u};
+  m.position.set(sea ? H.pin.x : H.x0 + H.W / 2, H.waterY, sea ? H.pin.z : H.z0 + H.H / 2); m.renderOrder = 20; m.frustumCulled = false; return {m, u, tex: sh.t};
 }
 
 /* ---------------- things on the course ---------------- */
@@ -402,7 +425,7 @@ export function buildWorld(scene, H, opts = {}){
   const mat = groundMaterial(H, T), land = groundMesh(H, mat), outer = outerMesh(H, mat); land.renderOrder = 15; outer.renderOrder = 16; G.add(land, outer);
   const P = plantMeshes(H, plants); G.add(...P.meshes);
   const near = grassLayer(H, T, 9500, 17, 5, .15, .0042), farG = grassLayer(H, T, 9000, 54, 4, .19, .0075); G.add(near.m, farG.m);
-  let water = null; if (H.waterY > -40){ water = waterMesh(H, T); G.add(water.m); }
+  let water = null; if (H.waterY > -40){ water = waterMesh(H, T); G.add(water.m); own.push(water.tex); }
   const at = (o, x, z, ry = 0, dy = 0) => { o.position.set(x, heightAt(H, x, z) + dy, z); o.rotation.y = ry; G.add(o); return o; };
   const py = heightAt(H, H.pin.x, H.pin.z), d0 = H.segs[0], hd = Math.atan2(d0.dx, d0.dz), side = (f, l) => [H.tee.x + d0.dx * f + d0.dz * l, H.tee.z + d0.dz * f - d0.dx * l];   // f metres ahead of the tee, l to the left
 

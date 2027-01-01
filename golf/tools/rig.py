@@ -17,7 +17,7 @@ def skeleton(J):
     """name -> (parent, bind position)"""
     S={'hips':(None,J['root'][0]),'spine1':('hips',J['spine05'][0]),'spine2':('spine1',J['spine03'][0]),'chest':('spine2',J['spine01'][0]),'neck':('chest',J['neck01'][0]),'head':('neck',J['head'][0])}
     for s in 'LR':
-        S.update({'clav.'+s:('chest',J['clavicle.'+s][0]),'arm.'+s:('clav.'+s,J['upperarm01.'+s][0]),'armtw.'+s:('clav.'+s,J['upperarm01.'+s][0]),'fore.'+s:('arm.'+s,J['lowerarm01.'+s][0]),'foretw.'+s:('fore.'+s,J['lowerarm01.'+s][0]),'hand.'+s:('fore.'+s,J['wrist.'+s][0]),
+        S.update({'clav.'+s:('chest',J['clavicle.'+s][0]),'arm.'+s:('clav.'+s,J['upperarm01.'+s][0]),'armtw.'+s:('clav.'+s,J['upperarm01.'+s][0]),'delt.'+s:('clav.'+s,J['upperarm01.'+s][0]),'fore.'+s:('arm.'+s,J['lowerarm01.'+s][0]),'foretw.'+s:('fore.'+s,J['lowerarm01.'+s][0]),'hand.'+s:('fore.'+s,J['wrist.'+s][0]),
           'thigh.'+s:('hips',J['upperleg01.'+s][0]),'shin.'+s:('thigh.'+s,J['lowerleg01.'+s][0]),'foot.'+s:('shin.'+s,J['foot.'+s][0]),'toe.'+s:('foot.'+s,np.mean([J[f'toe{i}-1.{s}'][0] for i in(1,2,3)],0))})
         for i,n in enumerate(FING):
             for b in(1,2,3): S[f'{n}{b}.{s}']=('hand.'+s if b==1 else f'{n}{b-1}.{s}',J[f'finger{i+1}-{b}.{s}'][0])

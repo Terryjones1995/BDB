@@ -3,7 +3,8 @@ from wear import *
 kind=sys.argv[-1]; reset(); D=Dresser(kind); sh=[D.shoe(q) for q in 'LR']; t=time.time(); ch=D.chinos([(a,[f for f,p in zip(b,c) if p in('upper','saddle','tongue','toe','sock')],d) for a,b,c,d in sh]); print('chinos',len(ch['x']),round(time.time()-t),'s',flush=True)
 bp_=belt_parts(D,ch); V1,F1=bp_['belt']; keep=[f for f in ch['F'] if ch['bind'][f][:,1].mean()>D.belt-.07]; u=np.unique(np.concatenate(keep)); ix=-np.ones(len(ch['bind']),int); ix[u]=np.arange(len(u)); V2=ch['bind'][u]; F2_=[[int(ix[a]) for a in f] for f in keep]; ring=(np.concatenate([V1+pbd.vnormals(V1,pbd.tri(F1))*.0030,V2]),[list(f) for f in F1]+[[a+len(V1) for a in f] for f in F2_],np.concatenate([near_weights(V1,ch['bind'],ch['w']),ch['w'][u]]))
 t=time.time(); po=D.polo(ring); print('polo',len(po['x']),round(time.time()-t),'s',flush=True); dt=shirt_trim(D,po); dt.update(bp_); t=time.time(); sw=swing_cloth(D,po,ring); D.sub=submap(po['F'],po['n']); dt['collar']=collar_fit(D,po,dt,sw); print('swing cloth',round(time.time()-t),'s',flush=True)
-pickle.dump(dict(polo=po,chinos=ch,shoes=sh,details=dt,swing=sw,ring=ring,po_c=D.po_c),open(f'/home/claude/gfx/out/{kind}_wear.pkl','wb')); print('saved',kind)
+tr=swing_trousers(D,ch,sh); print('trousers',round(time.time()-t),'s',flush=True)
+pickle.dump(dict(trousers=tr,polo=po,chinos=ch,shoes=sh,details=dt,swing=sw,ring=ring,po_c=D.po_c),open(f'/home/claude/gfx/out/{kind}_wear.pkl','wb')); print('saved',kind)
 if 'noshot' in sys.argv: sys.exit()
 
 light_rig(); ground(); sk=mat('skin',(.72,.45,.33),.5,sss=.2); cl=mat('cloth',(.85,.20,.03),.85); pt=mat('chino',(.52,.44,.33),.9); wh=mat('u',(.86,.86,.85),.42); nv=mat('n',(.03,.05,.12),.4); lt=mat('leather',(.16,.07,.03),.45); mt=mat('metal',(.8,.8,.82),.25,metal=1)

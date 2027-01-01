@@ -10,8 +10,9 @@ Nothing here runs in the browser. These scripts bake the pictures and models in 
 | `turf.py` | Paints the mown grass, rough, green, sand and path tiles |
 | `mh.py`, `rig.py`, `bvh.py` | Shapes the two bodies and moves the motion capture onto their skeleton |
 | `swing.py`, `clips.py` | Builds the four swings (wood, iron, wedge, putter), solves both hands onto the grip and writes `swing-*.gz` |
-| `dress.py`, `wear.py`, `pbd.py`, `cloth.c`, `tailor.py` | Cuts the clothes, settles them on the body and simulates the shirt through the whole swing |
-| `head.py`, `face.py` | Cap, glasses, skin, hair and beard |
+| `react.py` | The fist pump, the slump and standing about while someone else plays |
+| `dress.py`, `wear.py`, `pbd.py`, `cloth.c`, `tailor.py` | Cuts the clothes, settles them on the body and simulates the shirt and trousers through every move |
+| `head.py`, `face.py` | Cap, glasses, skin, expressions, and the fur patches and strand texture (`fur.webp`) that the game draws as hair and beard |
 | `build.py`, `golfers.sh`, `dress.sh` | Puts a golfer together and writes `golfer-*.gz` and `golfer-*.webp` |
 
 ## Sources

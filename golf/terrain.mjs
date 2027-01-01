@@ -178,6 +178,7 @@ export function buildHole(spec, index = 0){
     const wn = wetNear[j];
     if (wn > 0){ const bed = waterY - 1.3; h = h + (bed - h) * Math.min(1, wn * 1.6); }
     else if (h < waterY + .2 && waterY > -40) h = waterY + .2;
+    if (ocean && nr.lat * ocean.sign > ocean.off + 9) h = Math.min(h, waterY - 1.3);      // open sea right up to the edge of the map
     hgt[j] = h;
   }
 

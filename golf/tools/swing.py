@@ -50,6 +50,7 @@ def build(rig,B,path,ev,keys,L,ballT,grip=(.055,.088),deltaL=np.radians(52),delt
     Q=rig.pos(W,root)
     for sd in 'LR': # every foot touches the turf
         for _ in range(2): lo=smooth(soles(rig,B,W,Q,sd),2); an=k['foot.'+sd]; limb(rig,W,Q,'thigh.'+sd,'shin.'+sd,'foot.'+sd,Q[:,an]-np.stack([lo*0,lo,lo*0],1)); Q=rig.pos(W,root)
+    Q=shoulder_blades(rig,W,root)
     C=norm(smooth(key_dirs([(E[e],d) for e,d in keys],t),2.2)); HL,HR=Hand(rig,'L'),Hand(rig,'R'); hl,hr=k['hand.L'],k['hand.R']; pL,pR=np.array(pL),np.array(pR); feet=(Q[0,k['foot.L']]+Q[0,k['foot.R']])/2; bT=feet[0]+ballT
     wl=1-.65*np.clip((t-E['P75'])/max(1,E['P9']-E['P75']),0,1); perp=lambda a,C:a-(a*C).sum(-1,keepdims=True)*C; st=dict(rw=Q[:,hr].copy(),er=Q[:,k['fore.R']].copy())
     def across(C,LW):
@@ -79,6 +80,7 @@ def split_twist(rig,W):
         fa=norm(rig.bind[k['hand.'+sd]]-rig.bind[k['fore.'+sd]]); ua=norm(rig.bind[k['fore.'+sd]]-rig.bind[k['arm.'+sd]]); F=W[:,k['fore.'+sd]]; U=W[:,k['arm.'+sd]]; d=F@fa; F0=align(U@fa,d)@U
         tau=twist(np.swapaxes(F0,-1,-2)@W[:,k['hand.'+sd]],fa); tau=np.unwrap(tau); tau-=2*np.pi*np.round(np.median(tau)/(2*np.pi)); W[:,k['fore.'+sd]]=F0@aa(fa,.12*tau); W[:,k['foretw.'+sd]]=F0@aa(fa,.62*tau)
         Cw=W[:,k['clav.'+sd]]; U0=align(Cw@ua,U@ua)@Cw; ut=np.unwrap(twist(np.swapaxes(U0,-1,-2)@U,ua)); W[:,k['armtw.'+sd]]=U0@aa(ua,.35*ut)
+        da,db=Cw@ua,U@ua; Ch=W[:,k['chest']]; fw=Ch@np.array([0,0,1.]); hv=norm(da)+norm(db); hv=hv+fw*.35*np.clip((-(da*db).sum(-1)-.75)/.25,0,1)[:,None]; W[:,k['delt.'+sd]]=align(da,norm(hv))@Cw@aa(ua,.16*ut)      # halfway between shoulder blade and arm: keeps the shoulder round
 _grip={}
 def grip_solve(rig,sd,delta,p,rad=.0125):
     """bend each finger so it wraps the shaft, and lay the thumb along it. Works in the hand's bind frame, once per hand"""
@@ -108,12 +110,31 @@ def grip_pose(rig,W,open_=0.,deltaL=np.radians(52),deltaR=np.radians(50),pL=(.08
 EV10=dict(start=170,P2=222,P3=237,P4=288,P5=336,P6=345,P65=349,P7=354,P75=358,P8=362,P9=376,P95=392,P10=425,rest=500,end=560)
 D=lambda t,u,f:(t,u,f)
 FULL=[('start',D(-.07,-.87,.48)),('P2',D(-.93,-.12,.32)),('P3',D(-.42,.80,-.38)),('P4',D(.93,.14,-.30)),('P5',D(.05,.86,-.50)),('P6',D(-.93,.30,-.02)),('P65',D(-.80,-.42,.36)),('P7',D(-.10,-.86,.50)),('P75',D(.62,-.68,.38)),('P8',D(.96,-.10,.16)),('P9',D(.42,.86,-.30)),('P95',D(-.35,.72,-.62)),('P10',D(-.62,-.30,-.72)),('rest',D(-.52,-.42,-.74)),('end',D(.10,.55,-.40))]
+def round_shoulders(rig,w):
+    """hand the middle of the shoulder to the halfway joint, so skin turns round the joint instead of cutting the corner"""
+    w=w.copy(); k=rig.i
+    for sd in 'LR':
+        arm=[k[b+'.'+sd] for b in('arm','armtw','fore','foretw','hand')+tuple(f'{n}{q}' for n in FING for q in(1,2,3))]; b=w[:,arm].sum(1); m=(b>1e-4)&(b<1-1e-4); tor=np.setdiff1d(np.arange(len(rig.names)),arm); q=b[m]
+        w[np.ix_(m,tor)]*=(np.clip(1-2*q,0,1)/(1-q))[:,None]; w[np.ix_(m,arm)]*=(np.clip(2*q-1,0,1)/q)[:,None]; w[m,k['delt.'+sd]]+=1-np.abs(2*q-1)
+    return w/w.sum(1,keepdims=True)
+def shoulder_blades(rig,W,root,up=np.radians(20),fwd=np.radians(24)):
+    """shoulder blades travel with the arms: up when an arm lifts, round the ribs when it crosses the chest. hands stay where they are"""
+    k=rig.i; Q=rig.pos(W,root); st=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1)); Ch=W[:,k['chest']]
+    for sd,sx in(('L',1),('R',-1)):
+        ua=norm(rig.bind[k['fore.'+sd]]-rig.bind[k['arm.'+sd]]); u=np.einsum('tji,tj->ti',Ch,W[:,k['arm.'+sd]]@ua); wr=Q[:,k['hand.'+sd]].copy(); el=np.arccos(np.clip(-u[:,1],-1,1)); e=up*st(np.radians(55),np.radians(135),el); p=fwd*st(.05,.85,-u[:,0]*sx)+fwd*.35*st(.3,1.,u[:,2]); e=smooth(e-e[0],3); p=smooth(p-p[0],3)
+        Rz=aa(np.array([0,0,1.]),e*sx); Ry=aa(np.array([0,1.,0]),-p*sx); W[:,k['clav.'+sd]]=Ch@Ry@Rz@np.swapaxes(Ch,-1,-2)@W[:,k['clav.'+sd]]; Q=rig.pos(W,root); limb(rig,W,Q,'arm.'+sd,'fore.'+sd,'hand.'+sd,wr); Q=rig.pos(W,root)
+    return Q
 def load_body(kind):
     v,vt,g=load_base(); m,d=SHAPES[kind]; v=detail(macro(v,**m),d); low=v[:13380,1].min(); J={k:((a-[0,low,0])/10,(b-[0,low,0])/10,p) for k,(a,b,p) in joints(v).items()}; v=(v-[0,low,0])/10; rig=Rig(J)
     W=weights(); bm=dict(BM); used={b for l in bm.values() for b in l}; bm['head']=[b for b in W if b not in used]; w=np.zeros((len(v),len(rig.names)))
     for b,l in bm.items():
         for q in l:
             if q in W and len(W[q]): np.add.at(w[:,rig.i[b]],W[q][:,0].astype(int),W[q][:,1])
-    w/=np.maximum(w.sum(1,keepdims=True),1e-9); B=dict(v=v,w=w,g=g,vt=vt,rig=rig)
+    w/=np.maximum(w.sum(1,keepdims=True),1e-9); w=round_shoulders(rig,w); B=dict(v=v,w=w,g=g,vt=vt,rig=rig)
     for s,x in(('L',1),('R',-1)): B['foot'+s]=np.where((v[:13380,1]<.09)&(v[:13380,0]*x>0))[0]
     return B
+MO='/home/claude/gfx/dl/mocap/'
+EV13=dict(start=95,P2=140,P4=179,P5=215,P7=250,P75=262,P8=290,P9=312,P95=350,end=430)
+PUTT=[('start',D(-.02,-.93,.36)),('P2',D(-.20,-.91,.36)),('P4',D(-.29,-.89,.35)),('P5',D(-.17,-.92,.36)),('P7',D(.0,-.93,.36)),('P8',D(.24,-.90,.36)),('P9',D(.33,-.88,.35)),('P95',D(.32,-.88,.35)),('end',D(.22,-.91,.36))]
+SETS={'iron':('64_10',EV10,FULL,dict(L=.885,ballT=.02)),'wood':('64_10',EV10,FULL,dict(L=1.06,ballT=.17,lean=np.radians(9))),'wedge':('64_10',EV10,FULL,dict(L=.83,ballT=-.02,lean=np.radians(16))),'putt':('64_13',EV13,PUTT,dict(L=.80,ballT=.06,lean=np.radians(17),plant_until='end',squash=.02))}
+def swing_of(rig,BB,nm): take,ev,keys,kw=SETS[nm]; c=build(rig,BB,MO+take+'.bvh',ev,keys,**kw); grip_pose(rig,c.W); return c

@@ -16,7 +16,7 @@ def cap(D,H,S):
     V,F=strip(cols,True); out['crown']=(V,outward(V,F,np.array([0,yb+.03,cz]))); out['crown_meta']=(yb,cz,topy); b=np.array([0,topy+.0002,cz-.004]); V,F=strip([[b+np.array([np.sin(a)*r,h,np.cos(a)*r]) for r,h in((.0085,-.0015),(.0082,.0015),(.0055,.0036),(.0001,.0042))] for a in np.linspace(0,2*np.pi,17)[:-1]],True); out['button']=(V,outward(V,F,b-[0,.02,0])); A=np.radians(66); cols=[]
     for q in np.linspace(-1,1,21):
         a=q*A; d=np.array([np.sin(a),0,np.cos(a)]); r=np.interp(a%(2*np.pi),An,np.r_[base,base[0]]); p0=np.array([0,yb+tilt(a)+.0005,cz])+d*(r-.001); L=.078*np.sqrt(max(0,1-abs(q)**2.6)); c=[]
-        for t in np.linspace(0,1,8): x=p0+np.array([np.sin(a)*.22,0,1.])*L*t; k=min(1,L/.05); x[1]+=-.020*t*(L/.078)-.030*(x[0]/.075)**2*(.35*k+.65*t)+.0035*k; c.append(x)
+        for t in np.linspace(0,1,8): x=p0+np.array([np.sin(a)*.22,0,1.])*L*t; k=min(1,L/.05); x[1]+=-.020*t*(L/.078)-.030*(x[0]/.075)**2*(1-(1-t)**2.2)+.0015*k; c.append(x)
         cols.append(c)
     V,F=strip(cols); F=outward(V,F,np.array([0,yb-.5,cz+.1])); out['peak']=shell(V,F,pbd.vnormals(V,pbd.tri(F)),.0030); return out
 def glasses(D,H,S):

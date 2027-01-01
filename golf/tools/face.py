@@ -14,7 +14,7 @@ ss=ss_
 class Head:
     def __init__(s,D):
         s.D=D; s.H=H=head_frame(D); v=D.BB['v']; s.F=[[q[0] for q in f] for f in D.B.g['body']]; c=np.array([v[f].mean(0) for f in s.F]); s.y0=D.q('neck01')[1]-.115
-        s.keep=np.where((c[:,1]>s.y0)&(np.abs(c[:,0])<.155)&(c[:,1]>s.y0+.45*np.maximum(0,np.abs(c[:,0])-.075)))[0]; ax=norm_(np.array([0,1.,.30])); nk=D.q('neck01'); q=c-np.array([0,nk[1]-.04,nk[2]-.022]); hh=q@ax; rr=np.linalg.norm(q-hh[:,None]*ax,axis=1); s.keep=s.keep[((hh>.004)|(rr<.094))[s.keep]]; s.faces=[s.F[i] for i in s.keep]; s.u=np.unique(np.concatenate(s.faces)); s.v=v; s.nrm=pbd.vnormals(v,pbd.tri(s.F)); s.y1=H['top']+.004
+        s.keep=np.where((c[:,1]>s.y0)&(np.abs(c[:,0])<.155)&(c[:,1]>s.y0+.45*np.maximum(0,np.abs(c[:,0])-.075)))[0]; nk=D.q('neck01'); s.nk=nk; s.keep=s.keep[(c[:,1]>neckline(nk,c)-.030)[s.keep]]; s.faces=[s.F[i] for i in s.keep]; s.u=np.unique(np.concatenate(s.faces)); s.v=v; s.nrm=pbd.vnormals(v,pbd.tri(s.F)); s.y1=H['top']+.004
         def mask(n): m=np.zeros(len(v)); i,d=target(n); m[i]=np.linalg.norm(d,axis=1); return m/m.max()
         s.M=dict(lip=np.maximum(mask('mouth/mouth-lowerlip-volume-incr'),mask('mouth/mouth-upperlip-volume-incr')),bag=np.maximum(mask('eyes/l-eye-bag-incr'),mask('eyes/r-eye-bag-incr')))
         l=np.where(s.M['lip']>.4)[0]; s.mouth=v[l].mean(0); s.mw=np.abs(v[l][:,0]).max(); ch=s.u[(np.abs(v[s.u][:,0])<.012)&(v[s.u][:,2]>s.mouth[2]-.035)]; s.chin=v[ch][np.argmin(v[ch][:,1])]
@@ -62,34 +62,45 @@ def paint(h,kind):
     for i in idx:
         a=p[i]; d=norm_(np.array([a[0]*.1,-1.,-.35]) if a[2]>s.cz-.05 or a[1]<eye[1]+.02 else np.array([a[0]*.1,-1.,.05])); P=s.px(np.array([a+d*t_*(.010+.006*rng.random()) for t_ in(0,.5,1)]))
         if np.ptp(P[:,0])<60: pts.append(P); g=rng.random(); col.append(np.array((.27,.235,.20))*(.8+.4*g) if bdb and g<.42 else hc*(.45+1.5*g))
-    lay=np.zeros((TH,TW,3),np.float32); cov=np.zeros((TH,TW),np.float32); strokes(lay,cov,pts,col,1,1); c3=(np.clip(cov,0,1)*np.clip(q*1.2,0,1))[...,None]*.7; img=img*(1-c3)+lay*c3
+    lay=np.zeros((TH,TW,3),np.float32); cov=np.zeros((TH,TW),np.float32); strokes(lay,cov,pts,col,1,1); c3=(np.clip(cov,0,1)*ss(.35,.75,q))[...,None]*.7; img=img*(1-c3)+lay*c3
     w=(A>.5).astype(np.float32); bl=lambda a,s_:cv2.GaussianBlur(a,(0,0),s_)
     for s_ in(3,9,30): k=bl(w,s_)[...,None]; g=bl(img*w[...,None],s_)/np.maximum(k,1e-4); m=(w<.5)&(k[...,0]>.02); img[m]=g[m]; w[m]=1
     img*=(.55+.45*np.clip(aoI*1.15,0,1))[...,None]
     E=np.zeros((EH,TW,3),np.float32); E[:]=(.62,.57,.53); yy,xx=np.mgrid[0:EH,0:EH]; r=np.hypot(xx-31.5,yy-31.5)/32; a=np.arctan2(yy-31.5,xx-31.5); fib=.5+.5*np.sin(a*37+3*np.sin(a*11)); e=np.stack([.66-.10*r+.02*fib,.60-.14*r,.565-.15*r],-1); ir=np.array((.115,.080,.045) if bdb else (.070,.098,.112)); iris=ir*(.55+.75*fib[...,None]*ss(.13,.40,r)[...,None])*(1.25-.6*ss(.30,.46,r))[...,None]; m=ss(.475,.445,r)[...,None]; e=e*(1-m)+iris*m; m=ss(.50,.46,r)*ss(.38,.45,r); e=e*(1-.62*m[...,None]); m=ss(.205,.175,r)[...,None]; e=e*(1-m)+.006*m; E[:,:EH]=e; return np.concatenate([img,E])
-def scatter(S,mask_fn,n,rng,ylo,yhi):
-    T=S.T; a,b,c=S.x[T[:,0]],S.x[T[:,1]],S.x[T[:,2]]; A=np.linalg.norm(np.cross(b-a,c-a),axis=1); m=(a+b+c)/3; A=A*((m[:,1]>ylo)&(m[:,1]<yhi)); i=rng.choice(len(T),n*6,p=A/A.sum()); r1,r2=np.sqrt(rng.random(n*6)),rng.random(n*6); w=np.stack([1-r1,r1*(1-r2),r1*r2],1)[:,:,None]; p=(S.x[T[i]]*w).sum(1); nn=norm_((S.n[T[i]]*w).sum(1)); k=rng.random(n*6)<mask_fn(p,nn); return p[k][:n],nn[k][:n]
-def hair(h,kind,cap=None):
-    """card sets of (V,F,uv,colour)"""
-    s=h; S=s.D.HS; H=s.H; eye=H['eye']; rng=np.random.default_rng(9); out=[]; cz=s.cz; ear=s.ear
-    line=lambda p:np.where(p[:,2]-cz>0,eye[1]+.060-.056*ss(.050,.066,np.abs(p[:,0]))*ss(.075,.030,p[:,2]-cz),eye[1]-.006-.046*ss(.0,-.05,p[:,2]-cz)); noear=lambda p:~((np.abs(p[:,0])>H['rx']-.004)&(np.abs(p[:,1]-ear[1])<.034)&(np.abs(p[:,2]-ear[2])<.020))
-    def put(p,n,d,L,w,segs,curl,lift,grav,col,root=.62,up_=.45):
-        """strips with the scalp's own shading, so the hair reads as one soft mass"""
-        V,F,U,M=cards(p-n*.0012,n,d,L,w,segs,curl,lift,rng,grav=grav); i=M[:,0].astype(int); k=.86+.28*rng.random(len(p)); C=col[i]*(root+up_*M[:,1:2])*k[i][:,None]; e=norm_(V-np.repeat(p,2*(segs+1),0)+n[i]*.004); out.append((V,F,U,C,norm_(n[i]*.85+e*.35)))
-    if kind=='bdb':
-        brown,grey=np.array((.150,.102,.066)),np.array((.300,.265,.230)); tone=lambda g:brown*(1-g[:,None])+grey*g[:,None]
-        p,n=scatter(S,lambda p,n:ss(.0,.010,p[:,1]-line(p))*noear(p)*.98,2300,rng,eye[1]-.06,9); N=len(p); top=ss(eye[1]+.050,eye[1]+.088,p[:,1]); fr=ss(cz+.010,cz+.080,p[:,2]); back=np.stack([p[:,0]*(1.6-.9*top)+.10*top,-(1-top)+top*.25*(1-fr),-.50*(1-top)-top*1.0],1); d=norm_(back+rng.normal(size=p.shape)*.10); L=(.0105+.020*top+.017*top*fr)*(.8+.4*rng.random(N)); put(p,n,d,L,.0058+.003*top*rng.random(N),4,.95+.25*top,.16+.22*top+.26*top*fr,.10*(1-top),tone(np.clip(.30+.42*(1-top)+rng.normal(size=N)*.16,0,1)))
-        def bm(p,n): ax=np.abs(p[:,0]); up=s.mouth[1]+.017+.55*np.maximum(0,ax-.030)+.030*ss(.046,.062,ax); lp=(np.abs(p[:,1]-s.mouth[1])<.0085*(1-(ax/(s.mw*1.02))**2).clip(0,1)**.5)&(ax<s.mw); return ss(.004,-.006,p[:,1]-up)*(~lp)*ss(cz-.008,cz+.010,p[:,2])*(p[:,1]>s.chin[1]-.022)*(n[:,1]>-.93)*(ax<H['rx']+.004)*noear(p)
-        p,n=scatter(S,bm,2900,rng,s.chin[1]-.03,eye[1]); N=len(p); ax=np.abs(p[:,0]); mus=(p[:,1]>s.mouth[1]+.003)&(ax<s.mw*1.12); low=ss(s.mouth[1]-.004,s.chin[1],p[:,1]); d=norm_(np.stack([p[:,0]*np.where(mus,26,3.0),np.full(N,-1.),np.where(mus,.20,.05)],1)+rng.normal(size=p.shape)*.13); L=np.where(mus,.0105,.0085+.0125*low*ss(cz+.02,cz+.085,p[:,2]))*(.8+.4*rng.random(N)); g=.34+.38*ss(s.mouth[1],s.chin[1],p[:,1])*ss(.050,.0,ax)+.10*(~mus)+rng.normal(size=N)*.15; put(p,n,d,L,.0046+.0022*rng.random(N),3,.75,.26,.30,tone(np.clip(g,0,1))*np.array([1.08,1.0,.93]))
+TILE,FUV=.026,20.                       # one tile of strands in metres, and how many fit in the 0..1 of the stored coordinates
+def tess(V,T,N,D):
+    """split every triangle in four, rounding with the normals. D: other per-vertex values to carry along"""
+    e={}; P=list(V); M=list(N); Q=list(D); G=[]
+    def mid(a,b):
+        k=(min(a,b),max(a,b))
+        if k not in e: p=(V[a]+V[b])/2; e[k]=len(P); P.append(p*.35+((p-((p-V[a])@N[a])*N[a])+(p-((p-V[b])@N[b])*N[b]))/2*.65); M.append(norm_(N[a]+N[b])); Q.append((D[a]+D[b])/2)
+        return e[k]
+    for a,b,c in T: ab,bc,ca=mid(a,b),mid(b,c),mid(c,a); G+=[(a,ab,ca),(ab,b,bc),(ca,bc,c),(ab,bc,ca)]
+    return np.array(P),np.array(G),np.array(M),np.array(Q)
+def fur(h,kind,cap=None):
+    """patches of scalp and beard that the game draws many times over, each copy a little further out along the strands.
+    returns [(V,F,uv,colour,normal,strand vector,how thickly it grows)]"""
+    s=h; S=s.D.HS; H=s.H; eye=H['eye']; cz=s.cz; ear=s.ear; out=[]; bdb=kind=='bdb'; ctr=np.array([0,eye[1]+.028,cz])
+    line=lambda p:np.where(p[:,2]-cz>0,eye[1]+.060-.056*ss(.050,.066,np.abs(p[:,0]))*ss(.075,.030,p[:,2]-cz),eye[1]-.006-.046*ss(.0,-.05,p[:,2]-cz)); noear=lambda p:1-ss(.004,-.004,H['rx']-.002-np.abs(p[:,0]))*ss(.040,.030,np.abs(p[:,1]-ear[1]))*ss(.026,.018,np.abs(p[:,2]-ear[2]))
+    def patch(mask,strands,uvf,times):
+        m=mask(S.x,S.n); keep=S.T[(m[S.T]>.01).any(1)]; u=np.unique(keep); ix=-np.ones(len(S.x),int); ix[u]=np.arange(len(u)); V,T,N,Q=S.x[u],ix[keep],S.n[u],np.zeros((len(u),1))
+        for _ in range(times): V,T,N,Q=tess(V,T,N,Q)
+        m=mask(V,N); T=T[(m[T]>.01).any(1)]; u=np.unique(T); ix=-np.ones(len(V),int); ix[u]=np.arange(len(u)); V,N,T=V[u],N[u],ix[T]; d,L,C=strands(V,N); k=vn3(V,95,21); q=vn3(V,60,22,2)-.5; q2=vn3(V,60,23,2)-.5; t=np.stack([q,q2*.6,-q2*.4],1); d=norm_(d+t*.55); sv=d*(L*(.72+.56*k))[:,None]; out.append((V,T,np.clip(uvf(V)/TILE/FUV+.5,0,1),C,N,sv,np.clip(m[u],0,1)))
+    def scalp(p): d=p-ctr; r=np.linalg.norm(d,axis=1); a=np.arccos(np.clip(d[:,1]/r,-1,1))*.105; f=np.arctan2(d[:,0],d[:,2]+1e-9); return np.stack([a*np.cos(f),a*np.sin(f)],1)
+    jaw=lambda p:np.stack([.085*np.arctan2(p[:,0],p[:,2]-cz+.01),p[:,1]-eye[1]+.06],1)
+    if bdb:
+        brown,grey=np.array((.115,.076,.049)),np.array((.265,.236,.204)); tone=lambda g:brown*(1-g[:,None])+grey*g[:,None]
+        def st(p,n): top=ss(eye[1]+.050,eye[1]+.090,p[:,1]); fr=ss(cz+.030,cz+.085,p[:,2]); side=norm_(n*.34+np.array([0,-.92,-.42])); bk=ss(cz+.005,cz-.075,p[:,2]); fl=np.stack([p[:,0]*1.5,-.10-.95*bk,-1+.55*bk],1); fl=fl-(fl*n).sum(1,keepdims=True)*n; tp=norm_(n*(.34+.52*fr[:,None])+norm_(fl)*(1-.40*fr[:,None])); return norm_(side*(1-top[:,None])+tp*top[:,None]),.0070+top*(.0120+.013*fr),tone(np.clip(.20+.52*(1-top)+.30*(vn3(p,40,24)-.5),0,1))
+        patch(lambda p,n:ss(-.004,.019,p[:,1]-line(p)+.007*(vn3(p,130,31)-.5)-.007*np.exp(-((np.abs(p[:,0])-.043)/.013)**2)*(p[:,2]>cz+.02))*noear(p),st,scalp,1)
+        def bm(p,n): ax=np.abs(p[:,0]); up=s.mouth[1]+.017+.55*np.maximum(0,ax-.030)+.030*ss(.046,.062,ax); lp=ss(1.25,.95,((p[:,1]-s.mouth[1])/.0088)**2+(ax/(s.mw*1.0))**2); return ss(.004,-.006,p[:,1]-up)*(1-lp)*ss(cz-.010,cz+.012,p[:,2])*ss(s.chin[1]-.030,s.chin[1]-.020,p[:,1])*ss(-.97,-.90,n[:,1])*ss(H['rx']+.006,H['rx']+.001,ax)*noear(p)
+        def bs(p,n): ax=np.abs(p[:,0]); mus=ss(s.mouth[1]+.001,s.mouth[1]+.005,p[:,1])*ss(s.mw*1.25,s.mw*1.05,ax); low=ss(s.mouth[1]-.002,s.chin[1],p[:,1])*ss(cz+.02,cz+.085,p[:,2]); d=norm_(n*(.50-.12*mus[:,None])+np.stack([np.sign(p[:,0])*(.12+.75*mus*ss(.0,.012,ax)),-.95+.25*mus,.06+0*ax],1)); return d,.0060+.0030*mus+.0135*low,tone(np.clip(.22+.40*ss(s.mouth[1],s.chin[1],p[:,1])*ss(.050,.0,ax)+.25*(vn3(p,45,25)-.5),0,1))*np.array([1.06,1.0,.94])
+        patch(lambda p,n:bm(p,n)*(.55+.9*vn3(p,150,33)).clip(0,1),bs,jaw,1)
     else:
-        capy=cap['crown_meta'][0]-.004; p,n=scatter(S,lambda p,n:ss(.0,.012,p[:,1]-line(p))*noear(p)*(p[:,1]<capy-.011*(1-(p[:,2]-cz)/.1)+.004),1250,rng,eye[1]-.07,capy+.01); N=len(p); d=norm_(np.stack([p[:,0]*.4,np.full(N,-1.),-.40*(p[:,2]>cz-.06)],1)+rng.normal(size=p.shape)*.08); put(p,n,d,.0120*(.7+.6*rng.random(N)),.0058+.002*rng.random(N),3,.6,.14,.3,np.repeat(np.array([[.062,.042,.029]]),N,0),.75,.45)
+        capy=cap['crown_meta'][0]-.004; patch(lambda p,n:ss(-.004,.016,p[:,1]-line(p)+.006*(vn3(p,130,31)-.5))*noear(p)*ss(.010,.002,p[:,1]-(capy-.011*(1-(p[:,2]-cz)/.1)+.004)),lambda p,n:(norm_(n*.30+np.array([0,-.95,-.38])),np.full(len(p),.0085),np.repeat(np.array([[.060,.040,.027]]),len(p),0)*(.8+.5*vn3(p,40,24))[:,None]),scalp,1)
     return out
-def hair_texture(path):
-    """four columns of strand alpha, roots at the top of the picture"""
-    S=256; rng=np.random.default_rng(3); L=np.zeros((S,S),np.float32); A=np.zeros((S,S),np.float32)
-    for c in range(4):
-        x0=c*64
-        for i in range(34):
-            x=x0+6+rng.random()*52; y1=S*(.45+.55*rng.random()) if i>7 else S; dx=(rng.random()-.5)*20; P=[(np.clip(x+dx*t**1.6+np.sin(t*5+i)*1.2,x0+3,x0+60),t*y1) for t in np.linspace(0,1,7)]; v=.55+.45*rng.random()
-            for k in range(6): th=2 if k<4 else 1; p,q=[tuple(np.round(np.array(z)*16).astype(int)) for z in(P[k],P[k+1])]; cv2.line(L,p,q,v,th,cv2.LINE_AA,4); cv2.line(A,p,q,1.,th,cv2.LINE_AA,4)
-    A=cv2.GaussianBlur(A,(0,0),.5); L=np.where(A>.05,L,cv2.GaussianBlur(L,(0,0),4)*2).clip(0,1); Image.fromarray((np.dstack([L,L,L,A.clip(0,1)])*255).astype(np.uint8),'RGBA').save(path,quality=88,method=6,exact=True)
+def fur_texture(path,S=256,cells=23):
+    """a tile of strands seen end on. red: how far out a strand reaches at this point, green: its own shade, blue: loose tufts"""
+    rng=np.random.default_rng(3); g=(np.arange(S)+.5)/S*cells; X,Y=np.meshgrid(g,g); jx,jy,sh=[rng.random((cells,cells)) for _ in range(3)]; best=np.full((S,S),9.); shade=np.zeros((S,S)); ix,iy=X.astype(int),Y.astype(int)
+    for a in(-1,0,1):
+        for b in(-1,0,1): u,w=ix+a,iy+b; dx=u+.15+.7*jx[w%cells,u%cells]-X; dy=w+.15+.7*jy[w%cells,u%cells]-Y; d=np.hypot(dx,dy); m=d<best; best[m]=d[m]; shade[m]=sh[w%cells,u%cells][m]
+    n=np.fft.ifft2(np.fft.fft2(rng.normal(size=(S,S)))*np.exp(-((np.fft.fftfreq(S)*S)[:,None]**2+(np.fft.fftfreq(S)*S)[None]**2)/(2*4.5**2))).real; n=np.clip(.5+n/n.std()*.22,0,1); Image.fromarray((np.dstack([np.clip(1-best/.82,0,1),shade,n])*255+.5).astype(np.uint8)).save(path,lossless=True,method=6)

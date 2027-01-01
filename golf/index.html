@@ -12,9 +12,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Teko:wght@500;600&family=Figtree:wght@400;600;700;800&family=Caveat:wght@700&display=swap">
 <link rel="stylesheet" href="../assets/kit.css">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 <link rel="modulepreload" href="../chess/vendor/three.module.min.js">
-<script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js"}}</script>
+<!-- every file of the game carries the same number, so a browser never mixes old and new ones. Raise it with each release. -->
+<script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js","./course.mjs":"./course.mjs?v=7","./terrain.mjs":"./terrain.mjs?v=7","./ball.mjs":"./ball.mjs?v=7","./bot.mjs":"./bot.mjs?v=7","./scenery.js":"./scenery.js?v=7","./golfer.js":"./golfer.js?v=7","./effects.js":"./effects.js?v=7","./net.mjs":"./net.mjs?v=7"}}</script>
 <script src="../assets/roasts.js"></script>
 <script src="../assets/kit.js"></script>
 </head>
@@ -229,6 +230,6 @@
 
 <div class="loading" id="loading" hidden><div class="spin"></div><span id="loadingTxt">Mowing the fairway…</span></div>
 
-<script type="module" src="game.js?v=6"></script>
+<script type="module" src="game.js?v=7"></script>
 </body>
 </html>

@@ -37,9 +37,9 @@ def tidy_edges(x,F,pin,it=10,reach=3):
     near[edge]=0; near[pin]=0
     for _ in range(6): s=np.zeros((n,3)); np.add.at(s,I,x[K]); x+=(s/d-x)*(.6*near)[:,None]
     return x
-def arm_share(R,w,S): return sum(w[:,R.i[b+S]] for b in('arm.','armtw.','fore.','foretw.','hand.'))+.5*w[:,R.i['clav.'+S]]
+def arm_share(R,w,S): return sum(w[:,R.i[b+S]] for b in('arm.','armtw.','fore.','foretw.','hand.'))+.68*w[:,R.i['delt.'+S]]+.5*w[:,R.i['clav.'+S]]
 def tags(R,w,hi=.62,lo=.34): l,r=arm_share(R,w,'L'),arm_share(R,w,'R'); return (np.maximum(l,r)<hi)*1+(l>lo)*2+(r>lo)*4        # each sleeve only ever meets its own arm
-def leash(R,w,y,belt): a=np.maximum(arm_share(R,w,'L'),arm_share(R,w,'R')); return .030+(.075-.055*np.clip(a,0,1)**2)*np.clip((y-belt)/.07,0,1)
+def leash(R,w,y,belt): a=np.maximum(arm_share(R,w,'L'),arm_share(R,w,'R')); return .030+.088*(1-.76*np.clip(a,0,1)**5)*np.clip((y-belt)/.07,0,1)
 def grab(o,R): return z2y(co(o)),[list(f.vertices) for f in o.data.polygons],weights_of(o,R)
 def relax(x,F,it,lam=.5,keep=None):
     e=pbd.edges(F); n=len(x); I=np.r_[e[:,0],e[:,1]]; K=np.r_[e[:,1],e[:,0]]; d=np.bincount(I,minlength=n)[:,None]
@@ -50,6 +50,9 @@ def boundary(F,n):
     for f in F:
         for a,b in zip(f,f[1:]+f[:1]): k=(min(a,b),max(a,b)); cnt[k]=cnt.get(k,0)+1
     b=np.zeros(n,bool); [b.__setitem__(list(k),True) for k,c in cnt.items() if c==1]; return b
+def neckline(nk,p):
+    """height of the shirt's neck edge above every point: high at the nape, over the shoulders, open at the throat"""
+    t=np.arctan2(p[:,0],p[:,2]-nk[2]-.005); return nk[1]-.030-.017*np.cos(t)-.018*np.cos(2*t)
 class Dresser:
     def __init__(s,kind):
         s.kind=kind; s.BB=SW.load_body(kind); s.R=R=s.BB['rig']; s.B=Body(kind,s.BB)
@@ -58,18 +61,23 @@ class Dresser:
     def pose(s,x,w): return s.R.skin(x,w,s.W,s.P)
     def unpose(s,x,w): return s.R.unskin(x,w,s.W,s.P)
     def polo(s,belt_ring):
-        R=s.R; q=s.q; belt=s.belt; o=s.B.obj('polo0','helper-tights',sub=1); p,F,w=grab(o,R); ar=lambda w:sum(w[:,R.i[b+S]] for b in('arm.','armtw.','fore.','foretw.','hand.') for S in 'LR'); armw=ar(w); phi=np.ones(len(p)); sh,nk=q('upperarm01.L'),q('neck01')
+        R=s.R; q=s.q; belt=s.belt; o=s.B.obj('polo0','helper-tights',sub=1); p,F,w=grab(o,R); ar=lambda w:sum(w[:,R.i[b+S]]*(.5 if b=='delt.' else 1) for b in('arm.','armtw.','fore.','foretw.','hand.','delt.') for S in 'LR'); armw=ar(w); phi=np.ones(len(p)); sh,nk=q('upperarm01.L'),q('neck01')
         for S,sx in(('L',1),('R',-1)): a=q('upperarm01.'+S); b=q('lowerarm01.'+S); ln=np.linalg.norm(b-a); d=(b-a)/ln; m=(p[:,0]*sx>0)&((p-a)@d>.02)&(armw>.45); phi[m]=np.minimum(phi[m],.74*ln-(p[m]-a)@d)
-        ax=norm_(np.array([0,1.,.30])); n0=np.array([0,nk[1]-.04,nk[2]-.022]); h=(p-n0)@ax; r=(p-n0)-h[:,None]*ax; rad=np.linalg.norm(r,axis=1); fr=np.clip(r[:,2]/np.maximum(rad,1e-6),0,1); lim=.0700+.0125*fr**2; m=(p[:,1]>nk[1]-.17)&(np.abs(p[:,0])<.14)&(h>-.10); phi[m]=np.minimum(phi[m],rad[m]-lim[m]); phi=np.minimum(phi,p[:,1]-(belt-.055)); cut_iso(o,phi); p,F,w=grab(o,R); bpy.data.objects.remove(o)
+        ax=norm_(np.array([0,1.,.30])); n0=np.array([0,nk[1]-.04,nk[2]-.022]); yl=neckline(nk,p); m=(p[:,1]>nk[1]-.17)&(np.hypot(p[:,0],p[:,2]-nk[2]-.005)<.16); phi[m]=np.minimum(phi[m],yl[m]-p[m,1]); phi=np.minimum(phi,p[:,1]-(belt-.055)); cut_iso(o,phi); p,F,w=grab(o,R); bpy.data.objects.remove(o)
         n=pbd.vnormals(p,pbd.tri(F)); armw=ar(w); y=p[:,1]; up=np.clip((y-belt)/(sh[1]-belt),0,1); rr=lambda x:np.linalg.norm((x-n0)-((x-n0)@ax)[:,None]*ax,axis=1)
         off=.0065+.0150*np.sin(np.clip(1-up,0,1)*np.pi*.62)*(1-armw)+.0080*armw; off*=np.clip((y-(belt-.03))/.06,.3,1); bd=boundary(F,len(p))
         nk0=p[bd&(p[:,1]>nk[1]-.13)&(rr(p)<.115)]; dn=cKDTree(nk0).query(p)[0]; kn=.10*np.clip(1-dn/.050,0,1)**1.5; w=w*(1-kn[:,None]); w[:,R.i['neck']]+=kn      # the neckline follows the neck a little
         fit=relax(p+n*off[:,None],F,6,.5,keep=bd); k=np.clip((sh[1]-.14-fit[:,1])/(sh[1]-.14-belt),0,1); drop=np.zeros_like(fit); drop[:,1]=-.046*k; long=fit+drop; neck=bd&(fit[:,1]>nk[1]-.13)&(rr(fit)<.115); s.neck_n0,s.neck_ax=n0,ax; pin=(fit[:,1]<belt+.004)|neck; RV,RF,RW=belt_ring; off0=len(s.tp); BF=[list(f) for f in s.tF]+[[i+off0 for i in f] for f in RF]; bx=np.concatenate([s.tp,s.pose(RV,RW)])
         bm=np.concatenate([tags(R,s.tw),np.ones(len(RV),int)]); g=s.pose(fit,w); C1=pbd.Cloth(long,F,pin,BF,len(bx),bend=2.5e-5,cm=tags(R,w),bm=bm,maxd=leash(R,w,fit[:,1],belt)); x=C1.run(g,g,bx,300,18,thick=.0045,fric=.22); x=uncrease(x,F,pin); x=C1.run(x,g,bx,90,18,thick=.0045,fric=.3); s.po_c=dict(F=F,w=w,long=long,fit=fit,pin=pin,x=x,BF=BF)
         F2,(x2,long2,w2,fit2,nk2)=subdiv(F,[x,long,w,fit,neck[:,None].astype(float)]); w2/=w2.sum(1,keepdims=True); pin2=(fit2[:,1]<belt+.004)|(nk2[:,0]>.99)
-        g2=s.pose(fit2,w2); C2=pbd.Cloth(long2,F2,pin2,BF,len(bx),bend=6e-5,shear=2e-7,cm=tags(R,w2),bm=bm,maxd=leash(R,w2,fit2[:,1],belt)); x2=np.where(pin2[:,None],g2,x2); x2=C2.run(x2,g2,bx,190,26,thick=.0040,selfd=.0045,fric=.3); x2=uncrease(x2,F2,pin2,it=6); x2=tidy_edges(x2,F2,pin2,6,2); x2=C2.run(x2,g2,bx,26,26,thick=.0042,selfd=.0045,fric=.4); return dict(F=F,F2=F2,x=x2,w=w2,n=len(x),bind=s.unpose(x2,w2),rest=long2,fit=fit2,pin=pin,wc=w)
+        g2=s.pose(fit2,w2); C2=pbd.Cloth(long2,F2,pin2,BF,len(bx),bend=6e-5,shear=2e-7,cm=tags(R,w2),bm=bm,maxd=leash(R,w2,fit2[:,1],belt)); x2=np.where(pin2[:,None],g2,x2); x2=C2.run(x2,g2,bx,190,26,thick=.0040,selfd=.0045,fric=.3); x2=uncrease(x2,F2,pin2,it=6); x2=tidy_edges(x2,F2,pin2,6,2); x2=C2.run(x2,g2,bx,26,26,thick=.0042,selfd=.0045,fric=.4); BS=Surf(s.pose(RV,RW),RF); hem=np.where((fit2[:,1]<belt+.05)&~pin2)[0]
+        for _ in range(3):                                       # the belt never shows through
+            for i in hem:
+                h_,n_,_,_=BS.near(x2[i]); q_=(x2[i]-h_)@n_
+                if q_<.0040 and np.linalg.norm(x2[i]-h_)<.03: x2[i]+=n_*(.0042-q_)
+        return dict(F=F,F2=F2,x=x2,w=w2,n=len(x),bind=s.unpose(x2,w2),rest=long2,fit=fit2,pin=pin,wc=w)
     def chinos(s,shoes):
-        R=s.R; q=s.q; belt=s.belt; o=s.B.obj('ch0','helper-tights',sub=1); p,F,w=grab(o,R); cut_iso(o,np.minimum(p[:,1]-.112,(belt+.014)-p[:,1])); p,F,w=grab(o,R); n=pbd.vnormals(p,pbd.tri(F)); y=p[:,1]; hip,kn=q('upperleg01.L')[1],q('lowerleg01.L')[1]
+        R=s.R; q=s.q; belt=s.belt; o=s.B.obj('ch0','helper-tights',sub=1); p,F,w=grab(o,R); aw_=sum(w[:,R.i[b+S]] for b in('arm.','armtw.','fore.','foretw.','hand.') for S in 'LR'); cut_iso(o,np.minimum(np.minimum(p[:,1]-.112,(belt+.014)-p[:,1]),(.3-aw_)*.3)); p,F,w=grab(o,R); n=pbd.vnormals(p,pbd.tri(F)); y=p[:,1]; hip,kn=q('upperleg01.L')[1],q('lowerleg01.L')[1]
         of=np.interp(y,[.11,.22,.36,kn,.70,.86,hip,belt+.02],[.036,.034,.027,.026,.021,.0145,.0105,.0065]); bd=boundary(F,len(p))&(y>.5); fit=relax(p+n*of[:,None],F,8,.5,keep=bd); x=fit.tolist(); w=w.tolist(); lp=loops(o); bpy.data.objects.remove(o); hit={(a,b) for f in F for a,b in zip(f,f[1:]+f[:1])}
         for L in lp:                                             # legs carry on straight down to the hem
             c=fit[L].mean(0)
@@ -139,7 +147,7 @@ def shirt_trim(D,po):
         for d,(q,m) in zip(s_,mid): lat=norm_(np.cross(np.array([0,1.,0]),m)); h,m2,_,_=S.near(q+lat*x); c.append(h+m2*(.0022 if abs(x)<.0165 else .0002))
         cols.append(c)
     V,F=strip(cols); out['placket']=(V,outward(V,F,np.array([0,V[:,1].mean(),-.05]))); bt=[]
-    for d in(.016,.058,.100):
+    for d in(.052,.094):
         (q,m),=S.trace(b,np.array([0,-1.,.15]),[d]); m=norm_(m); u=norm_(np.cross(np.array([0,1.,0]),m)); w_=np.cross(m,u); o_=q+m*.0024; ring=lambda r_,h:[o_+m*h+r_*(np.cos(t)*u+np.sin(t)*w_) for t in np.linspace(0,2*np.pi,15)[:-1]]; V,F=strip([[a_,b_,c_,d_,o_+m*.0011] for a_,b_,c_,d_ in zip(ring(.0056,0),ring(.0058,.0014),ring(.0048,.0021),ring(.0036,.0013))],True); bt.append((V,outward(V,F,o_-m*.01)))
     out['buttons']=bt; cf=[]
     for sd,sx in(('L',1),('R',-1)):
@@ -161,16 +169,70 @@ def belt_parts(D,ch):
     out['loops']=lo; return out
 def near_weights(V,x,w): d,i=cKDTree(x).query(V,k=4); k=1/(d+1e-4); k/=k.sum(1,keepdims=True); q=(w[i]*k[:,:,None]).sum(1); return q/q.sum(1,keepdims=True)
 
-KEYS=[('P2','P3',0.),('P3','P4',.42),('P4','P5',0.),('P5','P6',0.),('P7','P75',0.),('P8','P9',0.),('P9','P95',0.),('P10','rest',0.),('rest','end',0.)]
+KEYS=[('P2','P3',0.),('P3','P4',.42),('P4','P5',0.),('P5','P6',0.),('P7','P75',0.),('P8','P9',0.),('P9','P95',0.),('P10','rest',0.),('rest','end',0.),('end','end',0.)]
+ACTS={'cheer':[.30,.50,.72,.92,3.1],'sulk':[.45,1.2],'pcheer':[.30,.50,.72,.92,3.1],'psulk':[.45,1.2],'wait':[0.]}
+def act_times(kn):
+    """for the game: at which second of each performance which shirt shape is worn (0 = as cut)"""
+    ix=lambda a,i:kn.index((a,i))+1; end=kn.index('end>end')+1; ch=lambda a,z:[[0,z],[.30,ix(a,0)],[.50,ix(a,1)],[.72,ix(a,2)],[.92,ix(a,3)],[1.30,ix(a,2)],[1.9,ix(a,2)],[3.0,ix(a,4)]]; sl=lambda a,z:[[0,z],[.45,ix(a,0)],[1.2,ix(a,1)]]
+    return dict(cheer=ch('cheer',end),sulk=sl('sulk',end),pcheer=ch('pcheer',0),psulk=sl('psulk',0),wait=[[0,ix('wait',0)]])
 def swing_cloth(D,po,ring,step=2):
-    """carry the shirt through the whole swing, a couple of frames at a time so the arms never leave the sleeves, and keep its shape at the key moments. returns offsets from plain skinning, per cage vertex"""
-    R,c,Q=D.R,D.c,D.po_c; F,w,pin=Q['F'],Q['w'],Q['pin']; n=len(Q['x']); base=po['bind'][:n]; T=pbd.tri(F); RV,RF,RW=ring; out={}; keys={int(round(c.E[a]+(c.E[b]-c.E[a])*f)):i for i,(a,b,f) in enumerate(KEYS)}; last=max(keys)
-    S=pbd.Cloth(Q['long'],F,pin,Q['BF'],len(D.tb)+len(RV),bend=2.5e-5,cm=tags(R,w),bm=np.concatenate([tags(R,D.tw),np.ones(len(RV),int)]),maxd=leash(R,w,base[:,1],D.belt)); body=lambda t:np.concatenate([R.skin(D.tb,D.tw,c.W[t],c.P[t]),R.skin(RV,RW,c.W[t],c.P[t])]); sk0=R.skin(base,w,c.W[0],c.P[0]); x=sk0.copy(); t=0
-    while t<last:
-        nx=min([k for k in keys if k>t]+[t+step]); t1=min(t+step,nx); sk=R.skin(base,w,c.W[t1],c.P[t1]); bx=body(t1); v=np.linalg.norm(sk-sk0,axis=1).max(); x=S.run(x+(sk-sk0),sk,bx,int(np.clip(v/.006,4,14)),18,thick=.0060,fric=.25); t=t1; sk0=sk
-        if t in keys:
-            y=S.run(x,sk,bx,60,20,thick=.0060,fric=.25); y=uncrease(y,F,pin,it=9,lim=.45); y=S.run(y,sk,bx,20,20,thick=.0060,fric=.35); y=tidy_edges(y,F,pin); y=S.run(y,sk,bx,5,20,thick=.0060,fric=.5); y=tidy_edges(y,F,pin,5,2); x=y; dl=y-sk; n0=norm_(R.skin(base+pbd.vnormals(base,T)*.01,w,c.W[t],c.P[t])-sk); n1=pbd.vnormals(y,T); i=keys[t]; out[i]=(t,dl,n1-n0); m=np.linalg.norm(dl,axis=1); print(KEYS[i][0],'frame',t,'moved up to',round(float(m.max()*100),1),'cm, typical',round(float(np.median(m)*1000),1),'mm',flush=True)
-    return [out[i] for i in range(len(KEYS))]
+    """carry the shirt through the whole swing and every performance, a couple of frames at a time so the arms never leave the sleeves, and keep its shape at the key moments. returns [(name, offsets from plain skinning per cage vertex, change of normal, W, P)]"""
+    from react import reactions,slerp
+    R,c,Q=D.R,D.c,D.po_c; F,w,pin=Q['F'],Q['w'],Q['pin']; n=len(Q['x']); base=po['bind'][:n]; T=pbd.tri(F); RV,RF,RW=ring; bn=pbd.vnormals(base,T); out=[]; hem=np.where((Q['fit'][:,1]<D.belt+.045)&(Q['fit'][:,1]>D.belt-.012))[0]
+    S=pbd.Cloth(Q['long'],F,pin,Q['BF'],len(D.tb)+len(RV),bend=2.5e-5,cm=tags(R,w),bm=np.concatenate([tags(R,D.tw),np.ones(len(RV),int)]),maxd=leash(R,w,base[:,1],D.belt)); te=pbd.edges(D.tF); tI,tK=np.r_[te[:,0],te[:,1]],np.r_[te[:,1],te[:,0]]; td=np.maximum(np.bincount(tI,minlength=len(D.tb)),1)[:,None]; ta=np.maximum(arm_share(R,D.tw,'L'),arm_share(R,D.tw,'R')); soft_=(np.clip(ta/.12,0,1)*np.clip((1.02-ta)/.10,0,1))[:,None]*.62
+    def body(W,P,k):
+        """the body as a collider, with the shoulders rounded off where plain skinning leaves them pointed"""
+        x=R.skin(D.tb,D.tw,W,P)
+        for _ in range(10): q=np.stack([np.bincount(tI,x[tK,j],len(x)) for j in range(3)],1)/td; x=x+(q-x)*soft_*k
+        return np.concatenate([x,R.skin(RV,RW,W,P)])
+    def run(WW,PP,keys,x,k0=1.,tag=''):
+        """keys: {frame: name}. x: where the cloth is at frame 0"""
+        sk0=R.skin(base,w,WW[0],PP[0]); x=sk0.copy() if x is None else x.copy(); t=0; last=max(keys); fr=sorted(keys)
+        def keep(t,x):
+            W,P=WW[t],PP[t]; sk=R.skin(base,w,W,P); bx=body(W,P,min(1,k0+t/40.)); y=S.run(x,sk,bx,60,20,thick=.0060,fric=.25); y=uncrease(y,F,pin,it=9,lim=.45); y=S.run(y,sk,bx,20,20,thick=.0060,fric=.35); y=tidy_edges(y,F,pin); y=S.run(y,sk,bx,5,20,thick=.0060,fric=.5); y=tidy_edges(y,F,pin,5,2); BS=Surf(R.skin(RV,RW,W,P),RF)
+            for _ in range(3):                                   # the belt never shows through the hem
+                for i in hem:
+                    h_,n_,_,_=BS.near(y[i]); q_=(y[i]-h_)@n_
+                    if q_<.0085 and np.linalg.norm(y[i]-h_)<.035: y[i]+=n_*(.0090-q_)
+            dl=y-sk; n0=norm_(R.skin(base+bn*.01,w,W,P)-sk); out.append((keys[t],dl,pbd.vnormals(y,T)-n0,W.copy(),P.copy())); m=np.linalg.norm(dl,axis=1); print(tag,keys[t],'frame',t,'moved up to',round(float(m.max()*100),1),'cm, typical',round(float(np.median(m)*1000),1),'mm',flush=True); return y
+        if 0 in keys: x=keep(0,x)
+        while t<last:
+            t1=min([t+step]+[k for k in fr if k>t]); W,P=WW[t1],PP[t1]; sk=R.skin(base,w,W,P); bx=body(W,P,min(1,k0+t1/40.)); v=np.linalg.norm(sk-sk0,axis=1).max(); x=S.run(x+(sk-sk0),sk,bx,int(np.clip(v/.006,4,14)),18,thick=.0060,fric=.25); t=t1; sk0=sk
+            if t in keys: x=keep(t,x)
+        return x
+    end=run(c.W,c.P,{int(round(c.E[a]+(c.E[b]-c.E[a])*f)):a+'>'+b for a,b,f in KEYS},None,0.); pt=SW.swing_of(R,D.BB,'putt'); A=reactions(R,D.BB,c,pt); fr=lambda a:{int(round(t*120)):(a,i) for i,t in enumerate(ACTS[a])}
+    for a in('cheer','sulk'): run(A[a].W,A[a].P,fr(a),end,1.,a)
+    for a in('pcheer','psulk'): run(A[a].W,A[a].P,fr(a),None,0.,a)
+    par=R.par; loc=lambda X:np.stack([X[i] if p<0 else X[p].T@X[i] for i,p in enumerate(par)]); L0,L1=loc(pt.W[0]),loc(A['wait'].W[0]); WW=[]; rt=[]                          # from the stance up to standing
+    for i in range(61):
+        L=slerp(L0,L1,(lambda t:t*t*(3-2*t))(i/60)); W=L.copy()
+        for k,p in enumerate(par): W[k]=L[k] if p<0 else W[p]@L[k]
+        WW.append(W); rt.append(pt.root[0]+(A['wait'].root[0]-pt.root[0])*i/60)
+    WW=np.array(WW); run(WW,R.pos(WW,np.array(rt)),{60:('wait',0)},None,0.,'wait'); return out
+def swing_trousers(D,ch,shoes,step=2):
+    """the same for the trousers: legs cross and hips open, so the seat and thighs have to hang properly. The hems keep their clean cut."""
+    from react import reactions,slerp
+    R,c=D.R,D.c; n=ch['n']; F=ch['F']; w=ch['w'][:n]; base=ch['bind'][:n]; rest=ch['rest'][:n]; pin=rest[:,1]>D.belt-.026; T=pbd.tri(F); bn=pbd.vnormals(base,T); out=[]; leg=lambda w,S:sum(w[:,R.i[b+S]] for b in('thigh.','shin.','foot.','toe.'))
+    BV,BW,BF=[D.tb],[D.tw],[list(f) for f in D.tF]; off=len(D.tb); l,r=leg(D.tw,'L'),leg(D.tw,'R'); arm=np.maximum(arm_share(R,D.tw,'L'),arm_share(R,D.tw,'R')); bm=[((np.maximum(l,r)<.72)*1+(l>.28)*2+(r>.28)*4)*(arm<.3)]
+    for i,(V,SF,P_,SW_) in enumerate(shoes): BV.append(V); BW.append(SW_); BF+=[[a+off for a in f] for f,p in zip(SF,P_) if p in('upper','saddle','tongue','toe','sock')]; off+=len(V); bm.append(np.full(len(V),2 if i==0 else 4))
+    BV,BW=np.concatenate(BV),np.concatenate(BW); l,r=leg(w,'L'),leg(w,'R'); y=rest[:,1]; q=np.clip((.44-y)/.30,0,1); fade=(1-q*q*(3-2*q))[:,None]; hip=D.q('upperleg01.L')[1]; md=np.interp(y,[.10,.40,.62,hip-.10,hip-.01,D.belt-.055,D.belt],[.015,.040,.060,.080,.045,.013,.005])
+    S=pbd.Cloth(rest,F,pin,BF,len(BV),bend=2.5e-5,cm=(np.maximum(l,r)<.72)*1+(l>.28)*2+(r>.28)*4,bm=np.concatenate(bm),maxd=md)
+    def run(WW,PP,keys,tag=''):
+        sk0=R.skin(base,w,WW[0],PP[0]); x=sk0.copy(); t=0; last=max(keys); fr=sorted(keys)
+        while t<last:
+            t1=min([t+step]+[k for k in fr if k>t]); W,P=WW[t1],PP[t1]; sk=R.skin(base,w,W,P); bx=R.skin(BV,BW,W,P); v=np.linalg.norm(sk-sk0,axis=1).max(); x=S.run(x+(sk-sk0),sk,bx,int(np.clip(v/.006,3,12)),18,thick=.0048,fric=.25); t=t1; sk0=sk
+            if t in keys: x=S.run(x,sk,bx,50,20,thick=.0048,fric=.25); x=uncrease(x,F,pin,it=6,lim=.40); x=S.run(x,sk,bx,20,20,thick=.0048,fric=.35); dl=(x-sk)*fade; z=sk+dl; n0=norm_(R.skin(base+bn*.01,w,W,P)-sk); out.append((keys[t],dl,pbd.vnormals(z,T)-n0)); m=np.linalg.norm(dl,axis=1); print('trousers',keys[t],'moved up to',round(float(m.max()*100),1),'cm, typical',round(float(np.median(m)*1000),1),'mm',flush=True)
+    run(c.W,c.P,{int(round(c.E[a]+(c.E[b]-c.E[a])*f)):a+'>'+b for a,b,f in KEYS}); pt=SW.swing_of(R,D.BB,'putt'); A=reactions(R,D.BB,c,pt)
+    for a,t in(('pcheer',.5),('psulk',1.2)): run(A[a].W,A[a].P,{int(t*120):a})
+    par=R.par; loc=lambda X:np.stack([X[i] if p<0 else X[p].T@X[i] for i,p in enumerate(par)]); L0,L1=loc(pt.W[0]),loc(A['wait'].W[0]); WW=[]; rt=[]
+    for i in range(61):
+        L=slerp(L0,L1,(lambda t:t*t*(3-2*t))(i/60)); W=L.copy()
+        for k,p in enumerate(par): W[k]=L[k] if p<0 else W[p]@L[k]
+        WW.append(W); rt.append(pt.root[0]+(A['wait'].root[0]-pt.root[0])*i/60)
+    WW=np.array(WW); run(WW,R.pos(WW,np.array(rt)),{60:'wait'}); return out
+def trouser_keys(names,tn):
+    """which trouser shape goes with each shirt shape"""
+    return [tn.index(a if isinstance(a,str) else {'cheer':'end>end','sulk':'end>end'}.get(a[0],a[0])) for a in names]
 def submap(F,n):
     """for every vertex of the subdivided shirt, the cage vertices it comes from and their shares"""
     e={}
@@ -191,8 +253,8 @@ def collar_fit(D,po,tr,sw):
         for _ in range(it): e=np.concatenate([2*q[:1]-q[1:2],q,2*q[-1:]-q[-2:-1]]); q=(e[:-2]+2*e[1:-1]+e[2:])/4
         return q
     CL=pbd.Cloth(V,F,pin,cage,nC,bend=1.5e-6,shear=5e-8,maxd=np.full(k,.030)); b0=soft(ringp(po['bind']),4); out=[]; bind=None; rel=None
-    for t,dl in [(0,None)]+[(q[0],q[1]) for q in sw]:
-        W,P=c.W[t],c.P[t]; full=R.skin(po['bind'],po['w'],W,P)
+    for dl,W,P in [(None,c.W[0],c.P[0])]+[(q[1],q[3],q[4]) for q in sw]:
+        full=R.skin(po['bind'],po['w'],W,P)
         if dl is not None: I,W4=D.sub; full=full+(dl[I]*W4[:,:,None]).sum(1)
         shirt=full[:nC]; bk=soft(ringp(full),4); rg=R.skin(V,w,W,P); rb=R.skin(b0,w[:len(b0)],W,P); g=rg+soft(bk-rb,3)[col]; x=CL.run(g,g,shirt,90,30,thick=.0032,fric=.2,selfd=0.); x=relax(x,F,2,.35,keep=pin)
         if bind is None: bind=R.unskin(x,w,W,P); base_n=pbd.vnormals(bind,pbd.tri(F)); continue
