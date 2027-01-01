@@ -1,0 +1,4 @@
+const L = require('./lib.cjs');
+(async () => { const t = await L.open({w: 640, h: 360, hold: true}), {G, pg} = t; await t.start(0, true);
+  console.log(await G(async () => { const g = __golf, H = g.H, W = g.world; let tex = null; W.group.traverse(o => { const u = o.material && o.material.uniforms; if (u && u.tShade && !tex) tex = u.tShade.value; }); const im = tex.image, k = im.width / H.W, f = W.crowd.folk.filter(p => !p.sit && !p.deck), out = []; for (const p of f.slice(0, 6)){ const r = []; for (let d = -1; d <= 3; d += .5){ const x = Math.round((p.x + .906 * d - H.x0) * k), y = Math.round((p.z - .42 * d - H.z0) * k), i = (y * im.width + x) * 2; r.push(im.data[i] + '/' + im.data[i + 1]); } out.push(r.join(' ')); } return JSON.stringify({n: W.crowd.folk.length, stand: f.length, w: im.width, h: im.height, k, one: {...f[0], cols: 0}}) + '\n' + out.join('\n'); }));
+  await t.done(); })();

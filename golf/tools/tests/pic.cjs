@@ -1,0 +1,7 @@
+// full-size pictures with the camera settled: pic.cjs "hole:view[:dist],..." views: tee, green(dist m), app(dist m). UI=1 keeps the panels
+const L = require('./lib.cjs');
+(async () => { const jobs = process.argv[2].split(',').map(s => s.split(':')), t = await L.open({w: Number(process.env.W || 1920), h: Number(process.env.H || 1080), hold: true}), {G, pg, shot} = t; await pg.evaluate(() => document.fonts.ready); await t.start(jobs[0][0] - 1, !process.env.BDB); if (!process.env.UI) await pg.addStyleTag({content: '.k-float,.tag3d,.k-top,#plaque{visibility:hidden!important}'}); let n = 0;
+  for (const [h, v, D] of jobs){ await G(h => { __golf.loadHole(h); }, h - 1); await pg.waitForFunction(h => __golf.round.hi === h && __golf.round.phase === 'intro', h - 1, {timeout: 60000}); await G(() => { __golf.skipIntro(); __golf.tickFine(2); });
+    if (v !== 'tee') await G(async ([v, D]) => { const T = await import('./terrain.mjs'), g = __golf, H = g.H, p = g.round.players[0], d = H.segs[H.segs.length - 1], b = v === 'app' ? H.along(Math.max(12, H.len - D)) : {x: H.pin.x - d.dx * D, z: H.pin.z - d.dz * D}; g.clearTimers(); p.ball.x = b.x; p.ball.z = b.z; p.ball.y = T.heightAt(H, b.x, b.z); p.ball.mode = 'rest'; p.flying = false; p.lie = T.surfaceAt(H, b.x, b.z); p.strokes = 1; g.round.turn = 0; g.beginTurn(); g.tickFine(2.5); }, [v, Number(D || 100)]);
+    if (process.env.UI) await pg.evaluate(() => { document.getElementById('plaque').hidden = true; }); await shot(`pic_${n++}`); }
+  await t.done(); })();

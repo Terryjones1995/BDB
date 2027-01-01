@@ -1,0 +1,9 @@
+// look at a landmark from a few places: m1.cjs HOLE view,...  views: app (approach, 120 m out), green (behind a ball on the front of the green), close, side, back, air
+const L = require('./lib.cjs');
+(async () => {
+  const hole = Number(process.argv[2]), views = (process.argv[3] || 'app,green,close').split(','), t = await L.open({w: Number(process.env.W || 1280), h: Number(process.env.H || 720), hold: true}), {G, pg, shot} = t; await t.start(hole, true); await pg.addStyleTag({content: '.k-float,.tag3d,.k-top,#plaque{visibility:hidden!important}'});
+  await G(() => { if (__golf.round.phase === 'intro') __golf.skipIntro(); __golf.tick(2); });
+  for (const v of views){ await G(async ([v, mi]) => { const T = await import('./terrain.mjs'), g = __golf, H = g.H, m = H.marks[mi] || {x: H.pin.x, z: H.pin.z + 40, y: H.pin.y, ry: Math.PI}, C = g.camera, V = C.position.constructor, fx = Math.sin(m.ry), fz = Math.cos(m.ry), at = (f, l, h) => { const x = m.x + fx * f - fz * l, z = m.z + fz * f + fx * l; return new V(x, T.heightAt(H, Math.max(H.x0, Math.min(H.x0 + H.W, x)), Math.max(H.z0, Math.min(H.z0 + H.H, z))) + h, z); };
+      const P = {app: [[165, 4, 2.2], [0, 0, 6]], green: [[62, 3, 1.8], [0, 0, 4]], close: [[38, 14, 2.2], [0, 2, 4.5]], side: [[30, 45, 5], [0, 0, 4]], back: [[-34, -18, 6], [0, 0, 5]], air: [[60, 30, 34], [0, 0, 2]], tee: [[H.len + 46, 0, 3], [0, 0, 6]]}[v], a = at(...P[0]), b = at(...P[1]); b.y = m.y + P[1][2]; if (v === 'air') a.y = m.y + 34; C.position.copy(a); C.fov = v === 'app' ? 30 : 46; C.clearViewOffset && C.clearViewOffset(); C.updateProjectionMatrix(); C.lookAt(b); C.updateMatrixWorld(); g.sky.focus(a.x, a.y, a.z); g.world.update(3, .01, {x: 2, z: 1}, C, 1280); }, [v, Number(process.env.MI || 0)]); await shot(`m_${hole + 1}_${v}`); }
+  console.log(await G(() => { const i = __golf.renderer.info; return JSON.stringify({calls: i.render.calls, tris: i.render.triangles}); })); await t.done();
+})();

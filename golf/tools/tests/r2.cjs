@@ -1,0 +1,6 @@
+const L = require('./lib.cjs');
+(async () => { const t = await L.open({w: 960, h: 540, hold: true}), {G, pg} = t; await t.start(0, true);
+  await G(() => { const g = __golf, p = g.round.players[0], H = g.H; p.strokes = 2; p.ball.x = H.pin.x + 1; p.ball.z = H.pin.z; p.ball.y = H.pin.y || p.ball.y; p.lie = 5; g.beginTurn(); g.tick(1); });
+  await G(async () => { const B = await import('./bot.mjs'), g = __golf, p = g.round.players[0]; let n = 0; while (g.round.phase !== 'card' && n++ < 60){ if (g.canSwing()){ const q = B.planNow(g.H, p.ball.x, p.ball.z, p.lie, g.wind, null); g.hit(q.club, q.power, q.ang, 0); } g.tick(.5); } });
+  console.log(await G(() => JSON.stringify({phase: __golf.round.phase, hi: __golf.round.hi, card: !document.getElementById('card').hidden, next: document.getElementById('cardNext').hidden, txt: document.getElementById('cardNext').textContent})));
+  await G(() => document.getElementById('cardNext').click()); for (const s of [1, 3, 6]){ await pg.waitForTimeout(2000); console.log(s, await G(() => JSON.stringify({phase: __golf.round.phase, hi: __golf.round.hi, load: document.getElementById('loadingTxt').textContent, hidden: document.getElementById('loading').hidden, mode: __golf.cam.mode}))); } await t.done(); })();

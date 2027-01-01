@@ -1,0 +1,2 @@
+const L = require('./lib.cjs');
+(async () => { const t = await L.open({w: 1536, h: 730, hold: true}), {G} = t; console.log(await G(() => { const q = document.querySelector('.k-splash'), c = document.querySelector('.k-splash-in'), a = getComputedStyle(q), b = getComputedStyle(c); return JSON.stringify({d: a.display, pi: a.placeItems, pad: a.padding, w: b.width, ml: b.marginLeft, bs: b.boxSizing, maxw: b.maxWidth, x: c.getBoundingClientRect().x, cls: q.className, pl: b.paddingLeft}); })); await t.done(); })();

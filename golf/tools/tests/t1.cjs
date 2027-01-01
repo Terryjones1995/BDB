@@ -1,0 +1,3 @@
+// the first tee: before, just after the drive, and the intro
+const L = require('./lib.cjs');
+(async () => { const t = await L.open({w: 1920, h: 1080, hold: true}), {G, pg, shot} = t; await pg.evaluate(() => document.fonts.ready); await G(() => document.querySelector('#gfxSeg button[data-v="high"]').click()); await t.start(0, false); await G(() => { __golf.round.phase === 'intro' && __golf.skipIntro(); __golf.tickFine(2); document.getElementById('plaque').hidden = true; }); await shot('t1_0'); await G(() => { const p = __golf.round.players[0]; __golf.hit(p.club, .97, p.aim, 0); __golf.tickFine(1.15); }); await shot('t1_1'); await t.done(); })();

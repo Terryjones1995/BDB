@@ -1,0 +1,9 @@
+// every hole from the approach and the green: tour2.cjs [list] [views: app,green,tee]
+const L = require('./lib.cjs');
+(async () => {
+  const list = (process.argv[2] && process.argv[2] !== 'all' ? process.argv[2] : Array.from({length: 18}, (_, i) => i + 1).join(',')).split(',').map(n => n - 1), views = (process.argv[3] || 'app,green').split(','), t = await L.open({w: Number(process.env.W || 960), h: Number(process.env.H || 540), hold: true}), {G, pg, shot} = t; await t.start(list[0], !process.env.BDB); await pg.addStyleTag({content: '.k-float,.tag3d,.k-top,#plaque{visibility:hidden!important}'});
+  for (const h of list){ await G(h => { const R = __golf.round; if (R.hi !== h || R.phase === 'card'){ R.phase = 'load'; __golf.loadHole(h); } }, h); await pg.waitForFunction(h => __golf.round.hi === h && ['intro', 'aim'].includes(__golf.round.phase), h, {timeout: 60000}); await G(() => { if (__golf.round.phase === 'intro') __golf.skipIntro(); __golf.tick(1); });
+    for (const v of views){ await G(async ([v, D]) => { const T = await import('./terrain.mjs'), g = __golf, H = g.H, C = g.camera; if (v === 'tee'){ g.cam.view = 'ball'; g.tick(2); return; }
+        const d = H.segs[H.segs.length - 1], b = v === 'app' ? H.along(Math.max(12, H.len - D)) : {x: H.pin.x - d.dx * 15, z: H.pin.z - d.dz * 15}, y = T.heightAt(H, b.x, b.z), a = Math.atan2(H.pin.x - b.x, H.pin.z - b.z); C.position.set(b.x, y + (v === 'app' ? 2.6 : 1.9), b.z); C.fov = v === 'app' ? 34 : 46; C.clearViewOffset && C.clearViewOffset(); C.updateProjectionMatrix(); C.lookAt(b.x + Math.sin(a) * 50, y + (v === 'app' ? 7 : 5), b.z + Math.cos(a) * 50); C.updateMatrixWorld(); g.sky.focus(b.x, y, b.z); g.world.update(4, .01, {x: 2, z: 1}, C, 960); }, [v, Number(process.env.D || 120)]); await shot(`q_${v}_${h + 1}`); } }
+  await t.done();
+})();

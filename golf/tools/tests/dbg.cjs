@@ -1,0 +1,2 @@
+const L = require('./lib.cjs');
+(async () => { const t = await L.open({w: 900, h: 560, hold: true, log: true}), {G, pg} = t; await t.start(0); console.log('first hole ok'); await G(() => __golf.loadHole(3)); await pg.waitForTimeout(9000); console.log(await G(() => JSON.stringify({hi: __golf.round.hi, phase: __golf.round.phase, txt: document.getElementById('loadingTxt').textContent}))); await t.done(); })();
