@@ -4,7 +4,7 @@ import {OB, DEEP, ROUGH, FAIRWAY, FRINGE, GREEN, SAND, WATER, TEE, PATH, heightA
 
 export const DT = 1 / 120;
 export const CUP = .108;              // twice a real cup, and the same size as the one drawn on the green
-export const BREAK = .4;              // how much of the slope a rolling ball feels on the greens
+export let BREAK = .4;                // how much of the slope a rolling ball feels on the greens (setRules changes it)
 export const PUTT_MAX = 6.2;          // m/s at full power with the putter (about 30 m on a flat green)
 export const AERO = {K: .0191, CD: .23, KS: .0042};   // K = air density x ball area / (2 x mass)
 const G = 9.81;
@@ -40,6 +40,16 @@ GROUND[TEE] = {e: .3, keep: .6, roll: 2.5};
 GROUND[PATH] = {e: .55, keep: .9, roll: .8};
 // how much a lie takes off a full swing
 export const LIE_POWER = [1, .68, .88, 1, .97, 1, .78, 1, 1, .96];
+
+/* how hard the course plays: 0 Casual, 1 Tough, 2 Brutal. Quicker greens that break more, and thicker rough and deeper sand that cost more distance. */
+const RULES = [
+  {roll: .62, brk: .40, deep: .68, rough: .88, sand: .78, out: .94, curve: 1,    zone: 1,   zRough: .95, zDeep: .84, zSand: .86},
+  {roll: .54, brk: .44, deep: .60, rough: .83, sand: .71, out: .89, curve: 1.08, zone: .90, zRough: .88, zDeep: .72, zSand: .74},
+  {roll: .46, brk: .50, deep: .50, rough: .76, sand: .62, out: .82, curve: 1.20, zone: .78, zRough: .78, zDeep: .58, zSand: .62}];
+let rule = RULES[0], ruleKey = 0;
+export function setRules(level = 0){ rule = RULES[ruleKey = RULES[level] ? level : 0]; GROUND[GREEN].roll = rule.roll; BREAK = rule.brk; LIE_POWER[DEEP] = rule.deep; LIE_POWER[ROUGH] = rule.rough; LIE_POWER[SAND] = rule.sand; }
+// how much of the meter's green is left: less on a harder course, and less again out of rough, deep grass and sand
+export const grace = lie => rule.zone * (lie === ROUGH ? rule.zRough : lie === DEEP ? rule.zDeep : lie === SAND ? rule.zSand : 1);
 
 /* Player attributes: 1 to 10 each, 25 points to share. 5 is average.
    power: ball speed · accuracy: a wider sweet spot and less curve on a mistimed swing · control: a slower swing meter
@@ -77,27 +87,29 @@ export function mods(st){
 export function windVec(w){ return {x: Math.sin(w.dir) * w.speed, z: Math.cos(w.dir) * w.speed}; }
 
 /* start a shot: aim = angle (radians, 0 = +z; direction is (sin, cos), so positive turns toward +x, which is the player's LEFT),
-   power 0..1.1, acc -1..1 (0 = perfect, negative pulls and hooks left, positive pushes and slices right) */
-export function launch(club, power, aim, acc, lie = FAIRWAY, stats = null){
-  const c = CLUBS[club] || club, m = mods(stats);
+   power 0..1.1, acc -1..1 (0 = perfect, negative pulls and hooks left, positive pushes and slices right),
+   spin -1..1 (the player's choice: 1 is full backspin, which flies higher, lands soft and can zip back; -1 is full topspin, which flies lower and runs out) */
+export function launch(club, power, aim, acc, lie = FAIRWAY, stats = null, spin = 0){
+  const c = CLUBS[club] || club, m = mods(stats); m.curve *= rule.curve;
   if (c.putter){
     const v = PUTT_MAX * power, a = aim - acc * .03 * m.puttCurve;
     return {vx: Math.sin(a) * v, vy: 0, vz: Math.cos(a) * v, back: 0, side: 0, putt: true};
   }
   let lp = LIE_POWER[lie] ?? 1;
-  if (lie === SAND && (c.id === 'SW' || c.id === 'LW')) lp = .94;
+  if (lie === SAND && (c.id === 'SW' || c.id === 'LW')) lp = rule.out;
   if (lie === TEE) lp = 1;
   lp = 1 - (1 - lp) * m.recovery;
-  const v = c.speed * power * lp * m.speed;
-  const la = (c.launch + (lie === SAND ? 4 : lie === DEEP ? 5 : 0)) * Math.PI / 180;
+  const back = Math.max(0, spin), top = Math.max(0, -spin), thick = lie === ROUGH || lie === DEEP;      // grass between club and ball takes most of the spin off
+  const v = c.speed * power * lp * m.speed * (1 - .015 * back);
+  const la = (c.launch + (lie === SAND ? 4 : lie === DEEP ? 5 : 0) + 1.3 * back - Math.min(2.6, c.launch * .11) * top) * Math.PI / 180;
   const a = aim - acc * .075 * m.curve;
   const h = Math.cos(la) * v;
-  return {vx: Math.sin(a) * h, vy: Math.sin(la) * v, vz: Math.cos(a) * h, back: c.spin * (lie === ROUGH || lie === DEEP ? .55 : 1), side: acc * 3.6 * m.curve * (power > .3 ? 1 : power / .3)};
+  return {vx: Math.sin(a) * h, vy: Math.sin(la) * v, vz: Math.cos(a) * h, back: c.spin * (thick ? .55 : 1) * (1 + .24 * back - .40 * top), zip: spin * (thick ? .35 : lie === SAND ? .6 : 1), side: acc * 3.6 * m.curve * (power > .3 ? 1 : power / .3)};
 }
 
 /* the ball: {x, y, z, vx, vy, vz, back, side, mode: 'air'|'roll'|'rest', hits: Set} */
 export function newBall(x, z, H){ return {x, y: heightAt(H, x, z), z, vx: 0, vy: 0, vz: 0, back: 0, side: 0, mode: 'rest', hit: -1}; }
-export function strike(b, l){ b.vx = l.vx; b.vy = l.vy; b.vz = l.vz; b.back = l.back; b.side = l.side; b.mode = l.putt ? 'roll' : 'air'; b.hit = -1; b.t = 0; b.bounces = 0; b.lip = false; }
+export function strike(b, l){ b.vx = l.vx; b.vy = l.vy; b.vz = l.vz; b.back = l.back; b.side = l.side; b.zip = l.zip || 0; b.snap = 0; b.tx = b.tz = 0; b.mode = l.putt ? 'roll' : 'air'; b.hit = -1; b.t = 0; b.bounces = 0; b.lip = false; }
 
 const sl = [0, 0];
 /* one step. Returns an event or null: 'land' (first touch), 'bounce', 'tree', 'water', 'ob', 'holed', 'rest' */
@@ -157,11 +169,17 @@ export function step(H, b, wind){
     const first = b.bounces === 0;
     // backspin bites on the first bounce, harder on the green
     const bite = first ? Math.min(.55, b.back * (s === GREEN ? .06 : s === FAIRWAY || s === FRINGE ? .035 : .015)) : 0;
-    const keep = Math.max(.05, g.keep - bite);
+    // chosen spin: backspin checks up, topspin kicks on
+    const up = Math.max(0, b.zip), dn = Math.max(0, -b.zip), grip = s === GREEN ? 1 : s === FRINGE ? .85 : s === FAIRWAY || s === TEE ? .65 : s === PATH ? .3 : .15;
+    if (first && b.zip){ const h = Math.hypot(b.vx, b.vz) || 1; b.tx = b.vx / h; b.tz = b.vz / h; b.snap = Math.min(1, b.back / 6.4) * Math.min(1, Math.hypot(h, b.vy) / 17); }
+    const keep = Math.max(.05, g.keep - bite * (1 - dn)) * (1 - .55 * up * grip) + (s === GREEN ? .13 : .25) * dn * grip * (first ? 1 : .5), e = g.e * (1 - .35 * dn * grip);
     tx *= keep; ty *= keep; tz *= keep;
-    b.vx = tx - vn * g.e * nx; b.vy = ty - vn * g.e * ny; b.vz = tz - vn * g.e * nz;
+    b.vx = tx - vn * e * nx; b.vy = ty - vn * e * ny; b.vz = tz - vn * e * nz;
     b.y = gy + .001; b.back *= .35; b.side *= .3; b.bounces++;
-    if (-vn * g.e < 1.3){ b.mode = 'roll'; b.vy = 0; b.y = gy; }
+    if (-vn * e < 1.3){
+      b.mode = 'roll'; b.vy = 0; b.y = gy;
+      if (b.zip){ const k = up ? -2.1 * up * grip * b.snap : .9 * dn * grip; b.vx += b.tx * k; b.vz += b.tz * k; b.zip = 0; }      // and as it settles, the spin takes hold of the grass: back it comes, or on it runs
+    }
     return first ? 'land' : 'bounce';
   }
   // rolling along the ground
@@ -268,9 +286,9 @@ export function carries(stats){
 }
 // how far this club goes from this lie at a few powers (flat ground, calm), so the meter can be marked in yards
 const POWERS = [.1, .2, .3, .4, .5, .6, .7, .8, .9, 1, 1.1], tableCache = new Map();
-export function powerTable(club, lie, stats){
-  const s = cleanStats(stats, false), key = [club, lie, s.power, s.recovery].join();
-  if (!tableCache.has(key)) tableCache.set(key, POWERS.map(p => { const r = simulate(FLAT, 0, 0, launch(CLUBS[club], p, 0, 0, lie, {...s, accuracy: 5}), CALM); return {p, d: Math.hypot(r.x, r.z)}; }));
+export function powerTable(club, lie, stats, spin = 0){
+  const s = cleanStats(stats, false), key = [club, lie, s.power, s.recovery, spin, ruleKey].join();
+  if (!tableCache.has(key)) tableCache.set(key, POWERS.map(p => { const r = simulate(FLAT, 0, 0, launch(CLUBS[club], p, 0, 0, lie, {...s, accuracy: 5}, spin), CALM); return {p, d: Math.hypot(r.x, r.z)}; }));
   return tableCache.get(key);
 }
 export function powerFor(table, dist){

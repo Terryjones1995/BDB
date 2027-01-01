@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HOLES, PAR} from './course.mjs';
-import {buildHole, heightAt, surfaceAt, TEE, GREEN, WATER} from './terrain.mjs';
-import {CLUBS, launch, simulate, carries, cleanStats, DEFAULT_STATS, STAT_BUDGET} from './ball.mjs';
+import {HOLES, PAR, GOOD, COURSES, deal, holeOf, holeYards} from './course.mjs';
+import {buildHole, heightAt, surfaceAt, TEE, GREEN, WATER, PATH} from './terrain.mjs';
+import {CLUBS, launch, simulate, setRules, carries, cleanStats, DEFAULT_STATS, STAT_BUDGET} from './ball.mjs';
 import {planNow} from './bot.mjs';
 
 test('the course is 18 holes, par 72, with a tee box and a green on every hole', () => {
@@ -37,20 +37,21 @@ test('the same swing always lands in the same place (online replays depend on it
   assert.deepEqual([a.x, a.z, a.end], [b.x, b.z, b.end]);
 });
 
-test('every hole can be finished by a steady player', () => {
-  for (const [i, def] of HOLES.entries()){
-    const H = buildHole(def, i), wind = {x: 0, z: 0};
+test('every hole can be finished by a steady player, on the hardest course too', () => {
+  for (const lv of [0, 2]) for (const [i, par] of HOLES.map(h => h.par).entries()){
+    setRules(lv); const def = holeOf(i, lv), H = buildHole(def, i, 77 + i), wind = {x: 0, z: 0};
     let x = H.tee.x, z = H.tee.z, lie = TEE, n = 0, done = false;
     while (n < 8 && !done){
       const s = planNow(H, x, z, lie, wind, null);
-      const r = simulate(H, x, z, launch(CLUBS[s.club], s.power, s.ang, 0, lie), wind);
+      const r = simulate(H, x, z, launch(CLUBS[s.club], s.power, s.ang, 0, lie, null, s.spin || 0), wind);
       n += r.end === 'water' || r.end === 'ob' ? 2 : 1;
       if (r.end === 'holed') done = true;
       else if (r.end === 'rest'){ x = r.x; z = r.z; lie = r.lie; }
     }
     assert.ok(done, `hole ${i + 1} not finished in 8`);
-    assert.ok(n <= def.par + 1, `hole ${i + 1}: ${n} strokes on a par ${def.par}`);
+    assert.ok(n <= par + 1 + (lv > 1), `hole ${i + 1}: ${n} strokes on a par ${par}, level ${lv}`);
   }
+  setRules(0);
 });
 
 test('ground that looks wet plays as water, and nothing dry does', () => {
@@ -63,4 +64,43 @@ test('ground that looks wet plays as water, and nothing dry does', () => {
       if (y > H.waterY + .03 && wet) assert.fail(`hole ${i + 1}: above water but wet at ${x}, ${z}`);
     }
   }
+});
+
+test('the cart path stays dry, except on a bridge', () => {
+  for (const id of [...HOLES.keys(), ...GOOD.filter((_, i) => i % 9 === 0)]) for (const lv of [0, 2]){
+    const H = buildHole(holeOf(id, lv), id), bridges = H.marks.filter(m => m.k === 'bridge');
+    assert.ok(H.road.length > 9, `hole ${id} has a path`);
+    let paved = 0; for (let i = 1; i < H.road.length; i++) for (let t = 0; t < 1; t += .2){
+      const a = H.road[i - 1], b = H.road[i], x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, s = surfaceAt(H, x, z);
+      if (bridges.some(m => Math.hypot(m.x - x, m.z - z) < 11)) continue;
+      assert.notEqual(s, WATER, `hole ${id}, level ${lv}: the path is under water at ${x.toFixed(0)}, ${z.toFixed(0)}`); if (s === PATH) paved++;
+    }
+    assert.ok(paved > H.road.length * 3, `hole ${id}, level ${lv}: the path is broken`);
+  }
+});
+
+test('every game deals a new course that adds up', () => {
+  assert.ok(GOOD.length >= 100, `${GOOD.length} made holes`);
+  const seen = new Set();
+  for (const [n, par] of [[18, 72], [9, 36], [3, 12]]) for (let seed = 1; seed <= 60; seed++){
+    const ids = deal(n, seed * 7919), holes = ids.map(id => holeOf(id));
+    assert.equal(ids.length, n); assert.equal(new Set(ids).size, n); assert.equal(new Set(holes.map(h => h.name)).size, n, 'no name twice');
+    assert.equal(holes.reduce((s, h) => s + h.par, 0), par); assert.deepEqual(ids, deal(n, seed * 7919)); seen.add(ids.join());
+  }
+  assert.ok(seen.size > 150, 'they are different from each other');
+});
+
+test('harder courses are tighter, and the cup moves every round', () => {
+  for (const id of [...HOLES.keys(), ...GOOD.slice(0, 20)]){
+    const [a, b, c] = COURSES.map((_, lv) => holeOf(id, lv));
+    assert.ok((a.fw || 34) > b.fw && b.fw > c.fw, 'fairway'); assert.ok((a.green.r || 15) > b.green.r && b.green.r >= c.green.r, 'green'); assert.ok(b.bunkers.length >= (a.bunkers || []).length, 'sand'); assert.equal(holeYards(a), holeYards(c));
+  }
+  const pins = new Set(); for (let r = 1; r <= 8; r++){ const H = buildHole(holeOf(3, 1), 3, r * 1001); pins.add(H.pin.x.toFixed(1)); assert.equal(surfaceAt(H, H.pin.x, H.pin.z), GREEN); }
+  assert.ok(pins.size >= 5, `${pins.size} different spots`);
+});
+
+test('backspin comes back and topspin runs on', () => {
+  const H = {x0: -50, z0: -50, W: 100, H: 400, hgt: new Float32Array(101 * 401), typ: new Uint8Array(100 * 400).fill(GREEN), pin: {x: 1e6, z: 1e6}, treeGrid: new Map(), trees: []}, wind = {x: 0, z: 0};
+  const hit = spin => simulate(H, 0, 0, launch(CLUBS[10], 1, 0, 0, TEE, null, spin), wind), [top, flat, back] = [-1, 0, 1].map(hit);
+  assert.ok(top.z > flat.z + 8, 'topspin'); assert.ok(back.z < flat.z - 2, 'backspin'); assert.ok(back.z < back.carry, 'it zips back past where it landed');
 });

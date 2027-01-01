@@ -12,10 +12,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Teko:wght@500;600&family=Figtree:wght@400;600;700;800&family=Caveat:wght@700&display=swap">
 <link rel="stylesheet" href="../assets/kit.css">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 <link rel="modulepreload" href="../chess/vendor/three.module.min.js">
 <!-- every file of the game carries the same number, so a browser never mixes old and new ones. Raise it with each release. -->
-<script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js","./course.mjs":"./course.mjs?v=11","./terrain.mjs":"./terrain.mjs?v=11","./ball.mjs":"./ball.mjs?v=11","./bot.mjs":"./bot.mjs?v=11","./scenery.js":"./scenery.js?v=11","./golfer.js":"./golfer.js?v=11","./effects.js":"./effects.js?v=11","./landmarks.js":"./landmarks.js?v=11","./crowd.js":"./crowd.js?v=11","./net.mjs":"./net.mjs?v=11"}}</script>
+<script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js","./course.mjs":"./course.mjs?v=12","./terrain.mjs":"./terrain.mjs?v=12","./ball.mjs":"./ball.mjs?v=12","./bot.mjs":"./bot.mjs?v=12","./scenery.js":"./scenery.js?v=12","./golfer.js":"./golfer.js?v=12","./effects.js":"./effects.js?v=12","./film.js":"./film.js?v=12","./landmarks.js":"./landmarks.js?v=12","./crowd.js":"./crowd.js?v=12","./net.mjs":"./net.mjs?v=12"}}</script>
 <script src="../assets/roasts.js"></script>
 <script src="../assets/kit.js"></script>
 </head>
@@ -25,7 +25,7 @@
   <div class="k-splash-in">
     <a class="k-home" href="../">← All games</a>
     <div class="crest"><span class="k-face" aria-hidden="true"></span><h2>BDB <span>Golf</span></h2></div>
-    <p>Eighteen holes at BDB National, through the parkland, the pines and the seaside links. BDB says he plays off scratch. He has never once broken 100.</p>
+    <p>A new course every round, through the parkland, the pines and the seaside links. BDB says he plays off scratch. He has never once broken 100.</p>
 
     <div class="setup" id="setup">
       <div class="lab">Who’s playing</div>
@@ -37,10 +37,20 @@
       <div class="holes">
         <span class="lab">Holes</span>
         <div class="k-seg" id="holesSeg" role="group" aria-label="Holes">
-          <button type="button" data-v="all" aria-pressed="true">All 18</button>
-          <button type="button" data-v="front" aria-pressed="false">Front 9</button>
-          <button type="button" data-v="back" aria-pressed="false">Back 9</button>
+          <button type="button" data-v="18" aria-pressed="true">18</button>
+          <button type="button" data-v="9" aria-pressed="false">9</button>
+          <button type="button" data-v="3" aria-pressed="false">3</button>
+          <button type="button" data-v="og" aria-pressed="false">Original 18</button>
         </div>
+      </div>
+      <div class="holes">
+        <span class="lab">Course</span>
+        <div class="k-seg" id="levelSeg" role="group" aria-label="How hard the course plays">
+          <button type="button" data-v="0" aria-pressed="false">Casual</button>
+          <button type="button" data-v="1" aria-pressed="true">Tough</button>
+          <button type="button" data-v="2" aria-pressed="false">Brutal</button>
+        </div>
+        <small class="lvnote" id="levelNote"></small>
       </div>
       <div class="go">
         <button type="button" class="k-btn primary big" id="play">Tee off</button>
@@ -55,6 +65,8 @@
         <li><b>Aim:</b> hold A or D (or the arrow keys), drag left and right, or click the spot you want to hit. Clicking the map works too.</li>
         <li><b>Power:</b> it starts out set to reach the pin. Drag the bar, press + and −, or hold Z and X to change it. The big number is how far the ball will go.</li>
         <li><b>Swing:</b> press Space (or the ball) and the club starts swinging back and forth. Press again when it’s in the green to hit it straight. Missed it? Wait for the next pass. Esc stops the swing.</li>
+        <li><b>Spin:</b> move the dot on the ball next to your club, or press B for backspin and F for topspin. Backspin flies high and stops fast, and a wedge can zip back. Topspin flies low and runs out.</li>
+        <li><b>Wind:</b> the line shows where the ball will really go, wind included. Turn until it lands where you want it.</li>
         <li><b>Look around:</b> Q flies to the hole, E to where your shot lands, V looks down from above.</li>
         <li><b>In a hurry?</b> Space speeds up the ball after you hit it, Enter skips to the result.</li>
         <li><b>Stats:</b> every player gets 25 points for Power, Accuracy, Control, Putting and Recovery. Go big off the tee and shaky on the greens, or the other way round.</li>
@@ -106,6 +118,12 @@
       <button type="button" class="arr" id="clubPrev" aria-label="Longer club">‹</button>
       <div class="cc"><span class="pic" id="cPic" aria-hidden="true"></span><div><b id="cName">Driver</b><small id="cCarry">Carry 235 yds</small><span class="lie" id="cLie">Tee box</span></div></div>
       <button type="button" class="arr" id="clubNext" aria-label="Shorter club">›</button>
+      <div class="spin" id="spin" role="group" aria-label="Spin" title="Spin: hit the ball low for backspin, high for topspin (B and F)">
+        <button type="button" id="spTop" aria-label="More topspin"><svg viewBox="0 0 12 8" aria-hidden="true"><path d="M6 1l5 6H1z"/></svg></button>
+        <div class="sball" id="spBall"><i id="spDot"></i></div>
+        <button type="button" id="spBack" aria-label="More backspin"><svg viewBox="0 0 12 8" aria-hidden="true"><path d="M6 7l5-6H1z"/></svg></button>
+        <small id="spTxt">No spin</small>
+      </div>
       <div class="bag" id="cBag" aria-hidden="true"></div>
     </div>
 
@@ -221,9 +239,15 @@
       <p class="status" id="lobbyStatus">Looking for your friends…</p>
       <ul class="roster online" id="lobbyPlayers"></ul>
       <div class="k-seg" id="lobbyHoles" role="group" aria-label="Holes">
-        <button type="button" data-v="all" aria-pressed="true">All 18</button>
-        <button type="button" data-v="front" aria-pressed="false">Front 9</button>
-        <button type="button" data-v="back" aria-pressed="false">Back 9</button>
+        <button type="button" data-v="18" aria-pressed="true">18</button>
+        <button type="button" data-v="9" aria-pressed="false">9</button>
+        <button type="button" data-v="3" aria-pressed="false">3</button>
+        <button type="button" data-v="og" aria-pressed="false">Original 18</button>
+      </div>
+      <div class="k-seg" id="lobbyLevel" role="group" aria-label="How hard the course plays">
+        <button type="button" data-v="0" aria-pressed="false">Casual</button>
+        <button type="button" data-v="1" aria-pressed="true">Tough</button>
+        <button type="button" data-v="2" aria-pressed="false">Brutal</button>
       </div>
       <div class="k-row"><button type="button" class="k-btn primary" id="startOnline">Start round</button><button type="button" class="k-btn" id="leaveRoom">Leave room</button><button type="button" class="k-btn" id="lobbyHide" hidden>Close</button></div>
     </div>
@@ -244,6 +268,6 @@
 
 <div class="loading" id="loading" hidden><div class="spin"></div><span id="loadingTxt">Mowing the fairway…</span></div>
 
-<script type="module" src="game.js?v=11"></script>
+<script type="module" src="game.js?v=12"></script>
 </body>
 </html>

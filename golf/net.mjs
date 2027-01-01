@@ -5,7 +5,7 @@
    next player in the list takes over the card (everyone already has a copy).
 
    Transport: ../chess/net.js (WebRTC through Trystero, or ?net=local for tabs in one browser).
-   Messages: hi {pid,name,color} · st {state} · shot {pid,hi,x,z,club,power,ang,acc,lie,n} · pos {pid,hi,x,z,s,d} · fin {pid,hi,n} · chat {pid,text} */
+   Messages: hi {pid,name,color} · st {state} · shot {pid,hi,x,z,club,power,ang,acc,spin,lie,n} · pos {pid,hi,x,z,s,d} · fin {pid,hi,n} · chat {pid,text} */
 import {openTransport} from '../chess/net.js';
 
 export const MAX_PLAYERS = 8;
@@ -16,13 +16,13 @@ const PID = /^[a-z0-9]{8,16}$/;
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 export const validCode = c => /^[a-z0-9]{6,16}$/.test(c || '');
 
-export async function openRoom({code, host, me, local, holes, on}){
+export async function openRoom({code, host, me, local, set, level, deal, on}){
   const transport = await openTransport(local);
-  const room = transport.join('bdbgolf-v6-' + code, () => on.status && on.status('error'));
+  const room = transport.join('bdbgolf-v7-' + code, () => on.status && on.status('error'));
   const peerPid = new Map();                 // transport peer id -> player id
   const lastPos = new Map();                 // pid -> last pos message (to settle stragglers)
   const newSeed = () => (Math.random() * 2 ** 31) >>> 0;
-  let state = host ? {v: 1, seq: 1, host: me.pid, phase: 'lobby', holes, hi: 0, seed: newSeed(),
+  let state = host ? {v: 1, seq: 1, host: me.pid, phase: 'lobby', set, level, holes: deal(set, 1), hi: 0, seed: newSeed(),
     players: [{pid: me.pid, name: me.name, color: me.color, on: true}], cards: {[me.pid]: []}} : null;
   let closed = false, advanceT = null;
   const isHost = () => !!state && state.host === me.pid;
@@ -81,7 +81,7 @@ export async function openRoom({code, host, me, local, holes, on}){
     }
     if (t === 'st'){
       const s = d.state;
-      if (!s || s.v !== 1 || !Array.isArray(s.players) || !Array.isArray(s.holes) || typeof s.cards !== 'object') return;
+      if (!s || s.v !== 1 || !Array.isArray(s.players) || !Array.isArray(s.holes) || !s.holes.every(Number.isInteger) || typeof s.cards !== 'object' || ![0, 1, 2].includes(s.level)) return;
       if (state && s.seq <= state.seq && s.host === state.host) return;
       if (state && s.seq < state.seq) return;
       state = s;
@@ -97,6 +97,7 @@ export async function openRoom({code, host, me, local, holes, on}){
       lastPos.set(pid, d);
       on.pos(pid, d);
     } else if (t === 'shot'){
+      d.spin = Number.isFinite(d.spin) ? Math.max(-1, Math.min(1, d.spin)) : 0;
       if (![d.x, d.z, d.power, d.ang, d.acc].every(Number.isFinite) || !Number.isInteger(d.club) || !Number.isInteger(d.hi)) return;
       on.shot(pid, d);
     } else if (t === 'fin'){
@@ -137,10 +138,11 @@ export async function openRoom({code, host, me, local, holes, on}){
     get state(){ return state && structuredClone(state); },
     get host(){ return isHost(); },
     get pid(){ return me.pid; },
-    setHoles(list){ if (isHost() && state.phase === 'lobby'){ state.holes = list; publish(); } },
+    setLevel(v){ if (isHost() && state.phase === 'lobby'){ state.level = v; publish(); } },
+    setHoles(v){ if (isHost() && state.phase === 'lobby'){ state.set = v; state.holes = deal(v, state.seed); publish(); } },
     start(){
       if (!isHost() || state.phase === 'play') return;
-      state.phase = 'play'; state.hi = 0; state.seed = newSeed();
+      state.phase = 'play'; state.hi = 0; state.seed = newSeed(); state.holes = deal(state.set, state.seed);      // a fresh course every game
       for (const p of state.players) state.cards[p.pid] = [];
       publish();
     },

@@ -26,7 +26,7 @@ function vnoise(x, z, s){
 export function fbm(x, z, s){ return vnoise(x, z, s) * .55 + vnoise(x * 2.1, z * 2.1, s + 7) * .3 + vnoise(x * 4.3, z * 4.3, s + 13) * .15 - .5; }
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export function buildHole(spec, index = 0){
+export function buildHole(spec, index = 0, round = 0){
   const seed = index * 101 + 17;
   const pts = spec.path.map(([x, y]) => [-x * YD, y * YD]);
   const segs = [];
@@ -76,6 +76,9 @@ export function buildHole(spec, index = 0){
     const wob = 1 + .14 * Math.sin(ang * 3 + k) + .08 * Math.sin(ang * 5 + k * 2);
     return Math.hypot(u / f.rx, v / f.rz) / wob;
   };
+  // a bunker is a few overlapping scoops, so its edge has capes and bays like a real one
+  for (const [i, b] of shapes.entries()){ const q = k => hash2(i * 7 + k, Math.round(b.s), seed + 61), n = b.rx * b.rz > 46 ? 3 : b.rx * b.rz > 30 ? 2 : 1, t = q(0) * 6.28; b.lobes = [{u: 0, v: 0, ru: b.rx * .80, rv: b.rz * .86}]; for (let k = 0; k < n; k++){ const a = t + k * (6.28 / n) + (q(k + 1) - .5) * 1.1, d = .52 + .22 * q(k + 5), r = .46 + .20 * q(k + 9); b.lobes.push({u: Math.cos(a) * b.rx * d, v: Math.sin(a) * b.rz * d, ru: b.rx * r, rv: b.rz * r}); } }
+  const scoop = (b, x, z) => { const rx = x - b.x, rz = z - b.z, u = rx * b.dx + rz * b.dz, v = rx * b.dz - rz * b.dx; if (Math.abs(u) > b.rx * 1.6 || Math.abs(v) > b.rz * 1.6) return 9; let e = 0; for (const l of b.lobes) e += Math.exp(-7 * Math.hypot((u - l.u) / l.ru, (v - l.v) / l.rv)); return -Math.log(e) / 7 + (vnoise(x / 2.6, z / 2.6, seed + 63) - .5) * .16; };
   const greenEdge = (x, z) => {
     const a = Math.atan2(z - pin0[1], x - pin0[0]);
     const r = gR * (1 + .1 * Math.sin(a * 3 + index) + .06 * Math.sin(a * 5 + index * 2));
@@ -94,10 +97,11 @@ export function buildHole(spec, index = 0){
   const lat = new Float32Array(W * H), sAl = new Float32Array(W * H);
 
   // the shape of the land before any features: rolling noise, the climb from tee to green, banks toward the trees
-  const elevG = spec.green && spec.green.elev || 0;
+  const elevG = spec.green && spec.green.elev || 0, dip = spec.dip || 0, cliff = ocean && spec.cliff || 0;
+  const edgeOf = nr => nr.lat * ocean.sign - ocean.off + Math.sin(nr.s / 23 + index) * 5;      // metres out past the edge of the land
   function baseHeight(x, z, nr){
     nr = nr || nearest(x, z);
-    const prof = elevG * smooth(.25, .95, nr.s / len);
+    const tt = nr.s / len, prof = elevG * smooth(.25, .95, tt) - dip * Math.sin(Math.PI * smooth(.06, .90, tt)) ** 2;
     const fair = smooth(fwHalf, fwHalf + 40, nr.d);
     let h = prof + fbm(x / 90, z / 90, seed) * hills * 2.2 * (.45 + .55 * fair) + fbm(x / 25, z / 25, seed + 3) * .5 * fair;
     h += fbm(x / 34, z / 46, seed + 41) * .9 * (1 - smooth(len - gR - 45, len - gR - 12, nr.s));      // gentle rolls down the fairway, easing out before the green
@@ -105,7 +109,10 @@ export function buildHole(spec, index = 0){
     const side = smooth(fwHalf + 2, fwHalf + 13, nr.d) * (1 - smooth(fwHalf + gap + 24, fwHalf + gap + 46, nr.d));
     if (side > 0) h += side * Math.max(0, fbm(x / 21, z / 21, seed + 43) + .12) * 4.6;
     h += Math.min(7, Math.max(0, nr.d - fwHalf - gap - 6) * .08);
-    if (ocean && nr.lat * ocean.sign > ocean.off - 10) h = Math.min(h, (ocean.off + 6 - nr.lat * ocean.sign) * .25);   // falls away to the sea
+    if (ocean && !cliff && nr.lat * ocean.sign > ocean.off - 10) h = Math.min(h, (ocean.off + 6 - nr.lat * ocean.sign) * .25);   // falls away to the sea
+    if (cliff){      // or stops dead at a rock face
+      const o = edgeOf(nr) + (fbm(x / 7, z / 7, seed + 71) * 5 + fbm(x / 2.7, z / 2.7, seed + 73) * 1.6); h += .7 * smooth(-16, -5, o) * (1 - smooth(-3, 0, o));
+      if (o > 0){ const ledge = (vnoise(x / 4.2, z / 4.2, seed + 75) - .5) * 2.2, k = smooth(0, 1, o / (3.4 + cliff * .16)); h = h + (-cliff - 2.4 + ledge + Math.max(0, vnoise(x / 3.1, z / 3.1, seed + 77) - .70) * 13 * (1 - smooth(7, 17, o)) - h) * k; } }
     return h;
   }
   const greenH = baseHeight(pin0[0], pin0[1]);
@@ -121,9 +128,11 @@ export function buildHole(spec, index = 0){
   const plot = (m, x, z, open = 0) => { const dx = x - m.x, dz = z - m.z, c = Math.cos(m.ry), s = Math.sin(m.ry), u = Math.abs(dx * c - dz * s) - m.w, v = dx * s + dz * c; return Math.hypot(Math.max(0, u), Math.max(0, -m.b - v, v - m.f - open)); };      // metres outside its plot
   const taken = (x, z, pad = 0) => marks.some(m => plot(m, x, z, m.open) < m.clear + pad);
   const teeH = baseHeight(tee0[0], tee0[1]) + 1.9;       // tees are built up, so you look down the hole
+  // shorter tees further up, off to one side, for the look of it
+  const pads = (spec.par === 3 ? [[21, -cartSide * 11]] : [[27, cartSide * 10.5], [46, -cartSide * 12]]).map(([u, v]) => { const x = tee0[0] + teeDir.dx * u + teeDir.dz * v, z = tee0[1] + teeDir.dz * u - teeDir.dx * v; return {u, v, x, z, y: baseHeight(x, z) + .75}; }).filter(q => q.u < len - gR - 50 && !shapes.some(b => scoop(b, q.x, q.z) < 2.2) && !ponds.some(p => ellipse(p, q.x, q.z, index + 3) < 1.5) && !(ocean && edgeOf(nearest(q.x, q.z)) > -14) && !creeks.some(c => Math.abs(c.s - q.u) < 14) && !sides.some(d => q.u > d.a - 12 && Math.abs(-q.v - d.off) < d.w / 2 + 9));
+  const padAt = (q, tl) => Math.max(Math.abs(tl.u - q.u) - 4.6, Math.abs(tl.v - q.v) - 3.9);
 
-  // what the ground is at any point (the grid below samples it; the painted texture samples it finer)
-  const cartLat = cartSide * (fwHalf + gap * .6 + 6);
+  // what the ground is at any point (the grid below samples it)
   function classify(x, z, nr){
     nr = nr || nearest(x, z);
     let t = DEEP;
@@ -132,19 +141,18 @@ export function buildHole(spec, index = 0){
     if (nr.d < hw + gap + 2 * (vnoise(x / 14, z / 14, seed + 9) - .5) * 6 || ge < 14) t = ROUGH;
     if (nr.d < hw && nr.s > fwStart && nr.s < len - gR * .4) t = FAIRWAY;
     if (nr.s > len - gR - 14 && ge < 6 && nr.d < hw + 4 && fwStart < len) t = FAIRWAY;
-    if (Math.abs(nr.lat - cartLat) < 1.3 && nr.s > 12 && nr.s < len - gR - 22) t = PATH;
-    for (const b of shapes) if (ellipse(b, x, z, index + b.s) < 1) t = SAND;
+    for (const b of shapes) if (scoop(b, x, z) < 1) t = SAND;
     let wet = false;
     for (const p of ponds) if (ellipse(p, x, z, index + 3) < 1) wet = true;
-    for (const c of creeks){ const wob = Math.sin(nr.lat / 7 + index) * 3; if (Math.abs(nr.s - c.s + wob) < c.w / 2 && nr.d < 140) wet = true; }
+    for (const c of creeks){ const wob = Math.sin(nr.lat / 16 + index) * 3.6 + Math.sin(nr.lat / 5.3 + index * 2) * .6; if (Math.abs(nr.s - c.s + wob) < c.w / 2 && nr.d < 140) wet = true; }
     for (const sd of sides) if (nr.s > sd.a && nr.s < sd.b && Math.abs(nr.lat - sd.off + Math.sin(nr.s / 20) * 3) < sd.w / 2) wet = true;
     if (ocean){
-      const o = nr.lat * ocean.sign - ocean.off + Math.sin(nr.s / 23 + index) * 5;
-      if (o > 0) wet = true; else if (o > -9 && t !== FAIRWAY) t = SAND;
+      const o = edgeOf(nr);
+      if (cliff){ if (o > 5) wet = true; else if (o > -2.5) t = DEEP; } else if (o > 0) wet = true; else if (o > -9 && t !== FAIRWAY) t = SAND;
     }
     if (wet) t = WATER;
     const tl = teeLocal(x, z);
-    if (tl.u > -6 && tl.u < 12 && Math.abs(tl.v) < 6.5) t = TEE;
+    if (tl.u > -6 && tl.u < 12 && Math.abs(tl.v) < 6.5) t = TEE; else for (const q of pads) if (padAt(q, tl) < 0) t = FAIRWAY;
     if (ge < 2.4) t = FRINGE;
     if (ge < 0) t = GREEN;
     return t;
@@ -172,7 +180,7 @@ export function buildHole(spec, index = 0){
   for (const p of ponds) waterY = Math.min(waterY, baseHeight(p.x, p.z) - .5);
   for (const c of creeks){ const q = along(c.s); waterY = Math.min(waterY, baseHeight(q.x, q.z) - .6); }
   for (const sd of sides){ const q = along((sd.a + sd.b) / 2); waterY = Math.min(waterY, baseHeight(q.x + q.dz * sd.off, q.z - q.dx * sd.off) - .5); }
-  if (ocean) waterY = Math.min(waterY, -1.2);
+  if (ocean) waterY = Math.min(waterY, -1.2 - cliff);
   if (waterY === Infinity) waterY = -50;
   for (const m of marks) m.y = Math.max(m.y, waterY + .3);
   for (let cz = 0; cz <= H; cz++) for (let cx = 0; cx <= W; cx++){
@@ -185,14 +193,45 @@ export function buildHole(spec, index = 0){
     const tl = teeLocal(x, z);
     const tk = (1 - smooth(6.2, 12.5, Math.abs(tl.v))) * (1 - smooth(11, 21, tl.u)) * smooth(-15, -6, tl.u);
     if (tk > 0) h += (teeH - h) * tk;
+    for (const q of pads){ const k = 1 - smooth(.4, 4.2, padAt(q, tl)); if (k > 0) h += (q.y - h) * k; }
     // bunkers dip in, water sinks below its surface with sloped banks
     const sn = sandNear[j];
     if (sn > 0 && ge > 1) h += .26 * Math.sin(Math.PI * smooth(0, .42, sn)) * (1 - smooth(.3, .45, sn)) - 1.15 * smooth(.22, .95, sn) * smooth(1, 4, ge);      // a raised lip, then down into the sand
     const wn = wetNear[j];
-    if (wn > 0){ const bed = waterY - 1.3; h = h + (bed - h) * Math.min(1, wn * 1.6); }
+    if (wn > 0){ const bed = waterY - 1.3; if (!cliff || !ocean || nr.lat * ocean.sign < ocean.off - 8) h = h + (bed - h) * Math.min(1, wn * 1.6) * smooth(.2, 3, ge); }
     else if (h < waterY + .2 && waterY > -40) h = waterY + .2;
-    if (ocean && nr.lat * ocean.sign > ocean.off + 9) h = Math.min(h, waterY - 1.3);      // open sea right up to the edge of the map
+    if (ocean && nr.lat * ocean.sign > ocean.off + (cliff ? 24 : 9)) h = Math.min(h, waterY - 1.3);      // open sea right up to the edge of the map
     hgt[j] = h;
+  }
+
+  // the cart path: from beside the tee to beside the green, round water, sand and buildings, over creeks by a bridge
+  const wetAt = (x, z) => { const fx = Math.max(0, Math.min(W - 1e-4, x - x0)), fz = Math.max(0, Math.min(H - 1e-4, z - z0)), i = Math.floor(fx), j = Math.floor(fz); return hgt[j * (W + 1) + i] < waterY + .12 || hgt[(j + 1) * (W + 1) + i + 1] < waterY + .12 || typ[j * W + i] === WATER; };
+  const line = s => { let x = 0, z = 0, dx = 0, dz = 0; for (let k = -18; k <= 18; k += 6){ const q = s + k, p = along(q), e = q < 0 ? q : q > len ? q - len : 0; x += p.x + p.dx * e; z += p.z + p.dz * e; dx += p.dx; dz += p.dz; } const l = Math.hypot(dx, dz); return {x: x / 7, z: z / 7, dx: dx / l, dz: dz / l}; };      // the centre line with its corners rounded off
+  const route = side => {
+    const DS = 3, DL = 1.5, far = Math.min(62, fwHalf + gap + 36), N = Math.floor(far * 2 / DL), s0 = -12, s1 = len + 2, steps = Math.floor((s1 - s0) / DS), want = side * (fwHalf + gap * .6 + 6), cost = [], from = [];
+    const spot = (k, j) => { const q = line(s0 + k * DS), l = -far + j * DL; return {x: q.x - q.dz * l, z: q.z + q.dx * l, l, s: s0 + k * DS, dx: q.dx, dz: q.dz}; };
+    const price = q => {
+      if (q.x < x0 + 7 || q.z < z0 + 7 || q.x > x1 - 7 || q.z > z1 - 7) return Infinity;
+      let c = Math.abs(q.l - (q.s < 20 ? side * Math.max(17, Math.abs(want) * .7) : q.s > len - gR - 10 ? side * (gR + 14) : want)) * .16; const near = (r, n, f) => { for (let a = 0; a < n; a++){ const x = q.x + Math.cos(a * 6.28 / n) * r, z = q.z + Math.sin(a * 6.28 / n) * r; if (f(x, z)) return true; } return false; };
+      if (wetAt(q.x, q.z) || near(3.2, 8, wetAt)){ if (!creeks.some(v => Math.abs(q.s - v.s) < v.w / 2 + 11) || ponds.some(p => ellipse(p, q.x, q.z, index + 3) < 1.25)) return Infinity; c += 14; }
+      const tp = (x, z) => typAt(Math.floor(x - x0), Math.floor(z - z0)), hit = k => tp(q.x, q.z) === k || near(3, 8, (x, z) => tp(x, z) === k); if (hit(GREEN) || hit(FRINGE) || hit(TEE)) return Infinity; if (hit(SAND)) c += 45; if (tp(q.x, q.z) === FAIRWAY || near(2, 6, (x, z) => tp(x, z) === FAIRWAY)) c += 26;
+      if (greenEdge(q.x, q.z) < 7) return Infinity; for (const m of marks) if (!m.wild && plot(m, q.x, q.z) < 2.5) return Infinity; if (q.s < 26 && Math.abs(q.l) < 15.5) return Infinity; if (ocean && edgeOf(nearest(q.x, q.z)) > (cliff ? -7 : -11)) return Infinity; return c; };
+    for (let k = 0; k <= steps; k++){ const row = new Float64Array(N + 1).fill(Infinity), b = new Int16Array(N + 1).fill(-1); let any = false; for (let j = 0; j <= N; j++){ const c = price(spot(k, j)); if (c === Infinity) continue; if (!k){ row[j] = c; any = true; continue; } for (let d = -2; d <= 2; d++){ const i = j + d; if (i < 0 || i > N || cost[k - 1][i] === Infinity) continue; const t = cost[k - 1][i] + c + d * d * 1.3; if (t < row[j]){ row[j] = t; b[j] = i; any = true; } } } if (!any) break; cost.push(row); from.push(b); }
+    if (cost.length < 9) return {way: [], toll: 1e9};
+    let k = cost.length - 1, j = cost[k].indexOf(Math.min(...cost[k])), out = []; const toll = cost[k][j] / cost.length + (steps + 1 - cost.length) * 2; for (; k >= 0; k--){ out.push(spot(k, j)); j = from[k][j]; } out.reverse();
+    for (let t = 0; t < 4; t++) out = out.map((q, i) => i && i < out.length - 1 ? {...q, x: (out[i - 1].x + q.x * 2 + out[i + 1].x) / 4, z: (out[i - 1].z + q.z * 2 + out[i + 1].z) / 4} : q);
+    return {toll, way: out.map((q, i) => { const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return {x: q.x, z: q.z, s: q.s, dx: (b.x - a.x) / l, dz: (b.z - a.z) / l}; })};
+  };
+  const road = (() => { const a = route(cartSide); if (a.toll < 3) return a.way; const b = route(-cartSide); return b.toll < a.toll - .5 ? b.way : a.way; })();
+  const near2 = (x, z, r) => { let best = r, at = null; for (let i = 1; i < road.length; i++){ const a = road[i - 1], b = road[i]; if (Math.abs(x - a.x) > r + 6 || Math.abs(z - a.z) > r + 6) continue; const ex = b.x - a.x, ez = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez || 1))), d = Math.hypot(x - a.x - ex * t, z - a.z - ez * t); if (d < best){ best = d; at = [i, t]; } } return [best, at]; };
+  if (road.length){      // pave it, and level the ground across it
+    const hAt = (x, z) => { const fx = Math.max(0, Math.min(W - 1e-4, x - x0)), fz = Math.max(0, Math.min(H - 1e-4, z - z0)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, w = W + 1; return (hgt[j * w + i] * (1 - u) + hgt[j * w + i + 1] * u) * (1 - v) + (hgt[(j + 1) * w + i] * (1 - u) + hgt[(j + 1) * w + i + 1] * u) * v; };
+    for (const q of road) q.y = Math.max(hAt(q.x, q.z), waterY + .45); for (let t = 0; t < 3; t++) for (let i = 1; i < road.length - 1; i++) road[i].y = (road[i - 1].y + road[i].y * 2 + road[i + 1].y) / 4;
+    const done = new Set(); for (const q of road) for (let dz = -5; dz <= 5; dz++) for (let dx = -5; dx <= 5; dx++){ const cx = Math.floor(q.x - x0) + dx, cz = Math.floor(q.z - z0) + dz, k = cz * W + cx; if (cx < 3 || cz < 3 || cx >= W - 3 || cz >= H - 3 || done.has(k)) continue; done.add(k);
+      const t = typ[k]; if (near2(x0 + cx + .5, z0 + cz + .5, 1.35)[1] && (t === ROUGH || t === DEEP || t === FAIRWAY || t === SAND)) typ[k] = PATH;
+      const [d, at] = near2(x0 + cx, z0 + cz, 4.2); if (at && wetNear[cz * (W + 1) + cx] < .02){ const y = road[at[0] - 1].y + (road[at[0]].y - road[at[0] - 1].y) * at[1], g = cz * (W + 1) + cx; hgt[g] += (y - hgt[g]) * (1 - smooth(1.4, 4.2, d)); } }
+    // the bridge goes where the path meets the creek
+    for (const m of marks) if (m.k === 'bridge' && creeks.length){ const c = creeks[0]; let q = null; for (const r of road) if (typAt(Math.floor(r.x - x0), Math.floor(r.z - z0)) === WATER && (!q || Math.abs(r.s - c.s) < Math.abs(q.s - c.s))) q = r; if (q){ const wet = road.filter(r => Math.abs(r.s - q.s) < 16 && typAt(Math.floor(r.x - x0), Math.floor(r.z - z0)) === WATER), a = wet[0], b = wet[wet.length - 1]; m.x = (a.x + b.x) / 2; m.z = (a.z + b.z) / 2; m.ry = Math.atan2(-q.dx, -q.dz); } }
   }
 
   // trees on the deep rough
@@ -207,7 +246,7 @@ export function buildHole(spec, index = 0){
     let ok = true;
     for (let dz = -3; dz <= 3 && ok; dz += 3) for (let dx = -3; dx <= 3; dx += 3){ const t = typAt(cx + dx, cz + dz); if (t !== DEEP && t !== OB){ ok = false; break; } }
     if (!ok) continue;
-    const x = x0 + cx + .5, z = z0 + cz + .5; if (taken(x, z)) continue;
+    const x = x0 + cx + .5, z = z0 + cz + .5; if (taken(x, z) || cliff && edgeOf(nearest(x, z)) > -4) continue;
     const k = hash2(cx, cz, seed + 31);
     let kind = theme === 'pine' ? (k < .85 ? 'pine' : 'oak') : theme === 'park' ? (k < .65 ? 'oak' : 'pine') : (k < .6 ? 'palm' : k < .85 ? 'bush' : 'oak');
     const sz = .8 + hash2(cx, cz, seed + 32) * .5;
@@ -217,9 +256,11 @@ export function buildHole(spec, index = 0){
 
   const hole = {spec, index, name: spec.name, par: spec.par, tip: spec.tip, theme, len, pts, segs, x0, z0, W, H, hgt, typ, lat, sAl, waterY,
     tee: {x: tee0[0] + teeDir.dx * 3, z: tee0[1] + teeDir.dz * 3}, pin: {x: pin0[0], z: pin0[1]}, greenR: gR, fwHalf, gap, trees, ocean, along, nearest,
-    baseHeight, cartSide, classify, marks, taken};
+    baseHeight, cartSide, marks, taken, road, pads, cliff};
   for (const t of trees) t.y = heightAt(hole, t.x, t.z);
-  hole.tee.y = heightAt(hole, hole.tee.x, hole.tee.z);
+  hole.tee.y = heightAt(hole, hole.tee.x, hole.tee.z); hole.green = {x: pin0[0], z: pin0[1], y: heightAt(hole, pin0[0], pin0[1])};
+  // where the cup is cut today: somewhere new each round, nearer the edge on harder courses, never on a slope or right by the fringe
+  if (spec.tuck){ const q = k => hash2(k, index % 977, (round % 9973) + 7), s2 = [0, 0]; for (let t = 0; t < 26; t++){ const a = q(t * 2) * 6.2832, d = gR * spec.tuck * (.66 + .34 * q(t * 2 + 1)) * (t > 16 ? .6 : 1), x = pin0[0] + Math.cos(a) * d, z = pin0[1] + Math.sin(a) * d; let ok = greenEdge(x, z) < -2.3 && slopeAt(hole, x, z, s2) && Math.hypot(s2[0], s2[1]) < .052; for (let k = 0; k < 10 && ok; k++) ok = surfaceAt(hole, x + Math.cos(k * .628) * 1.7, z + Math.sin(k * .628) * 1.7) === GREEN; if (ok){ hole.pin.x = x; hole.pin.z = z; break; } } }
   hole.pin.y = heightAt(hole, hole.pin.x, hole.pin.z);
   for (const m of marks) if (m.wild) m.y = m.sea != null ? waterY + m.sea : m.bank ? Math.max(...[-1, 1].map(q => heightAt(hole, m.x + Math.sin(m.ry) * 7.2 * q, m.z + Math.cos(m.ry) * 7.2 * q))) - .05 : heightAt(hole, m.x, m.z) + (m.up || 0);
   // spatial index for trees (8 m cells)

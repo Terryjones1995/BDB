@@ -7,7 +7,9 @@ Nothing here runs in the browser. These scripts bake the pictures and models in 
 | `tree.py`, `spr.py`, `bl_util.py` | Grows the trees and shrubs and path-traces them from three sides, lit by the same sun as the game |
 | `pack.py` | Packs those into `trees-*.webp` and `trees.json` |
 | `sky.c`, `run_sky.sh` | Ray-marches the clouds and mountains into `sky-*.webp` |
-| `turf.py` | Paints the mown grass, rough, green, sand and path tiles |
+| `turf3.py`, `litter.py`, `pack3.py` | Path-traces millions of blades of grass, and the needles and leaves under the trees, into `turf-fair`, `turf-rough`, `turf-green`, `turf-litter` and the clumps in `turf-cards` |
+| `turf.py` | Paints the sand and path tiles |
+| `hair.py` | The longer hair in `hair.gz` |
 | `mh.py`, `rig.py`, `bvh.py` | Shapes the two bodies and moves the motion capture onto their skeleton |
 | `swing.py`, `clips.py` | Builds the four swings (wood, iron, wedge, putter), solves both hands onto the grip and writes `swing-*.gz` |
 | `react.py` | The fist pump, the slump and standing about while someone else plays |
@@ -21,4 +23,5 @@ Nothing here runs in the browser. These scripts bake the pictures and models in 
 
 - Bodies: [MakeHuman](http://www.makehumancommunity.org) base mesh, targets and rig weights, released CC0. Only the base mesh is used (its own body suit is the cloth the gallery's clothes are cut from). The clothes, shoes, hair and skin are made here.
 - Swings: the CMU Graphics Lab motion capture database, subject 64. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+- Rock on the cliffs (`rock.webp`, `rock-n.webp`): Rock Face 03 from [Poly Haven](https://polyhaven.com), CC0.
 - Everything else (trees, turf, skies, mountains, clubs, clothes, landmarks) is original.

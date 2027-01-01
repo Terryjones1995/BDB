@@ -1,7 +1,7 @@
 /* BDB's caddie brain. He tries a few hundred shots in his head with the real ball physics (wind included),
    keeps the ones that leave the easiest next shot, then checks which still work when his swing comes off a bit wrong.
    plan() is a generator so the page can spread the work across frames. */
-import {CLUBS, launch, simulate, PUTT_MAX} from './ball.mjs';
+import {grace, CLUBS, launch, simulate, PUTT_MAX} from './ball.mjs';
 import {GREEN, FRINGE, FAIRWAY, ROUGH, DEEP, SAND, PATH, TEE, surfaceAt} from './terrain.mjs';
 
 export const LEVELS = {
@@ -71,6 +71,12 @@ export function* plan(H, x, z, lie, wind, level = 'pro', per = 12){
       if (++n % per === 0) yield n;
     }
   }
+  // a wedge or a short iron might sit better with some spin on it
+  if (best.club >= 5 && !CLUBS[best.club].putter) for (const spin of [1, .5, -.5]) for (const dp of [-.06, 0, .05]){
+    const sh = {...best, spin, power: Math.min(1, Math.max(.02, best.power + dp))}, v = score(H, simulate(H, x, z, launch(CLUBS[sh.club], sh.power, sh.ang, 0, lie, null, spin), wind), from);
+    if (v < best.v - .015) best = {...sh, v};
+    if (++n % per === 0) yield n;
+  }
   // prefer shots that survive a shaky swing
   const pool = [best, ...tries.slice(0, 6)];
   let seedN = Math.floor(x * 131 + z * 17) >>> 0;
@@ -79,8 +85,8 @@ export function* plan(H, x, z, lie, wind, level = 'pro', per = 12){
   for (const c of pool){
     let sum = 0;
     for (let k = 0; k < 5; k++){
-      const s = shake(c, level, rnd);
-      const r = simulate(H, x, z, launch(CLUBS[s.club], s.power, s.ang, s.acc, lie), wind);
+      const s = shake(c, level, rnd, lie);
+      const r = simulate(H, x, z, launch(CLUBS[s.club], s.power, s.ang, s.acc, lie, null, s.spin), wind);
       sum += score(H, r, from);
       if (++n % per === 0) yield n;
     }
@@ -89,10 +95,10 @@ export function* plan(H, x, z, lie, wind, level = 'pro', per = 12){
   return pick;
 }
 
-export function shake(sh, level, rnd = Math.random){
-  const L = LEVELS[level] || LEVELS.pro, putt = CLUBS[sh.club].putter;
-  const acc = Math.max(-1, Math.min(1, sh.acc + gauss(rnd) * (putt ? L.putt : L.acc)));
-  return {club: sh.club, ang: sh.ang, power: Math.max(.02, Math.min(1.05, sh.power * (1 + gauss(rnd) * (putt ? L.puttPower : L.power)))), acc};
+export function shake(sh, level, rnd = Math.random, lie = FAIRWAY){
+  const L = LEVELS[level] || LEVELS.pro, putt = CLUBS[sh.club].putter, g = putt ? .65 + .35 / grace(lie) : .35 + .65 / grace(lie);      // the same courses and lies that squeeze your meter squeeze his swing
+  const acc = Math.max(-1, Math.min(1, sh.acc + gauss(rnd) * (putt ? L.putt : L.acc) * g));
+  return {club: sh.club, ang: sh.ang, spin: sh.spin || 0, power: Math.max(.02, Math.min(1.05, sh.power * (1 + gauss(rnd) * (putt ? L.puttPower : L.power) * g))), acc};
 }
 
 export function planNow(H, x, z, lie, wind, level){

@@ -1,6 +1,7 @@
 // Things that happen when a club or a ball meets the course: the TV ball tracer, turf and sand flying,
 // splashes, leaves, confetti, and the marks shots leave behind.
 import * as THREE from 'three';
+import {overlay} from './film.js';
 
 /* ---------------- ball tracer ---------------- */
 // a line drawn behind the ball like on television: a bright core with a soft glow, the same width on screen however far it gets
@@ -17,7 +18,7 @@ export function makeTracer(color){
         float px = res.y / 1080. * mix(5.5, 10., smoothstep(.0, 1., vT)); vW = px; vec2 d = (b.xy / bw - a.xy / aw) * res; d = length(d) > 1e-4 ? normalize(d) : vec2(0., 1.); a.xy += vec2(-d.y, d.x) * vS * px / res * 2. * aw; gl_Position = a; }`,
     fragmentShader: `uniform vec3 color; uniform float alpha; varying float vS, vT, vW;
       void main(){ float s = abs(vS) * vW, core = 1. - smoothstep(vW * .16, vW * .16 + 1.2, s), glow = exp(-pow(abs(vS) * 1.9, 2.)) * .50; vec3 c = mix(color, vec3(1.), core * .72); float a = max(core * .96, glow) * alpha * smoothstep(0., .10, vT) * mix(.55, 1., vT); if (a < .004) discard; gl_FragColor = vec4(c, a); }`});
-  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 30; mesh.visible = false; let c = 0;
+  const mesh = overlay(new THREE.Mesh(g, m)); mesh.frustumCulled = false; mesh.renderOrder = 30; mesh.visible = false; let c = 0;
   return {mesh, u, get count(){ return c; }, last: new THREE.Vector3(),
     reset(){ c = 0; g.setDrawRange(0, 0); },
     add(x, y, z){
