@@ -378,12 +378,12 @@ function loadHole(hi){
   loadingHole = true;
   $('loading').hidden = false; $('loadingTxt').textContent = BDB.pick(['Mowing the fairway…', 'Raking the bunkers…', 'Cutting the cup…', 'Chasing the geese off the green…']);
   const hix = round.holes[hi], mine = round, spec = HOLES[hix], theme = spec.theme || 'park';
-  Promise.all([loadScenery(theme, renderer), loadGolfers(), new Promise(r => setTimeout(r, 30))]).then(() => {
+  Promise.all([loadScenery(theme, renderer, spec.marks), loadGolfers(), new Promise(r => setTimeout(r, 30))]).then(() => {
     if (round !== mine || round.hi !== hi || round.phase !== 'load') return;
     if (world) world.dispose();
     H = buildHole(spec, hix);
     sky.set(theme); world = buildWorld(scene, H, {number: hi + 1, yards: holeYards(spec), face: BDB.faceImg}); world.blades(RUNGS[gfx.rung].blades);
-    const nx = round.holes[hi + 1]; if (nx !== undefined) preload(HOLES[nx].theme || 'park');
+    const nx = round.holes[hi + 1]; if (nx !== undefined) preload(HOLES[nx].theme || 'park', HOLES[nx].marks);
     const r = rng((round.seed ^ (hix * 2654435761)) >>> 0);
     wind = {dir: r() * Math.PI * 2, speed: r() < .15 ? 0 : 1 + r() * 4.6};
     windV = {x: Math.sin(wind.dir) * wind.speed, z: Math.cos(wind.dir) * wind.speed};
@@ -901,6 +901,8 @@ function refreshUI(){
     tn.hidden = false; tn.innerHTML = `<i style="background:${a.color}"></i>${a.kind === 'bot' ? 'BDB is up' : a.name.toLowerCase() === 'you' ? 'Your shot' : esc(a.name) + ' is up'}`;
   } else tn.hidden = true;
   $('wrapBtn').hidden = !(round.mode === 'online' && round.room && round.room.host && round.phase !== 'card' && round.players.some(p => p.on && p.done) && round.players.some(p => p.on && !p.done));
+  // and the board by the last green
+  if (world) world.leaders(round.players.filter(p => p.kind !== 'gone').map(p => ({name: p.name, par: parText(toParOf(p)), color: p.color, v: toParOf(p) || 0})).sort((a, b) => a.v - b.v));
   updateClubCard();
 }
 // the club in your hands, drawn from the side
@@ -1614,13 +1616,13 @@ let show = null, showing = 0;
 async function openTitle(){
   const mine = ++showing, h = 5, th = HOLES[h].theme || 'park';
   try {
-    await loadScenery(th, renderer); if (round || mine !== showing) return;
+    await loadScenery(th, renderer, HOLES[h].marks); if (round || mine !== showing) return;
     if (world) world.dispose(); H = buildHole(HOLES[h], h); sky.set(th); fx.clear();
     world = buildWorld(scene, H, {number: h + 1, yards: holeYards(HOLES[h]), face: BDB.faceImg}); world.blades(RUNGS[gfx.rung].blades); resize(); cam.snap = true;
     await loadGolfers(); if (round || mine !== showing) return;
     const g = makeGolfer({shirt: BDB_SHIRT, trim: '#ff8a2b', pants: '#23242c', face: 'bdb', seed: 1}), ball = new THREE.Mesh(ballGeo, new THREE.MeshStandardMaterial({color: 0xffffff, roughness: .3})), trail = makeTracer('#ffb31a'), aim = Math.atan2(H.pin.x - H.tee.x, H.pin.z - H.tee.z);
     g.club('iron'); g.place(H.tee.x, heightAt(H, H.tee.x, H.tee.z), H.tee.z, aim, ground); ball.castShadow = true; scene.add(g.root, ball, trail.mesh); show = {g, ball, trail, aim, t: 1.2, shot: null, k: 0, a: 0};
-    preload('park');      // the first hole
+    preload('park', HOLES[0].marks);      // the first hole
   } catch(e){ console.error(e); }
 }
 function closeTitle(){ showing++; if (!show) return; scene.remove(show.g.root, show.ball, show.trail.mesh); show.g.dispose(); show.trail.dispose(); show.ball.material.dispose(); show = null; }

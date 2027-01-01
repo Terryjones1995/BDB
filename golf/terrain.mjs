@@ -6,6 +6,13 @@
 export const YD = .9144;
 export const OB = 0, DEEP = 1, ROUGH = 2, FAIRWAY = 3, FRINGE = 4, GREEN = 5, SAND = 6, WATER = 7, TEE = 8, PATH = 9;
 export const LIE = ['Out of bounds', 'Deep rough', 'Rough', 'Fairway', 'Fringe', 'Green', 'Bunker', 'Water', 'Tee box', 'Cart path'];
+// landmarks: the ground each one needs around its middle (half width, behind, in front), how far trees keep off it, and how much open view it gets in front
+export const MARKS = {
+  clubhouse: {w: 27, b: 8, f: 21, clear: 5, open: 18}, castle: {w: 22, b: 24, f: 15, clear: 4, open: 10}, clocktower: {w: 11.5, b: 4, f: 4, clear: 3, open: 4}, standl: {w: 13.5, b: 4, f: 5, clear: 4, open: 8}, standr: {w: 13.5, b: 4, f: 5, clear: 4, open: 8}, board: {w: 5, b: 1, f: 1, clear: 4, open: 12},
+  pavilion: {w: 7.5, b: 5, f: 5, clear: 4, open: 10}, buggy: {w: 1.2, b: 2, f: 2, clear: 3, wild: true}, pillbox: {w: 6, b: 6, f: 8, clear: 4, open: 8}, mill: {w: 6, b: 6, f: 6, clear: 6, open: 12}, truck: {w: 1.5, b: 8.5, f: 9.2, clear: 4}, lookout: {w: 3.6, b: 3.6, f: 3.6, clear: 2, open: 3}, hoop: {w: 5.6, b: 5, f: 5, clear: 4, open: 12}, cabanas: {w: 10.5, b: 2.5, f: 7, clear: 4, open: 10}, sandcastle: {w: 12, b: 7, f: 8, clear: 4, open: 10},
+  // these stand in or over water, or float, so the land stays as it is. y comes from the water or the bank
+  lighthouse: {w: 11, b: 11, f: 11, wild: true, sea: 0}, boathouse: {w: 4.5, b: 9, f: 11, clear: 4, wild: true, sea: .42}, sailboat: {w: 0, b: 0, f: 0, clear: -1, wild: true, sea: 0}, bridge: {w: 1.7, b: 8, f: 8, clear: 2, wild: true, bank: true},
+  balloon1: {w: 0, b: 0, f: 0, clear: -1, wild: true}, balloon2: {w: 0, b: 0, f: 0, clear: -1, wild: true}, balloon3: {w: 0, b: 0, f: 0, clear: -1, wild: true}};
 const PAD = 70;          // playable land beyond the hole's outline (m)
 
 // small seeded value noise
@@ -109,6 +116,10 @@ export function buildHole(spec, index = 0){
     const fwd = rx * gdx + rz * gdz, right = rx * gdz - rz * gdx;
     return greenH + .35 + (right * tilt[0] + fwd * tilt[1]) / 100 + fbm(x / 9, z / 9, seed + 5) * .18;
   };
+  // landmarks stand on levelled ground. f: metres beyond the pin (or beyond s yards along the hole), l: metres to the right, turn: extra turn. They face back down the hole.
+  const marks = (spec.marks || []).map(m => { const b = m.s != null ? along((m.s < 0 ? len / YD + m.s : m.s) * YD) : {x: pin0[0], z: pin0[1], dx: gdx, dz: gdz}, f = m.f || 0, l = m.l || 0, x = b.x + b.dx * f - b.dz * l, z = b.z + b.dz * f + b.dx * l; return {clear: 4, open: 0, ...MARKS[m.k], ...m, x, z, ry: Math.atan2(-b.dx, -b.dz) + (m.turn || 0), y: baseHeight(x, z) + (m.up || 0)}; });
+  const plot = (m, x, z, open = 0) => { const dx = x - m.x, dz = z - m.z, c = Math.cos(m.ry), s = Math.sin(m.ry), u = Math.abs(dx * c - dz * s) - m.w, v = dx * s + dz * c; return Math.hypot(Math.max(0, u), Math.max(0, -m.b - v, v - m.f - open)); };      // metres outside its plot
+  const taken = (x, z, pad = 0) => marks.some(m => plot(m, x, z, m.open) < m.clear + pad);
   const teeH = baseHeight(tee0[0], tee0[1]) + 1.9;       // tees are built up, so you look down the hole
 
   // what the ground is at any point (the grid below samples it; the painted texture samples it finer)
@@ -163,12 +174,14 @@ export function buildHole(spec, index = 0){
   for (const sd of sides){ const q = along((sd.a + sd.b) / 2); waterY = Math.min(waterY, baseHeight(q.x + q.dz * sd.off, q.z - q.dx * sd.off) - .5); }
   if (ocean) waterY = Math.min(waterY, -1.2);
   if (waterY === Infinity) waterY = -50;
+  for (const m of marks) m.y = Math.max(m.y, waterY + .3);
   for (let cz = 0; cz <= H; cz++) for (let cx = 0; cx <= W; cx++){
     const x = x0 + cx, z = z0 + cz, j = cz * (W + 1) + cx;
     const nr = nearest(x, z);
     let h = baseHeight(x, z, nr);
     const ge = greenEdge(x, z);
     if (ge < 9){ const k = 1 - smooth(-1, 9, ge); h = h + (greenPlane(x, z) - h) * k; }
+    for (const m of marks) if (!m.wild){ const d = plot(m, x, z); if (d < 16) h += (m.y - h) * (1 - smooth(0, 16, d)) * smooth(3, 12, ge); }
     const tl = teeLocal(x, z);
     const tk = (1 - smooth(6.2, 12.5, Math.abs(tl.v))) * (1 - smooth(11, 21, tl.u)) * smooth(-15, -6, tl.u);
     if (tk > 0) h += (teeH - h) * tk;
@@ -194,7 +207,7 @@ export function buildHole(spec, index = 0){
     let ok = true;
     for (let dz = -3; dz <= 3 && ok; dz += 3) for (let dx = -3; dx <= 3; dx += 3){ const t = typAt(cx + dx, cz + dz); if (t !== DEEP && t !== OB){ ok = false; break; } }
     if (!ok) continue;
-    const x = x0 + cx + .5, z = z0 + cz + .5;
+    const x = x0 + cx + .5, z = z0 + cz + .5; if (taken(x, z)) continue;
     const k = hash2(cx, cz, seed + 31);
     let kind = theme === 'pine' ? (k < .85 ? 'pine' : 'oak') : theme === 'park' ? (k < .65 ? 'oak' : 'pine') : (k < .6 ? 'palm' : k < .85 ? 'bush' : 'oak');
     const sz = .8 + hash2(cx, cz, seed + 32) * .5;
@@ -204,10 +217,11 @@ export function buildHole(spec, index = 0){
 
   const hole = {spec, index, name: spec.name, par: spec.par, tip: spec.tip, theme, len, pts, segs, x0, z0, W, H, hgt, typ, lat, sAl, waterY,
     tee: {x: tee0[0] + teeDir.dx * 3, z: tee0[1] + teeDir.dz * 3}, pin: {x: pin0[0], z: pin0[1]}, greenR: gR, fwHalf, gap, trees, ocean, along, nearest,
-    baseHeight, cartSide, classify};
+    baseHeight, cartSide, classify, marks, taken};
   for (const t of trees) t.y = heightAt(hole, t.x, t.z);
   hole.tee.y = heightAt(hole, hole.tee.x, hole.tee.z);
   hole.pin.y = heightAt(hole, hole.pin.x, hole.pin.z);
+  for (const m of marks) if (m.wild) m.y = m.sea != null ? waterY + m.sea : m.bank ? Math.max(...[-1, 1].map(q => heightAt(hole, m.x + Math.sin(m.ry) * 7.2 * q, m.z + Math.cos(m.ry) * 7.2 * q))) - .05 : heightAt(hole, m.x, m.z) + (m.up || 0);
   // spatial index for trees (8 m cells)
   hole.treeGrid = new Map();
   trees.forEach((t, i) => { const k = Math.floor((t.x - x0) / 8) + ',' + Math.floor((t.z - z0) / 8); if (!hole.treeGrid.has(k)) hole.treeGrid.set(k, []); hole.treeGrid.get(k).push(i); });

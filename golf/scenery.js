@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import {OB, DEEP, ROUGH, FAIRWAY, FRINGE, GREEN, SAND, WATER, TEE, PATH, heightAt, slopeAt, surfaceAt, fbm} from './terrain.mjs';
 import {CUP} from './ball.mjs';
+import {loadMarks, makeMark, paintShade} from './landmarks.js';
 
 export function rng(seed){ let s = (seed % 2147483646 + 2147483646) % 2147483646 + 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
@@ -42,13 +43,13 @@ function tex(name, o = {}){
 }
 const got = {}, sky_ = th => tex(`sky-${th}.webp`, {mips: false}), trees_ = th => tex(`trees-${th}.webp`), turf = n => tex(`turf-${n}.webp`, {repeat: 1, aniso: 1});
 // everything a hole needs, so building it never waits
-export async function loadScenery(theme, renderer){
+export async function loadScenery(theme, renderer, marks){
   maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   if (!atlasInfo){ const r = await fetch(base + 'trees.json'); atlasInfo = await r.json(); }
-  const [fair, rough, green, sand, path, sandN, sky, trees] = await Promise.all([turf('fair'), turf('rough'), turf('green'), turf('sand'), turf('path'), tex('turf-sand-n.webp', {repeat: 1, srgb: false, aniso: 1}), sky_(theme), trees_(theme)]);
+  const [fair, rough, green, sand, path, sandN, sky, trees] = await Promise.all([turf('fair'), turf('rough'), turf('green'), turf('sand'), turf('path'), tex('turf-sand-n.webp', {repeat: 1, srgb: false, aniso: 1}), sky_(theme), trees_(theme), loadMarks(marks)]);
   Object.assign(got, {fair, rough, green, sand, sandN, path}); got['sky-' + theme] = sky; got['trees-' + theme] = trees;
 }
-export function preload(theme){ sky_(theme).catch(() => {}); trees_(theme).catch(() => {}); }
+export function preload(theme, marks){ sky_(theme).catch(() => {}); trees_(theme).catch(() => {}); loadMarks(marks); }
 
 function dataTex(data, w, h, o = {}){
   const t = new THREE.DataTexture(data, w, h, o.format || THREE.RGBAFormat, o.type || THREE.UnsignedByteType);
@@ -149,6 +150,7 @@ function shadeTex(H, plants){
     s.save(); s.translate(px, pz); s.rotate(ang + Math.PI / 2); s.globalAlpha = .9; s.drawImage(silhouette(p.n), -w * k / 2, -h * len * k, w * k, h * len * k); s.restore();
     const big = h > 1.4, r = w * (big ? .62 : .5) * k; a.globalAlpha = big ? Math.min(.9, h / 9) : .8; a.drawImage(blob, px - r, pz - r, r * 2, r * 2);
   }
+  for (const m of H.marks) if (!/^(balloon|sailboat|lighthouse)/.test(m.k)) paintShade(m.k, m, s, a, ([x, z]) => [(x - H.x0) * k, (z - H.z0) * k], [-SUN.x / SUN.y, -SUN.z / SUN.y]);
   const sd = s.getImageData(0, 0, W, D).data, ad = a.getImageData(0, 0, W, D).data, o = new Uint8Array(W * D * 2), q = new Uint8Array(W * D);
   // soften the edges once, for the whole picture (blurring tree by tree takes minutes)
   for (let y = 0, i = 0; y < D; y++) for (let x = 0; x < W; x++, i++) q[i] = (sd[(x ? i - 1 : i) * 4] + 2 * sd[i * 4] + sd[(x < W - 1 ? i + 1 : i) * 4] + 2) >> 2;
@@ -222,7 +224,8 @@ function groundMesh(H, mat){
     const dx = h[j * w + Math.min(nx, i + 1)] - h[j * w + Math.max(0, i - 1)], dz = h[Math.min(nz, j + 1) * w + i] - h[Math.max(0, j - 1) * w + i], l = 126 / Math.hypot(dx / 2, 1, dz / 2);
     nor[k * 4] = -dx / 2 * l; nor[k * 4 + 1] = l; nor[k * 4 + 2] = -dz / 2 * l;
   }
-  for (let j = 0, q = 0; j < nz; j++) for (let i = 0; i < nx; i++){ const a = j * w + i, c = a + w; idx[q++] = a; idx[q++] = c; idx[q++] = a + 1; idx[q++] = a + 1; idx[q++] = c; idx[q++] = c + 1; }
+  // split each square along the flatter diagonal, so ridges and bunker lips run smooth instead of in teeth
+  for (let j = 0, q = 0; j < nz; j++) for (let i = 0; i < nx; i++){ const a = j * w + i, c = a + w; if (Math.abs(h[a] - h[c + 1]) < Math.abs(h[a + 1] - h[c])){ idx[q++] = a; idx[q++] = c; idx[q++] = c + 1; idx[q++] = a; idx[q++] = c + 1; idx[q++] = a + 1; } else { idx[q++] = a; idx[q++] = c; idx[q++] = a + 1; idx[q++] = a + 1; idx[q++] = c; idx[q++] = c + 1; } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setIndex(new THREE.BufferAttribute(idx, 1));
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.frustumCulled = false; return m;
 }
@@ -256,14 +259,14 @@ function plantList(H){
   for (let gz = -M; gz < H.H + M; gz += 7) for (let gx = -M; gx < H.W + M; gx += 7){
     if (gx > -3 && gx < H.W + 3 && gz > -3 && gz < H.H + 3) continue;
     const e = Math.hypot(Math.max(-gx, gx - H.W, 0), Math.max(-gz, gz - H.H, 0)); if (e > M || r() > (H.theme === 'coast' ? .30 : .74) * (1 - e / M * .55)) continue;
-    const x = H.x0 + gx + r() * 7, z = H.z0 + gz + r() * 7, y = outerHeight(H, x, z); if (H.waterY > -40 && y < H.waterY + .5) continue;
+    const x = H.x0 + gx + r() * 7, z = H.z0 + gz + r() * 7, y = outerHeight(H, x, z); if (H.taken(x, z)) continue; if (H.waterY > -40 && y < H.waterY + .5) continue;
     const k = pick(far); add(pick(kinds[k]), x, z, {pine: 19, oak: 15, palm: 14, bush: 2.4}[k] * (.8 + r() * .5), y);
   }
   // shrubs where the rough meets the trees, reeds along ponds, tall fescue on the links and in the pines
   const at = (x, z) => surfaceAt(H, x, z), nearT = (x, z, R, T) => { for (let a = 0; a < 8; a++) if (at(x + Math.cos(a * .785) * R, z + Math.sin(a * .785) * R) === T) return true; return false; };
   let nf = 0;
   for (let gz = 4; gz < H.H - 4; gz += 2) for (let gx = 4; gx < H.W - 4; gx += 2){
-    const x = H.x0 + gx + r() * 2, z = H.z0 + gz + r() * 2, t = at(x, z); if (t === OB) continue;
+    const x = H.x0 + gx + r() * 2, z = H.z0 + gz + r() * 2, t = at(x, z); if (t === OB || H.taken(x, z, -3)) continue;
     if (t === DEEP){
       const f = fbm(x / 17, z / 17, H.index + 61);
       if (f > .10 && r() < .5 && nearT(x, z, 3.2, ROUGH) && !nearT(x, z, 2.2, ROUGH)){ const g = fbm(x / 40, z / 40, H.index + 71); add(H.theme === 'coast' ? (g > .05 ? 'azalea1' : 'bush1') : g > .10 ? 'azalea1' : g > -.03 ? 'azalea2' : 'bush1', x, z, 1.1 + r() * .7); continue; }
@@ -443,7 +446,9 @@ export function buildWorld(scene, H, opts = {}){
   // around the tee: basketball markers, the hole sign, a bench, a cart on the path
   for (const s of [-1, 1]){ const [x, z] = side(1.1, s * 3); at(mesh(ball(.115, 24, 16), K.hoop), x, z, s * 1.1, .108).rotation.x = .5; }
   { const [x, z] = side(6.5, 8.4), s = at(holeSign(H, opts), x, z, hd + Math.PI - .42), [bx, bz] = side(-3.6, 8.6); own.push(s.userData.tex); at(bench(), bx, bz, hd - Math.PI / 2); }
-  { const lat = H.cartSide * (H.fwHalf + H.gap * .6 + 6), p = H.along(26), x = p.x + p.dz * lat, z = p.z - p.dx * lat; if (surfaceAt(H, x, z) === PATH) at(golfCart(), x, z, Math.atan2(p.dx, p.dz)); }
+  { const lat = H.cartSide * (H.fwHalf + H.gap * .6 + 6), p = H.along(26), x = p.x - p.dz * lat, z = p.z + p.dx * lat; if (surfaceAt(H, x, z) === PATH) at(golfCart(), x, z, Math.atan2(p.dx, p.dz)); }
+  // landmarks
+  let board = null; for (const m of H.marks){ const o = makeMark(m, {common: COMMON, sky: got['sky-' + H.theme], face: opts.face}); if (!o) continue; G.add(o.group); own.push(...o.own); anim.push((t, dt, wind) => o.update(t, dt, wind)); if (o.rows) board = o.rows; }
   // distance stakes 200, 150 and 100 yards out, and a rake by the greenside bunkers
   for (const [y, c] of [[200, K.green], [150, K.white], [100, K.red]]){ const s = H.len - y * .9144; if (s < 55) continue; const p = H.along(s); for (const q of [-1, 1]){ const o = q * (H.fwHalf + 2.5), x = p.x + p.dz * o, z = p.z - p.dx * o, t = surfaceAt(H, x, z); if (t !== ROUGH && t !== DEEP) continue; const g = new THREE.Group(); g.add(mesh(rounded(.07, .95, .07, .012), K.white, 0, .46, 0), mesh(rounded(.075, .20, .075, .012), c, 0, .82, 0)); at(g, x, z, hd); } }
   { const r = rng(H.index + 3); let n = 0; for (let i = 0; i < 400 && n < 3; i++){ const a = r() * 6.28, q = H.greenR + 3 + r() * 14, x = H.pin.x + Math.cos(a) * q, z = H.pin.z + Math.sin(a) * q; if (surfaceAt(H, x, z) === ROUGH && surfaceAt(H, x + Math.cos(a + 2.6) * 1.8, z + Math.sin(a + 2.6) * 1.8) === SAND){ at(rake(), x, z, r() * 3); n++; i += 40; } } }
@@ -461,6 +466,7 @@ export function buildWorld(scene, H, opts = {}){
   let gust = 0;
   return {
     blades(k){ for (const [g, n] of [[near, 9500], [farG, 9000]]){ g.m.geometry.instanceCount = Math.round(n * k); g.m.visible = k > 0; } },      // how much of the grass to draw
+    leaders(rows){ if (board) board(rows); },      // who is winning, for the board by the last green
     group: G, flag, pole, arrows, plants, water: water && water.m, grass: [near.m, farG.m], 
     flagFade(o){ pm.opacity = pr.opacity = fm.opacity = o; },      // so the flagstick never hides the putt
     update(t, dt, wind, cam, px = 1000){
@@ -469,6 +475,6 @@ export function buildWorld(scene, H, opts = {}){
       if (cam){ const e = cam.matrixWorld.elements, fx = -e[8], fz = -e[10], l = Math.hypot(fx, fz) || 1; for (const g of [near, farG]){ g.u.uC.value.set(cam.position.x + fx / l * g.size * .36, cam.position.z + fz / l * g.size * .36); g.u.uTime.value = t; g.u.uWind.value.set(wind.x, wind.z).multiplyScalar(.2); g.u.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(300, px); } }
       for (const f of anim) f(t, dt, wind);
     },
-    dispose(){ scene.remove(G); const keep = new Set(Object.values(K)); G.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) for (const m of [].concat(o.material)) if (!keep.has(m)) m.dispose(); }); for (const t of own) t.dispose(); },
+    dispose(){ scene.remove(G); const keep = new Set(Object.values(K)); G.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); if (o.material) for (const m of [].concat(o.material)) if (!keep.has(m)) m.dispose(); }); for (const t of own) t.dispose(); },
   };
 }

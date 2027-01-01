@@ -178,7 +178,7 @@ def act_times(kn):
 def swing_cloth(D,po,ring,step=2):
     """carry the shirt through the whole swing and every performance, a couple of frames at a time so the arms never leave the sleeves, and keep its shape at the key moments. returns [(name, offsets from plain skinning per cage vertex, change of normal, W, P)]"""
     from react import reactions,slerp
-    R,c,Q=D.R,D.c,D.po_c; F,w,pin=Q['F'],Q['w'],Q['pin']; n=len(Q['x']); base=po['bind'][:n]; T=pbd.tri(F); RV,RF,RW=ring; bn=pbd.vnormals(base,T); out=[]; hem=np.where((Q['fit'][:,1]<D.belt+.045)&(Q['fit'][:,1]>D.belt-.012))[0]
+    R,c,Q=D.R,D.c,D.po_c; F,w,pin=Q['F'],Q['w'],Q['pin']; n=len(Q['x']); base=po['bind'][:n]; T=pbd.tri(F); RV,RF,RW=ring; bn=pbd.vnormals(base,T); out=[]; hem=np.where((Q['fit'][:,1]<D.belt+.045)&(Q['fit'][:,1]>D.belt+.010)&~pin)[0]
     S=pbd.Cloth(Q['long'],F,pin,Q['BF'],len(D.tb)+len(RV),bend=2.5e-5,cm=tags(R,w),bm=np.concatenate([tags(R,D.tw),np.ones(len(RV),int)]),maxd=leash(R,w,base[:,1],D.belt)); te=pbd.edges(D.tF); tI,tK=np.r_[te[:,0],te[:,1]],np.r_[te[:,1],te[:,0]]; td=np.maximum(np.bincount(tI,minlength=len(D.tb)),1)[:,None]; ta=np.maximum(arm_share(R,D.tw,'L'),arm_share(R,D.tw,'R')); soft_=(np.clip(ta/.12,0,1)*np.clip((1.02-ta)/.10,0,1))[:,None]*.62
     def body(W,P,k):
         """the body as a collider, with the shoulders rounded off where plain skinning leaves them pointed"""

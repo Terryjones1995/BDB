@@ -2,7 +2,7 @@
 // Models and clips are baked offline (see tools/) and share one skeleton per body.
 import * as THREE from 'three';
 
-const base = new URL('./assets/', import.meta.url).href, VER = '?v=7', models = {};      // raise VER when the baked files change
+const base = new URL('./assets/', import.meta.url).href, VER = '?v=8', models = {};      // raise VER when the baked files change
 async function unzip(name){ const r = await fetch(base + name + VER); if (!r.ok) throw new Error('Could not load ' + name); 
   const b = await r.arrayBuffer(), u = new Uint8Array(b, 0, 2); if (u[0] !== 0x1f || u[1] !== 0x8b) return b;      // some servers unpack .gz files on the way out
   return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }

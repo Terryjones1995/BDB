@@ -14,9 +14,10 @@ Nothing here runs in the browser. These scripts bake the pictures and models in 
 | `dress.py`, `wear.py`, `pbd.py`, `cloth.c`, `tailor.py` | Cuts the clothes, settles them on the body and simulates the shirt and trousers through every move |
 | `head.py`, `face.py` | Cap, glasses, skin, expressions, and the fur patches and strand texture (`fur.webp`) that the game draws as hair and beard |
 | `build.py`, `golfers.sh`, `dress.sh` | Puts a golfer together and writes `golfer-*.gz` and `golfer-*.webp` |
+| `lm.py`, `marks.py` | Models the landmarks (clubhouse, castle, lighthouse and so on), bakes sun and sky into their corners and writes `mark-*.gz` |
 
 ## Sources
 
 - Bodies: [MakeHuman](http://www.makehumancommunity.org) base mesh, targets and rig weights, released CC0. Only the base mesh is used. The clothes, shoes, hair and skin are made here.
 - Swings: the CMU Graphics Lab motion capture database, subject 64. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
-- Everything else (trees, turf, skies, mountains, clubs, clothes) is original.
+- Everything else (trees, turf, skies, mountains, clubs, clothes, landmarks) is original.
