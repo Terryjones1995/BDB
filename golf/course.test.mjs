@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HOLES, PAR} from './course.mjs';
-import {buildHole, surfaceAt, TEE, GREEN} from './terrain.mjs';
+import {buildHole, heightAt, surfaceAt, TEE, GREEN, WATER} from './terrain.mjs';
 import {CLUBS, launch, simulate, carries, cleanStats, DEFAULT_STATS, STAT_BUDGET} from './ball.mjs';
 import {planNow} from './bot.mjs';
 
@@ -50,5 +50,17 @@ test('every hole can be finished by a steady player', () => {
     }
     assert.ok(done, `hole ${i + 1} not finished in 8`);
     assert.ok(n <= def.par + 1, `hole ${i + 1}: ${n} strokes on a par ${def.par}`);
+  }
+});
+
+test('ground that looks wet plays as water, and nothing dry does', () => {
+  for (const [i, def] of HOLES.entries()){
+    const H = buildHole(def, i);
+    if (H.waterY < -40) continue;
+    for (let z = H.z0 + 4; z < H.z0 + H.H - 4; z += 1.5) for (let x = H.x0 + 4; x < H.x0 + H.W - 4; x += 1.5){
+      const y = heightAt(H, x, z), wet = surfaceAt(H, x, z) === WATER;
+      if (y < H.waterY - .03 && !wet && surfaceAt(H, x, z) !== 0) assert.fail(`hole ${i + 1}: under water but dry at ${x}, ${z}`);
+      if (y > H.waterY + .03 && wet) assert.fail(`hole ${i + 1}: above water but wet at ${x}, ${z}`);
+    }
   }
 });

@@ -244,7 +244,10 @@ export function slopeAt(H, x, z, out){
 export function surfaceAt(H, x, z){
   const cx = Math.floor(x - H.x0), cz = Math.floor(z - H.z0);
   if (cx < 0 || cz < 0 || cx >= H.W || cz >= H.H) return OB;
-  return H.typ[cz * H.W + cx];
+  const t = H.typ[cz * H.W + cx]; if (t === OB || H.waterY < -40) return t;
+  // what looks wet plays wet: banks slope away under the surface, so go by where the water actually reaches
+  const y = heightAt(H, x, z); if (y < H.waterY - .01) return WATER;
+  return t === WATER ? H.ocean ? SAND : ROUGH : t;
 }
 export function treesNear(H, x, z, fn){
   const gx = Math.floor((x - H.x0) / 8), gz = Math.floor((z - H.z0) / 8);

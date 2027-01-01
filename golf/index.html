@@ -12,10 +12,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Teko:wght@500;600&family=Figtree:wght@400;600;700;800&family=Caveat:wght@700&display=swap">
 <link rel="stylesheet" href="../assets/kit.css">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 <link rel="modulepreload" href="../chess/vendor/three.module.min.js">
 <!-- every file of the game carries the same number, so a browser never mixes old and new ones. Raise it with each release. -->
-<script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js","./course.mjs":"./course.mjs?v=10","./terrain.mjs":"./terrain.mjs?v=10","./ball.mjs":"./ball.mjs?v=10","./bot.mjs":"./bot.mjs?v=10","./scenery.js":"./scenery.js?v=10","./golfer.js":"./golfer.js?v=10","./effects.js":"./effects.js?v=10","./landmarks.js":"./landmarks.js?v=10","./crowd.js":"./crowd.js?v=10","./net.mjs":"./net.mjs?v=10"}}</script>
+<script type="importmap">{"imports":{"three":"../chess/vendor/three.module.min.js","./course.mjs":"./course.mjs?v=11","./terrain.mjs":"./terrain.mjs?v=11","./ball.mjs":"./ball.mjs?v=11","./bot.mjs":"./bot.mjs?v=11","./scenery.js":"./scenery.js?v=11","./golfer.js":"./golfer.js?v=11","./effects.js":"./effects.js?v=11","./landmarks.js":"./landmarks.js?v=11","./crowd.js":"./crowd.js?v=11","./net.mjs":"./net.mjs?v=11"}}</script>
 <script src="../assets/roasts.js"></script>
 <script src="../assets/kit.js"></script>
 </head>
@@ -53,8 +53,8 @@
       <summary>How to play</summary>
       <ul>
         <li><b>Aim:</b> hold A or D (or the arrow keys), drag left and right, or click the spot you want to hit. Clicking the map works too.</li>
-        <li><b>Power:</b> drag the bar (or hold Z and X) to pick how hard you hit it. The yards update as you go.</li>
-        <li><b>Swing:</b> press Space (or the ball), then press once more on the white line to hit it straight. If you didn’t set the power first, press at the mark on the way up. Esc restarts the swing.</li>
+        <li><b>Power:</b> it starts out set to reach the pin. Drag the bar, press + and −, or hold Z and X to change it. The big number is how far the ball will go.</li>
+        <li><b>Swing:</b> press Space (or the ball) and the club starts swinging back and forth. Press again when it’s in the green to hit it straight. Missed it? Wait for the next pass. Esc stops the swing.</li>
         <li><b>Look around:</b> Q flies to the hole, E to where your shot lands, V looks down from above.</li>
         <li><b>In a hurry?</b> Space speeds up the ball after you hit it, Enter skips to the result.</li>
         <li><b>Stats:</b> every player gets 25 points for Power, Accuracy, Control, Putting and Recovery. Go big off the tee and shaky on the greens, or the other way round.</li>
@@ -109,21 +109,35 @@
       <div class="bag" id="cBag" aria-hidden="true"></div>
     </div>
 
-    <div class="k-float meter" id="meter" hidden>
+    <div class="k-float meter" id="meter" data-stage="0" hidden>
       <div class="mbody">
-        <div class="bar" id="mBar">
-          <div class="track"><div class="fill" id="mFill"></div><div class="over"></div><div class="miss"></div><div class="sweet" id="mSweet"></div></div>
-          <div class="ticks" id="mTicks" aria-hidden="true"></div>
-          <div class="line"></div>
-          <div class="need" id="mNeed" hidden><span id="mNeedTxt">Pin</span><svg viewBox="0 0 12 14" aria-hidden="true"><path d="M2 0h1.4v14H2z"/><path d="M3.4 1 11 4 3.4 7z" class="f"/></svg></div>
-          <div class="set" id="mSet" hidden></div>
-          <div class="mark" id="mMark"></div>
-          <div class="read" id="mRead" hidden></div>
+        <div class="mhead"><span class="far"><b id="mNum">232</b><small id="mUnit">yds</small></span><span class="goal"><svg viewBox="0 0 12 14" aria-hidden="true"><path d="M2 0h1.4v14H2z"/><path d="M3.4 1 11 4 3.4 7z" class="f"/></svg><b id="mGoal">Pin 228 yds</b></span></div>
+        <div class="power">
+          <button type="button" class="nudge" id="mLess" aria-label="Less power">−</button>
+          <div class="bar" id="mBar">
+            <div class="track"><div class="fill" id="mFill"></div><div class="over"></div></div>
+            <div class="ticks" aria-hidden="true"><span style="left:22.7%"></span><span style="left:45.5%"></span><span style="left:68.2%"></span></div>
+            <div class="flag" id="mFlag" hidden><svg viewBox="0 0 12 14" aria-hidden="true"><path d="M2 0h1.4v14H2z"/><path d="M3.4 1 11 4 3.4 7z" class="f"/></svg></div>
+            <div class="knob" id="mKnob"></div>
+          </div>
+          <button type="button" class="nudge" id="mMore" aria-label="More power">+</button>
+        </div>
+        <div class="timing" aria-hidden="true">
+          <svg viewBox="0 0 640 106">
+            <defs><linearGradient id="gShaft" gradientUnits="userSpaceOnUse" x1="0" y1="-84" x2="0" y2="36"><stop offset="0" stop-color="#f4f6f2" stop-opacity="0"/><stop offset=".6" stop-color="#f4f6f2"/><stop offset="1" stop-color="#cfd6d1"/></linearGradient><linearGradient id="gSteel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#d5dcd8"/><stop offset="1" stop-color="#9aa5a0"/></linearGradient></defs>
+            <path class="z rim" id="zRim"/><path class="z bad" id="zBad"/><path class="z ok" id="zOk"/><path class="z good" id="zGood"/><path class="z best" id="zBest"/><path class="mid" d="M320 61v34"/>
+            <g id="aBall"><circle cx="320" cy="49" r="12" fill="#fff" stroke="#04221a" stroke-width="2"/><path d="M311 54a12 12 0 0 0 18 0 13 13 0 0 1-18 0z" fill="#b9c1bb"/></g>
+            <g id="aClub" data-kind="wood"><path class="ptr" d="M320 58v42"/><path d="M320-84V36" stroke="#04221a" stroke-width="10" stroke-linecap="round" opacity=".35"/><path d="M320-84V36" stroke="url(#gShaft)" stroke-width="6.5" stroke-linecap="round"/>
+              <g class="wood"><path d="M287 47c0-14 14-23 34-23s33 9 33 22-14 19-34 19-33-5-33-18z" fill="#ff8a2b" stroke="#fff" stroke-width="3"/><path d="M297 51c5 7 15 8 24 8s18-1 23-7" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></g>
+              <g class="iron"><path d="M308 24l17-3 23 31c3 6 0 11-7 11h-30c-6 0-8-4-7-10z" fill="url(#gSteel)" stroke="#04221a" stroke-width="2"/><path d="M312 40h20M310 47h27M309 54h31" stroke="#77827d" stroke-width="2.2"/></g>
+              <g class="putter"><rect x="284" y="38" width="72" height="25" rx="9" fill="#f4f2ea" stroke="#04221a" stroke-width="2"/><path d="M320 41v19" stroke="#ff7a1a" stroke-width="5" stroke-linecap="round"/></g></g>
+          </svg>
+          <div class="res" id="mRes"></div>
         </div>
         <div class="hint" id="mHint" aria-live="polite"></div>
       </div>
-      <button type="button" class="restart" id="restartBtn" hidden><span>Restart swing</span><kbd>Esc</kbd></button>
-      <button type="button" class="swing" id="swingBtn"><span>Swing</span><kbd>Space</kbd></button>
+      <button type="button" class="restart" id="restartBtn" hidden><span id="restartTxt">Reset shot</span><kbd id="restartKey">R</kbd></button>
+      <button type="button" class="swing" id="swingBtn"><span id="swingTxt">Swing</span><kbd>Space</kbd></button>
     </div>
 
     <div class="k-float speed" id="speed" role="group" aria-label="Shot speed" hidden>
@@ -230,6 +244,6 @@
 
 <div class="loading" id="loading" hidden><div class="spin"></div><span id="loadingTxt">Mowing the fairway…</span></div>
 
-<script type="module" src="game.js?v=10"></script>
+<script type="module" src="game.js?v=11"></script>
 </body>
 </html>

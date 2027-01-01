@@ -141,7 +141,7 @@ export function step(H, b, wind){
       }
     });
     if (ev) return ev;
-    const gy = heightAt(H, b.x, b.z);
+    const gy = Math.max(heightAt(H, b.x, b.z), H.waterY ?? -50);      // the top of the water, over a lake
     if (b.y > gy) return null;
     // touching down
     const s = surfaceAt(H, b.x, b.z);
