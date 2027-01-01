@@ -383,7 +383,7 @@ body.golf .paper p{color:var(--soft)}
   .setup .holes{flex-wrap:wrap}.k-top .k-brand{display:none}
   .plaque{top:290px;white-space:nowrap}.plaque>b{font-size:4.2em}.plaque>div{padding:.8em 1.3em .8em 1.1em}.plaque strong{font-size:1.5em}
 }
-@media (pointer:coarse){ .meter .swing kbd{display:none} }
+@media (pointer:coarse){ .meter .swing kbd,.meter .restart kbd{display:none} }
 @media (max-height:640px){ .crest{margin-top:0} body.golf .k-splash h2{font-size:44px} body.golf .k-face{width:58px;height:58px} }
 @media (prefers-reduced-motion:reduce){ .plaque,.banner,.loading .spin,.meter .timing,.meter .res{animation:none!important} }
 

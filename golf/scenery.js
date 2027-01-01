@@ -30,12 +30,15 @@ const COMMON = `
 /* ---------------- pictures ---------------- */
 const base = new URL('./assets/', import.meta.url).href, loader = new THREE.TextureLoader(), cache = new Map(), VER = '?v=14';      // raise VER when the pictures change
 let maxAniso = 4, atlasInfo = null;
+// a phone's screen can't show the full size of the big pictures, so it keeps them at half size and saves the memory
+const SMALL = Math.min(screen.width, screen.height) < 620;
+async function shrink(t){ const i = t.image; if (!SMALL || i.width < 2000 || !self.createImageBitmap) return; try { const w = i.width >> 1, h = i.height >> 1, b = await createImageBitmap(i, {resizeWidth: w, resizeHeight: h, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY'}); if (b.width === w && b.height === h){ t.image = b; t.flipY = false; } } catch(e){} }
 function tex(name, o = {}){
   if (!cache.has(name)) cache.set(name, new Promise((ok, no) => loader.load(base + name + VER, t => {
     if (o.srgb !== false) t.colorSpace = THREE.SRGBColorSpace;
     if (o.repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = o.aniso ? maxAniso : 1; if (o.mips === false){ t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
-    ok(t);
+    shrink(t).then(() => ok(t));
   }, undefined, () => { cache.delete(name); no(new Error('Could not load ' + name)); })));
   return cache.get(name);
 }

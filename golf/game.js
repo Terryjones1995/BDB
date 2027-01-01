@@ -570,7 +570,7 @@ function cancelSwing(){
 // one swing of the club there and back, in seconds. The harder you hit it the quicker it goes. Control (full swings) and Putting (the putter) slow it down. It picks up a little if you let it go by.
 const beat = p => (isPutt(p) ? 2.7 / p.mods.puttMeter : 2.5 / p.mods.meter) * (1.22 - .42 * Math.min(1, meter.power)) * tempo() * Math.max(.62, 1 - .05 * Math.max(0, meter.n - 2));
 // half the green, as a share of the whole arc. Accuracy widens it. A full swing has about half the green of a little chip, a bad lie takes more off, and past 100% there is hardly any.
-const sweet = p => { const u = meter.power, s = p.mods.window; return (isPutt(p) ? (.05 + s * 1.3) * (1.25 - .45 * Math.min(1, u)) : (.034 + s * 1.5) * (1.5 - .86 * Math.min(1, u) ** 1.25) * (u > 1.005 ? .62 : 1)) * grace(sitting(p)); };
+const sweet = p => { const u = meter.power, s = p.mods.window; return (isPutt(p) ? (.05 + s * 1.3) * (1.25 - .45 * Math.min(1, u)) : (.034 + s * 1.5) * (1.5 - Math.min(1, u) ** 1.25) * (u > 1.005 ? .62 : 1)) * grace(sitting(p)); };
 // how his ball is lying for the shot he has lined up
 const sitting = (p, aim = p.aim) => readLie(H, p.ball.x, p.ball.z, p.lie, aim, p.club, p.stats);
 function swingOn(dt){ const was = meter.ph; meter.ph = Math.max(0, was + dt * 6.2832 / beat(meter.who)); meter.v = -Math.sin(meter.ph); const n = Math.floor(meter.ph / 3.14159); if (n > meter.n){ meter.n = n; sfx.tick(); } }      // ticks as it passes the ball

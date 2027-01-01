@@ -5,9 +5,9 @@ import {grace, CLUBS, shoot, PUTT_MAX} from './ball.mjs';
 import {GREEN, FRINGE, FAIRWAY, ROUGH, DEEP, SAND, PATH, TEE, surfaceAt} from './terrain.mjs';
 
 export const LEVELS = {
-  rec: {name: 'Rec League', acc: .47, power: .095, putt: .66, puttPower: .22},
-  pro: {name: 'Varsity', acc: .31, power: .060, putt: .44, puttPower: .145},
-  goat: {name: 'Tour Pro', acc: .14, power: .033, putt: .25, puttPower: .085},
+  rec: {name: 'Rec League', acc: .30, power: .095, putt: .66, puttPower: .22},
+  pro: {name: 'Varsity', acc: .19, power: .060, putt: .44, puttPower: .145},
+  goat: {name: 'Tour Pro', acc: .085, power: .033, putt: .25, puttPower: .085},
 };
 
 // a rough guess at how many more strokes a spot needs

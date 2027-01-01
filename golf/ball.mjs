@@ -43,9 +43,9 @@ export const LIE_POWER = [1, .68, .88, 1, .97, 1, .78, 1, 1, .96];
 
 /* how hard the course plays: 0 Casual, 1 Tough, 2 Brutal. Quicker greens that break more, and thicker rough and deeper sand that cost more distance. */
 const RULES = [
-  {roll: .62, brk: .40, deep: .68, rough: .88, sand: .78, out: .94, curve: 1,    zone: 1.25, loss: .62, beat: 1.07},
-  {roll: .54, brk: .44, deep: .60, rough: .83, sand: .71, out: .89, curve: 1.08, zone: .95,  loss: 1,   beat: 1},
-  {roll: .46, brk: .50, deep: .50, rough: .76, sand: .62, out: .82, curve: 1.20, zone: .72,  loss: 1.28, beat: .92}];
+  {roll: .62, brk: .40, deep: .68, rough: .88, sand: .78, out: .94, curve: 1.5,  zone: 1.25, loss: .62, beat: 1.07},
+  {roll: .54, brk: .44, deep: .60, rough: .83, sand: .71, out: .89, curve: 1.95, zone: .95,  loss: 1,   beat: 1},
+  {roll: .46, brk: .50, deep: .50, rough: .76, sand: .62, out: .82, curve: 2.35, zone: .72,  loss: 1.28, beat: .92}];
 let rule = RULES[0], ruleKey = '0';
 // wet, 0 to 1: rain-soaked ground, where the ball stops sooner and bounces less
 const DRY = GROUND.map(g => ({...g}));
@@ -114,7 +114,7 @@ export function windVec(w){ return {x: Math.sin(w.dir) * w.speed, z: Math.cos(w.
    power 0..1.1, acc -1..1 (0 = perfect, negative pulls and hooks left, positive pushes and slices right),
    spin -1..1 (the player's choice: 1 is full backspin, which flies higher, lands soft and can zip back; -1 is full topspin, which flies lower and runs out) */
 export function launch(club, power, aim, acc, lie = FAIRWAY, stats = null, spin = 0, sit = null){
-  const c = CLUBS[club] || club, m = mods(stats); m.curve *= rule.curve;
+  const c = CLUBS[club] || club, m = mods(stats), miss = acc * (.75 + .5 * Math.abs(acc)) * rule.curve * m.curve;      // a small mistake stays small, a big one goes into the trees
   if (c.putter){
     const v = PUTT_MAX * power, a = aim - acc * .05 * m.puttCurve;
     return {vx: Math.sin(a) * v, vy: 0, vz: Math.cos(a) * v, back: 0, side: 0, putt: true};
@@ -124,11 +124,11 @@ export function launch(club, power, aim, acc, lie = FAIRWAY, stats = null, spin 
   if (lie === TEE) lp = 1;
   lp = 1 - (1 - lp) * m.recovery; if (sit) lp = sit.now ?? (sit.lo + sit.hi) / 2;      // sit: what readLie() said. now: what came out of it this time
   const back = Math.max(0, spin), top = Math.max(0, -spin), thick = lie === ROUGH || lie === DEEP;      // grass between club and ball takes most of the spin off
-  const v = c.speed * power * lp * m.speed * (1 - .015 * back) * (sit ? 1 - .12 * sit.up : 1);
+  const v = c.speed * power * lp * m.speed * (1 - .015 * back) * (1 - .13 * Math.abs(acc) ** 1.2) * (sit ? 1 - .12 * sit.up : 1);
   const la = (c.launch + (sit ? sit.loft : lie === SAND ? 4 : lie === DEEP ? 5 : 0) + 1.3 * back - Math.min(2.6, c.launch * .11) * top) * Math.PI / 180;
-  const a = aim - acc * .075 * m.curve - (sit ? sit.turn : 0), grip = sit ? sit.spin : thick ? .55 : 1;
+  const a = aim - miss * .075 - (sit ? sit.turn : 0), grip = sit ? sit.spin : thick ? .55 : 1;
   const h = Math.cos(la) * v;
-  return {vx: Math.sin(a) * h, vy: Math.sin(la) * v, vz: Math.cos(a) * h, back: c.spin * grip * (1 + .24 * back - .40 * top), zip: spin * Math.min(1, sit ? sit.spin * sit.spin : thick ? .35 : lie === SAND ? .6 : 1), side: acc * 3.6 * m.curve * (power > .3 ? 1 : power / .3) + (sit ? sit.side : 0)};
+  return {vx: Math.sin(a) * h, vy: Math.sin(la) * v, vz: Math.cos(a) * h, back: c.spin * grip * (1 + .24 * back - .40 * top), zip: spin * Math.min(1, sit ? sit.spin * sit.spin : thick ? .35 : lie === SAND ? .6 : 1), side: miss * 3.6 * (power > .3 ? 1 : power / .3) + (sit ? sit.side : 0)};
 }
 
 /* the ball: {x, y, z, vx, vy, vz, back, side, mode: 'air'|'roll'|'rest', hits: Set} */
